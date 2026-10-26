@@ -6,21 +6,29 @@
 // same code can move into a render worker (ADR-0003 Decision 3).
 //
 // The camera stands on the pose record: at its feet plus the eye height, turned by its yaw, with no
-// other offset (ADR-0001 R1, R3; eyePose in src/motion/core.ts). Until content and a first pose
-// arrive, and while the display is blanked, frames are cleared to black (D14 a) and still counted.
+// other offset (ADR-0001 R1, R3; eyePose in src/motion/core.ts). Until the content is warmed up and
+// a first pose has arrived, and while the display is blanked, frames are cleared to black (D14 a)
+// and still counted.
 //
-// Built on this host by later items: warm-up before ready and the post-ready compile monitor
-// (REN-8), the presentation of stamped poses and render-state changes (REN-10: until then the
-// newest pose is drawn and a change applies at the next frame), the frame log (REN-11) and the
-// frame-clock check (REN-4).
+// Warm-up before ready (plan item REN-8, ./warmup.ts): warmUp() refuses content with an asset that
+// did not load, uploads every texture, compiles every program and draws one 1 x 1 frame, and returns
+// the ready report (render.report ready). From then on every frame compares the renderer's program
+// and texture counts with the frame before and flags a rise (FrameInfo.postReadyRise; the frame
+// log's flag bit 4, ADR-0003 1b): a gate session with one must be repeated.
+//
+// Built on this host by later items: the presentation of stamped poses and render-state changes
+// (REN-10: until then the newest pose is drawn and a change applies at the next frame), the frame
+// log (REN-11) and the frame-clock check (REN-4).
 import * as THREE from 'three'
 import type { PoseRecord } from '../motion/core.ts'
-import { checkProjection, disposeContent } from './content.ts'
+import type { RenderReady, RenderReportDataBase } from '../protocol/linkTypes.ts'
+import { AssetLoadError, assetHashes, checkProjection, disposeContent, failedAssets } from './content.ts'
 import type { RenderContent } from './content.ts'
 import {
   applyStimulusPolicy, BLANK_COLOR, checkSize, createStimulusRenderer, DEFAULT_STIMULUS_SETTINGS, describeRenderer
 } from './renderer.ts'
 import type { HostCanvas, RenderSettingValue, StimulusPolicyResult, StimulusSettings } from './renderer.ts'
+import { rendererCounts, warmUpScenes } from './warmup.ts'
 
 /** Eye height above the feet without a rig file value: 3.7, the only validated one (ADR-0001 R3). */
 export const DEFAULT_EYE_HEIGHT = 3.7
@@ -56,8 +64,31 @@ export interface FrameScheduler {
   cancel(handle: number): void
 }
 
-/** What a frame drew: the scene, or black (blanked, no content yet, no pose yet) */
-export type FrameOutcome = 'scene' | 'blank' | 'no_content' | 'no_pose'
+/** What a frame drew: the scene, or black (blanked, no content yet, not warmed up yet, no pose yet) */
+export type FrameOutcome = 'scene' | 'blank' | 'no_content' | 'not_ready' | 'no_pose'
+
+/** The ready report's data (render.report, kind ready; protocol/v1/render.report.schema.json) */
+export type RenderReadyReport = RenderReportDataBase & { kind: 'ready' } & RenderReady
+
+export interface HostWarmupOptions {
+  /** Which host draws: the scene window's main thread (default) or a worker (ADR-0003 Decision 3) */
+  host?: 'main' | 'worker'
+  /** Why the main thread draws although a worker was asked for */
+  fallbackReason?: string
+  /** The refresh rate of the display the scene window is on, as Electron reports it */
+  refreshHz?: number
+  /** performance.now() when loading began, so that warmup_us covers loading too (default: now) */
+  loadStartedMs?: number
+  /** ms (./warmup.ts, DEFAULT_COMPILE_TIMEOUT_MS) */
+  compileTimeoutMs?: number
+}
+
+/** A rise of the program or texture count after ready (ADR-0003 1b) */
+export interface PostReadyRise {
+  frame: number
+  programs: number
+  textures: number
+}
 
 /** One frame of the host. The same object is updated every frame: copy what must be kept. */
 export interface FrameInfo {
@@ -75,6 +106,8 @@ export interface FrameInfo {
   tDevUs: number | null
   blank: boolean
   frozen: boolean
+  /** The program or texture count rose after ready, since the frame before (ADR-0003 1b) */
+  postReadyRise: boolean
 }
 
 export interface RenderHostInfo {
@@ -95,6 +128,11 @@ export interface RenderHostInfo {
   frames: number
   /** What the stimulus policy changed in the content, or null before content */
   policy: StimulusPolicyResult | null
+  /** Whether the content is warmed up (warmUp()) */
+  ready: boolean
+  /** Frames whose program or texture count rose after ready, and the first 100 of them */
+  postReadyRises: number
+  rises: PostReadyRise[]
 }
 
 export interface RenderHostOptions {
@@ -119,8 +157,15 @@ export interface RenderHost {
   readonly eyeHeight: number
   /** Whether the frame loop runs (start()) */
   readonly running: boolean
+  /** Whether the content is warmed up: the scene is drawn from then on */
+  readonly ready: boolean
   /** Takes the content to draw (disposing of earlier content) and applies the stimulus policy */
   setContent(content: RenderContent): StimulusPolicyResult
+  /**
+   * Warms up the content (./warmup.ts) and returns the ready report. Rejects with AssetLoadError if an
+   * asset did not load, and if the compile times out or the content changes meanwhile.
+   */
+  warmUp(options?: HostWarmupOptions): Promise<RenderReadyReport>
   /** The newest pose: drawn from the next frame on (the host keeps a copy) */
   setPose(pose: HostPose): void
   setRenderState(change: RenderStateChange): void
@@ -151,6 +196,10 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
 
   let content: RenderContent | null = null
   let policy: StimulusPolicyResult | null = null
+  let ready = false
+  let watched: { programs: number, textures: number } | null = null
+  let postReadyRises = 0
+  const rises: PostReadyRise[] = []
   let pose: HostPose | null = null
   let display: 'blank' | 'on' = 'on'
   let frozen = false
@@ -158,7 +207,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
   let frames = 0
   const frame: FrameInfo = {
     frame: -1, tRafMs: null, tStartMs: 0, tEndMs: 0, outcome: 'no_content',
-    seq: null, epoch: null, tDevUs: null, blank: false, frozen: false
+    seq: null, epoch: null, tDevUs: null, blank: false, frozen: false, postReadyRise: false
   }
 
   let scheduler: FrameScheduler | null = null
@@ -174,12 +223,52 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     checkProjection(next.projection)
     if (content && content.scene !== next.scene) disposeContent(content)
     content = next
+    ready = false
+    watched = null
     camera.fov = next.projection.fov
     camera.near = next.projection.near
     camera.far = next.projection.far
     camera.updateProjectionMatrix()
     policy = applyStimulusPolicy(next.scene, settings, renderer.capabilities.getMaxAnisotropy())
     return policy
+  }
+
+  async function warmUp(options: HostWarmupOptions = {}): Promise<RenderReadyReport> {
+    alive()
+    const target = content
+    if (!target) throw new Error('render host: warmUp() needs content (setContent)')
+    const t0 = options.loadStartedMs ?? performance.now()
+    const failed = failedAssets(target)
+    if (failed.length) throw new AssetLoadError(failed)
+    ready = false
+    watched = null
+    camera.position.set(target.start.x, target.start.feetY + eyeHeight, target.start.z)
+    camera.rotation.set(0, target.start.yaw, 0)
+    const warmed = await warmUpScenes(renderer, [{ scene: target.scene, camera, cues: target.cues }],
+      { compileTimeoutMs: options.compileTimeoutMs })
+    if (disposed || content !== target) throw new Error('render host: the content changed during the warm-up')
+    // The warm-up frame drew one pixel of the scene: black again until the first frame after ready
+    renderer.setClearColor(BLANK_COLOR, 1)
+    renderer.clear(true, true, true)
+    watched = { programs: warmed.programs, textures: warmed.textures }
+    ready = true
+    const buffer = renderer.getDrawingBufferSize(new THREE.Vector2())
+    return {
+      kind: 'ready',
+      time_origin_us: Math.round(performance.timeOrigin * 1000),
+      host: options.host ?? 'main',
+      ...(options.fallbackReason !== undefined ? { fallback_reason: options.fallbackReason } : {}),
+      warmup_us: Math.max(0, Math.round((performance.now() - t0) * 1000)),
+      programs: warmed.programs,
+      textures: warmed.textures,
+      geometries: warmed.geometries,
+      canvas_width: buffer.x,
+      canvas_height: buffer.y,
+      pixel_ratio: renderer.getPixelRatio(),
+      ...(options.refreshHz !== undefined ? { refresh_hz: options.refreshHz } : {}),
+      settings: describeRenderer(renderer, settings),
+      assets: assetHashes(target.assets)
+    }
   }
 
   function setPose(next: HostPose): void {
@@ -243,7 +332,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     }
     pending.length = 0
 
-    const drawn = content && pose && display === 'on' ? pose : null
+    const drawn = content && ready && pose && display === 'on' ? pose : null
     if (drawn && content) {
       camera.position.set(drawn.x, drawn.feetY + eyeHeight, drawn.z)
       camera.rotation.set(0, drawn.yaw, 0)
@@ -254,10 +343,24 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       renderer.clear(true, true, true)
     }
 
+    // After ready: a program compiled or a texture uploaded since the frame before (ADR-0003 1b)
+    let rose = false
+    if (watched) {
+      const counts = rendererCounts(renderer)
+      if (counts.programs > watched.programs || counts.textures > watched.textures) {
+        rose = true
+        postReadyRises++
+        if (rises.length < 100) rises.push({ frame: frames, programs: counts.programs, textures: counts.textures })
+      }
+      watched.programs = counts.programs
+      watched.textures = counts.textures
+    }
+
     frame.frame = frames++
     frame.tRafMs = tRafMs
     frame.tStartMs = tStartMs
-    frame.outcome = drawn ? 'scene' : !content ? 'no_content' : !pose ? 'no_pose' : 'blank'
+    frame.outcome = drawn ? 'scene' : !content ? 'no_content' : !ready ? 'not_ready' : !pose ? 'no_pose' : 'blank'
+    frame.postReadyRise = rose
     frame.seq = drawn ? drawn.seq : null
     frame.epoch = drawn ? drawn.epoch : null
     frame.tDevUs = drawn ? drawn.t_dev_us : null
@@ -307,7 +410,10 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       frames,
-      policy
+      policy,
+      ready,
+      postReadyRises,
+      rises: rises.map(rise => ({ ...rise }))
     }
   }
 
@@ -316,6 +422,8 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     stop()
     if (content) disposeContent(content)
     content = null
+    ready = false
+    watched = null
     renderer.dispose()
     disposed = true
   }
@@ -326,7 +434,9 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     settings,
     eyeHeight,
     get running() { return running },
+    get ready() { return ready },
     setContent,
+    warmUp,
     setPose,
     setRenderState,
     resize,

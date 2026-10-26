@@ -1,8 +1,9 @@
-// Electron smoke test of the render host (plan item REN-9): the six shipped mazes drawn through
-// src/render, in Electron 44.7.0, without a visible window.
+// Electron smoke test of the render host (plan items REN-9 and REN-8): the six shipped mazes drawn
+// through src/render, in Electron 44.7.0, without a visible window, and three mazes with an asset
+// that cannot load.
 //
-//   npm run test:render                     all six mazes
-//   node test/render/smoke.mjs --only Hallway04,Hallway02 [--software-gl] [--out DIR]
+//   npm run test:render                     all six mazes and the three asset-failure cases
+//   node test/render/smoke.mjs --only Hallway04,Hallway02,missing-sky [--software-gl] [--out DIR]
 //                              [--no-wait] [--lock-wait S]
 //
 // It builds the development page (test/render/host.html) into a fresh folder, serves it on a free
@@ -10,14 +11,19 @@
 // records what the host drew. It takes the bench lock (test/e2e/lib/benchLock.mjs) shared: it uses
 // no fixed port, so it may run beside other functional runs, never during a timing measurement.
 //
-// Checks per maze: no page error, console error or crashed renderer; every asset loaded; the
-// effective renderer settings (owner decision D7 a: no tone mapping, sRGB output, no shadows, the
-// pixel ratio given, the high-performance GPU asked for); colour textures sRGB and no point-light
-// shadows; each canonical pose drew the scene (not black for want of content or pose), and at
-// least one pose made draw calls and drew something other than black on a tenth of the frame (from
-// the start, Example01's small room shows only a strip of floor); the frame loop ran on the
-// window's requestAnimationFrame. Output: results.json and <maze>.png (the first canonical pose)
-// in the output folder.
+// Checks per maze: no page error, console error or crashed renderer; every asset loaded, with its
+// hash; the warm-up's ready report (plan item REN-8) and, after 600 frames of a scripted walk that
+// shows and hides every mesh as a cue (half of them hidden at the warm-up), the same program and
+// texture counts and no post-ready rise; the effective renderer settings (owner decision D7 a: no
+// tone mapping, sRGB output, no shadows, the pixel ratio given, the high-performance GPU asked
+// for); colour textures sRGB and no point-light shadows; each canonical pose drew the scene (not
+// black for want of content, warm-up or pose), and at least one pose made draw calls and drew
+// something other than black on a tenth of the frame (from the start, Example01's small room shows
+// only a strip of floor); the frame loop ran on the window's requestAnimationFrame.
+// Checks per asset-failure case (a missing texture, a missing sky, a texture whose request never
+// ends): the page ends in an error that names the asset by its pointer and status, within the
+// asset timeout plus ASSET_ERROR_GRACE_MS, not a hang or a silent fallback.
+// Output: results.json and <maze>.png (the first canonical pose) in the output folder.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -28,6 +34,14 @@ import { serveDir } from '../e2e/lib/static-server.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog']
+/** test/render/hostPage.ts, ASSET_FAILURE_CASES: what each case's error must name, and its timeout */
+export const ASSET_FAILURE_CASES = {
+  'missing-texture': { pointer: /\/objects\/\d+\/material\/map\): failed, HTTP 404/, timeoutMs: 10000 },
+  'missing-sky': { pointer: /\/skybox\): failed, HTTP 404/, timeoutMs: 10000 },
+  'hanging-texture': { pointer: /\/objects\/\d+\/material\/map\): timeout, no answer within 1500 ms/, timeoutMs: 1500 }
+}
+/** The error must come within the asset timeout plus this, ms (the other assets load meanwhile) */
+export const ASSET_ERROR_GRACE_MS = 5000
 /** The page runs at 1280 x 720 CSS pixels and pixel ratio 1 (smoke-main.cjs) */
 export const DRAWING_BUFFER = [1280, 720]
 export const EXPECTED_SETTINGS = {
@@ -60,8 +74,26 @@ function parseArgs (argv) {
   return a
 }
 
+/** The failures of one asset-failure case's result, as lines; none means it passed */
+export function checkAssetFailure (result) {
+  const failures = []
+  const expected = ASSET_FAILURE_CASES[result.maze]
+  if (result.error) failures.push(`page error: ${String(result.error).split('\n')[0]}`)
+  if (result.renderProcessGone) failures.push(`renderer process gone: ${JSON.stringify(result.renderProcessGone)}`)
+  if (result.error) return failures
+  if (!result.assetError) failures.push('the maze loaded and warmed up although an asset could not load')
+  else if (!/did not load/.test(result.assetError) || !expected.pointer.test(result.assetError)) {
+    failures.push(`the error does not name the asset as expected (${expected.pointer}): ${result.assetError}`)
+  }
+  if (!(result.assetErrorMs <= expected.timeoutMs + ASSET_ERROR_GRACE_MS)) {
+    failures.push(`the error came after ${Math.round(result.assetErrorMs)} ms (allowed ${expected.timeoutMs + ASSET_ERROR_GRACE_MS})`)
+  }
+  return failures
+}
+
 /** The failures of one maze's result, as lines; none means it passed */
 export function checkMaze (result) {
+  if (ASSET_FAILURE_CASES[result.maze]) return checkAssetFailure(result)
   const failures = []
   if (result.error) failures.push(`page error: ${String(result.error).split('\n')[0]}`)
   if (result.renderProcessGone) failures.push(`renderer process gone: ${JSON.stringify(result.renderProcessGone)}`)
@@ -69,8 +101,24 @@ export function checkMaze (result) {
   if (errors.length) failures.push(`${errors.length} console error(s), first: ${errors[0].message.split('\n')[0]} (${errors[0].source})`)
   if (result.error) return failures
 
-  const notLoaded = result.assets.filter(asset => !asset.loaded)
-  if (notLoaded.length) failures.push(`assets not loaded: ${notLoaded.map(asset => asset.url).join(', ')}`)
+  const notLoaded = result.assets.filter(asset => !asset.loaded || asset.status !== 'loaded' || !/^[0-9a-f]{64}$/.test(asset.sha256 || ''))
+  if (notLoaded.length) failures.push(`assets not loaded, or without a hash: ${notLoaded.map(asset => asset.url).join(', ')}`)
+  // Warm-up before ready and the post-ready monitor (REN-8)
+  const ready = result.ready
+  const walk = result.trajectory
+  if (!ready || ready.kind !== 'ready') failures.push('no ready report')
+  else {
+    if (!(ready.programs > 0)) failures.push('the ready report counts no shader program')
+    if (ready.assets.length !== new Set(result.assets.map(asset => asset.url)).size) failures.push(`the ready report lists ${ready.assets.length} asset hashes`)
+    if (!walk || walk.frames !== 600) failures.push('no scripted walk of 600 frames after ready')
+    else {
+      if (walk.programs !== ready.programs || walk.textures !== ready.textures) {
+        failures.push(`counts after the walk (${walk.programs} programs, ${walk.textures} textures) differ from ready (${ready.programs}, ${ready.textures})`)
+      }
+      if (walk.postReadyRises !== 0) failures.push(`${walk.postReadyRises} post-ready rise(s): ${JSON.stringify(walk.rises.slice(0, 3))}`)
+      if (walk.toggles < walk.cues) failures.push(`only ${walk.toggles} cue toggles for ${walk.cues} cues`)
+    }
+  }
   for (const [name, expected] of Object.entries(EXPECTED_SETTINGS)) {
     if (result.info.settings[name] !== expected) failures.push(`setting ${name} is ${JSON.stringify(result.info.settings[name])}, expected ${JSON.stringify(expected)}`)
   }
@@ -93,18 +141,23 @@ export function checkMaze (result) {
 
 function summary (result) {
   if (result.error) return ''
+  if (ASSET_FAILURE_CASES[result.maze]) return `error after ${Math.round(result.assetErrorMs)} ms: ${result.assetError}`
   const lit = Math.max(...result.poses.map(pose => pose.nonBlack))
   const calls = result.poses.map(pose => pose.calls).join('/')
-  return `loaded in ${Math.round(result.loadMs)} ms; draw calls ${calls}; ${result.info.programs} programs, ` +
-    `${result.info.textures} textures; up to ${(100 * lit).toFixed(0)} % of the frame drawn; ` +
+  return `loaded in ${Math.round(result.loadMs)} ms, warmed up in ${Math.round(result.warmupMs)} ms ` +
+    `(ready ${Math.round(result.ready.warmup_us / 1000)} ms after loading began); draw calls ${calls}; ` +
+    `${result.ready.programs} programs, ${result.ready.textures} textures, ${result.ready.geometries} geometries at ready; ` +
+    `after ${result.trajectory.frames} frames and ${result.trajectory.toggles} cue toggles ${result.trajectory.programs}/` +
+    `${result.trajectory.textures}, ${result.trajectory.postReadyRises} rises; up to ${(100 * lit).toFixed(0)} % of the frame drawn; ` +
     `loop ${result.loopFrames} frames/s; assets ${result.assets.filter(a => a.loaded).length}/${result.assets.length}`
 }
 
 async function main () {
   const args = parseArgs(process.argv.slice(2))
-  const mazes = args.only ? args.only.split(',').map(s => s.trim()).filter(Boolean) : SHIPPED_MAZES
+  const all = [...SHIPPED_MAZES, ...Object.keys(ASSET_FAILURE_CASES)]
+  const mazes = args.only ? args.only.split(',').map(s => s.trim()).filter(Boolean) : all
   for (const maze of mazes) {
-    if (!SHIPPED_MAZES.includes(maze)) { console.error(`unknown maze ${maze}: one of ${SHIPPED_MAZES.join(', ')}`); process.exit(2) }
+    if (!all.includes(maze)) { console.error(`unknown maze ${maze}: one of ${all.join(', ')}`); process.exit(2) }
   }
   let lock
   try {
@@ -129,7 +182,7 @@ async function main () {
     console.error(`render smoke: building the page failed (exit ${built.code}); see ${path.join(outDir, 'build.log')}`)
     process.exit(1)
   }
-  const server = await serveDir(siteDir)
+  const server = await serveDir(siteDir, { hangPrefix: '/__hang/' })
   let electron
   try {
     electron = startLogged('electron', electronPath(), [path.join(HERE, 'smoke-main.cjs')], {

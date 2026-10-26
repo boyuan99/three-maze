@@ -1,15 +1,22 @@
 // Render content from the v0 reference loader (src/render/v0Content.ts): the six shipped mazes as
-// v0.3 builds them, without v0.3's camera rig, through the render host on a stand-in renderer.
+// v0.3 builds them, without v0.3's camera rig, through the render host on a stand-in renderer; and
+// with the host's own loaders, their load report and the warm-up (plan item REN-8).
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import * as THREE from 'three'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildV0Scene, describeScene, placeV0Camera, V0_PLAYER } from '../../../src/compat/v0/index.ts'
 import type { V0SceneConfig } from '../../../src/compat/v0/index.ts'
-import { createRenderHost, loadV0Content } from '../../../src/render/index.ts'
-import { fetchFromPublic, nodeLoaders, readMaze, shippedMazes } from '../v0Reference/harness.ts'
+import { linkErrors } from '../../../src/protocol/validate.js'
+import { AssetLoadError, createAssetLoaders, createRenderHost, loadV0Content } from '../../../src/render/index.ts'
+import { fetchFromPublic, nodeLoaders, readMaze, REPO_ROOT, servedManager, shippedMazes } from '../v0Reference/harness.ts'
 import { fakeRendererClass } from './fakeRenderer.ts'
 
 beforeAll(() => {
   vi.stubGlobal('fetch', fetchFromPublic)
+  // Node has no createImageBitmap: an image of the right kind, without pixels
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1, height: 1, close() {} }))
 })
 
 afterAll(() => {
@@ -43,10 +50,38 @@ describe.each(mazes)('$name', maze => {
 
     expect(content.projection).toEqual({ fov: config.camera?.fov || 75, near: 0.1, far: 1000 })
     expect(content.start).toEqual({ x: 0, feetY: 0, z: 0, yaw: 0 })
-    expect(content.assets).toEqual(build.assets.map(({ kind, url, loaded }) => ({ kind, url, loaded })))
+    expect(content.assets).toEqual(build.assets.map(({ kind, url, loaded, objectIndex }) => ({
+      kind, url, loaded, pointer: objectIndex === null ? '/skybox' : `/objects/${objectIndex}/material/map`,
+      status: 'loaded', sha256: null, error: null
+    })))
     expect(content.assets.every(asset => asset.loaded)).toBe(true)
     expect(content.diagnostics).toEqual(build.diagnostics)
     expect(content.source).toBe('v0')
+    expect(content.cues).toEqual([])
+  })
+
+  it("loads through the host's loaders with each file's hash, and warms up into a valid ready report", async () => {
+    const config = readMaze(maze)
+    const loaders = createAssetLoaders({ manager: servedManager })
+    const content = await loadV0Content(structuredClone(config), loaders)
+    for (const asset of content.assets) {
+      const file = readFileSync(path.join(REPO_ROOT, 'public', decodeURIComponent(asset.url)))
+      expect(asset).toMatchObject({ loaded: true, status: 'loaded', error: null, sha256: createHash('sha256').update(file).digest('hex') })
+    }
+    const h = hostFor()
+    h.setContent(content)
+    const report = await h.warmUp({ refreshHz: 60 })
+    expect(linkErrors({ type: 'render.report', t: 0, data: report })).toEqual([])
+    expect(report.assets).toHaveLength(new Set(content.assets.map(asset => asset.url)).size)
+    expect(report.programs).toBeGreaterThan(0)
+
+    // A scripted walk of 600 frames, blanked and shown again every 50: nothing compiled or uploaded
+    for (let i = 0; i < 600; i++) {
+      if (i % 50 === 0) h.setRenderState({ display: (i / 50) % 2 ? 'blank' : 'on' })
+      h.setPose({ seq: i + 1, epoch: 0, t_dev_us: (i + 1) * 50_000, x: 0, feetY: 0, z: -40 * Math.sin(i / 100), yaw: 0.6 * Math.sin(i / 40) })
+      expect(h.renderFrame().postReadyRise).toBe(false)
+    }
+    expect(h.info()).toMatchObject({ programs: report.programs, textures: report.textures, postReadyRises: 0 })
   })
 
   it("keeps v0.3's colours and lights; the host makes colour textures sRGB and stops point-light shadows", async () => {
@@ -81,10 +116,33 @@ describe.each(mazes)('$name', maze => {
   })
 })
 
+describe('an asset that does not load', () => {
+  it('gives an error naming its pointer, not a flat colour or a missing sky', async () => {
+    const config: V0SceneConfig = readMaze(mazes.find(maze => maze.name === 'Hallway02')!)
+    const textured = (config.objects ?? []).findIndex(object => object.material?.map)
+    config.objects![textured]!.material!.map = 'assets/missing.jpg'
+    config.skybox = 'assets/missing.exr'
+    const content = await loadV0Content(config, createAssetLoaders({ manager: servedManager }))
+    // The v0 reference loader goes on, as v0.3 did ...
+    expect(content.diagnostics.join(' ')).toMatch(/failed to load/)
+    // ... and the host refuses to warm it up
+    const h = hostFor()
+    h.setContent(content)
+    const error = await h.warmUp().catch(e => e)
+    expect(error).toBeInstanceOf(AssetLoadError)
+    expect((error as AssetLoadError).assets.map(asset => [asset.pointer, asset.status, asset.error])).toEqual([
+      ['/skybox', 'failed', 'HTTP 404 Not Found'],
+      [`/objects/${textured}/material/map`, 'failed', 'HTTP 404 Not Found']
+    ])
+    expect(h.ready).toBe(false)
+  })
+})
+
 it("shows v0.3's view: the host's camera for a pose is v0.3's camera for the same body", async () => {
   const build = await buildV0Scene({ objects: [] }, { aspect: 1920 / 1080, loaders: nodeLoaders })
   const h = hostFor()
   h.setContent(await loadV0Content({ objects: [] }, nodeLoaders))
+  await h.warmUp()
   const radius = V0_PLAYER.shape.radius
   for (const [x, feetY, z, yaw] of [[0, 0, 0, 0], [1.25, 0, -30, 0.7], [-19, 0, 69.9, -2.5], [3, 7.25, 1, 3.1]]) {
     // v0.3 places its rig at the player ball's centre, a radius above the feet (:231-240)

@@ -1,17 +1,21 @@
-// The render host's development page (test/render/host.html; plan item REN-9). It plays the part of
-// the scene window around the host: it owns the canvas, its size and the window's frame timer, loads
-// a shipped v0 maze through the v0 reference loader, and feeds the host poses as the motion worker
-// will, about every 20 ms. The host itself (src/render) never touches the page.
+// The render host's development page (test/render/host.html; plan items REN-9 and REN-8). It plays
+// the part of the scene window around the host: it owns the canvas, its size and the window's frame
+// timer, loads a shipped v0 maze through the v0 reference loader with the host's loaders, warms it
+// up, and feeds the host poses as the motion worker will, about every 20 ms. The host itself
+// (src/render) never touches the page.
 //
-//   ?maze=Hallway04   one of SHIPPED_MAZES (default Hallway04)
+//   ?maze=Hallway04   one of SHIPPED_MAZES (default Hallway04), or in smoke mode one of
+//                     ASSET_FAILURE_CASES (a maze with an asset that cannot load)
 //   ?mode=walk        walk the corridor and back, looking left and right (default)
 //   ?mode=still       stand at the start
-//   ?mode=smoke       draw the canonical poses once, then run the frame loop for 1 s, and resolve
+//   ?mode=smoke       warm up, draw the canonical poses, run SMOKE_TRAJECTORY_FRAMES frames of a
+//                     scripted walk that toggles every cue, then the frame loop for 1 s, and resolve
 //                     window.renderHostSmoke with what was drawn (test/render/smoke.mjs)
 //   ?dpr=1            the pixel ratio given to the host (default: the display's)
+import type { Object3D } from 'three'
 import type { V0SceneConfig } from '../../src/compat/v0/index.ts'
 import { createRenderHost, hostV0Loaders, loadV0Content } from '../../src/render/index.ts'
-import type { FrameScheduler, HostPose, RenderContent } from '../../src/render/index.ts'
+import type { FrameScheduler, HostPose, PostReadyRise, RenderContent, RenderReadyReport } from '../../src/render/index.ts'
 
 declare global {
   interface Window {
@@ -20,6 +24,22 @@ declare global {
 }
 
 export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog']
+
+/**
+ * Smoke cases whose maze has an asset that cannot load (plan item REN-8): each must end in an error
+ * that names the asset, within the asset timeout, instead of a hang or a silent fallback. The
+ * smoke's server never answers a request under /__hang/ (test/e2e/lib/static-server.mjs).
+ */
+export const ASSET_FAILURE_CASES: Record<string, { maze: string, texture?: string, skybox?: string, timeoutMs?: number }> = {
+  'missing-texture': { maze: 'Hallway04', texture: 'assets/missing.jpg' },
+  'missing-sky': { maze: 'Hallway02', skybox: 'assets/missing.exr' },
+  'hanging-texture': { maze: 'Hallway04', texture: '/__hang/never.jpg', timeoutMs: 1500 }
+}
+
+/** Frames of the scripted walk after ready, in the smoke (plan item REN-8: 600) */
+export const SMOKE_TRAJECTORY_FRAMES = 600
+/** Every this many frames of the walk, the next cue is shown or hidden */
+const CUE_TOGGLE_EVERY = 10
 
 /** Offsets from the maze's start: x, z (scene units) and yaw (rad). Both ends of each corridor. */
 export const CANONICAL_POSES: ReadonlyArray<{ dx: number, dz: number, yaw: number }> = [
@@ -51,6 +71,11 @@ export interface SmokeResult {
   assets?: RenderContent['assets']
   diagnostics?: string[]
   policy?: unknown
+  /** The ready report, and how long the warm-up itself took (ms, after loading) */
+  ready?: RenderReadyReport
+  warmupMs?: number
+  /** The scripted walk after ready: frames drawn, cues and toggles, the counts after it, rises */
+  trajectory?: { frames: number, cues: number, toggles: number, programs: number, textures: number, geometries: number, postReadyRises: number, rises: PostReadyRise[] }
   info?: unknown
   poses?: PoseResult[]
   /** Frames the loop drew in 1 s on the window's requestAnimationFrame */
@@ -58,6 +83,10 @@ export interface SmokeResult {
   /** colorSpace of every material's colour map, and point lights that still cast shadows */
   colorMapSpaces?: string[]
   pointLightShadows?: number
+  /** An ASSET_FAILURE_CASES case: the error it ended in, and when, ms after loading began */
+  assetError?: string | null
+  assetErrorMs?: number
+  assetTimeoutMs?: number
 }
 
 const params = new URLSearchParams(location.search)
@@ -74,7 +103,7 @@ function canvasSize(): [number, number] {
   return [Math.max(1, canvas.clientWidth), Math.max(1, canvas.clientHeight)]
 }
 
-async function loadMaze(name: string): Promise<RenderContent> {
+async function mazeConfig(name: string): Promise<V0SceneConfig> {
   if (!SHIPPED_MAZES.includes(name)) throw new Error(`unknown maze '${name}': one of ${SHIPPED_MAZES.join(', ')}`)
   // As v0.3's scene store sets _basePath (src/stores/scenes.js:274): the maze's folder under the served root
   const [json, basePath] = name === 'Example01'
@@ -82,8 +111,19 @@ async function loadMaze(name: string): Promise<RenderContent> {
     : [`/mazes/${name}/${name}.json`, `mazes/${name}/`]
   const response = await fetch(json)
   if (!response.ok) throw new Error(`${json}: HTTP ${response.status}`)
-  const config: V0SceneConfig = { ...(await response.json()), _basePath: basePath }
-  return loadV0Content(config, hostV0Loaders())
+  return { ...(await response.json()), _basePath: basePath }
+}
+
+async function loadMaze(name: string, timeoutMs?: number): Promise<RenderContent> {
+  const failure = ASSET_FAILURE_CASES[name]
+  const config = await mazeConfig(failure ? failure.maze : name)
+  if (failure?.texture) {
+    const textured = (config.objects ?? []).find(object => object.material?.map)
+    if (!textured) throw new Error(`${failure.maze} has no texture to replace`)
+    textured.material!.map = failure.texture
+  }
+  if (failure?.skybox) config.skybox = failure.skybox
+  return loadV0Content(config, hostV0Loaders({ timeoutMs }))
 }
 
 function poseAt(start: RenderContent['start'], seq: number, offset: { dx: number, dz: number, yaw: number }): HostPose {
@@ -103,11 +143,12 @@ function walkPose(start: RenderContent['start'], seq: number, tMs: number): Host
 }
 
 async function run(still: boolean) {
+  const t0 = performance.now()
   const content = await loadMaze(mazeName)
   const [width, height] = canvasSize()
   const host = createRenderHost({ canvas, width, height, pixelRatio })
   host.setContent(content)
-  const t0 = performance.now()
+  const ready = await host.warmUp({ loadStartedMs: t0 })
   let seq = 0
   // Poses arrive as messages, about every 20 ms, as the motion worker will send them
   const feed = () => {
@@ -120,9 +161,14 @@ async function run(still: boolean) {
     const [w, h] = canvasSize()
     host.handleMessage({ type: 'resize', width: w, height: h, pixelRatio })
   }).observe(canvas)
+  // Any compile or upload after ready is reported (ADR-0003 1b)
+  setInterval(() => {
+    const { postReadyRises, rises } = host.info()
+    if (postReadyRises) console.warn(`render host: ${postReadyRises} post-ready rise(s)`, JSON.stringify(rises.slice(-3)))
+  }, 5000)
   host.start(rafScheduler)
   document.title = `Render host: ${mazeName}`
-  console.info('render host', mazeName, JSON.stringify(host.info()))
+  console.info('render host ready', mazeName, JSON.stringify(ready))
 }
 
 function pixelStats(pixels: Uint8Array) {
@@ -147,13 +193,48 @@ function pixelStats(pixels: Uint8Array) {
   }
 }
 
+const nextFrame = () => new Promise<number>(resolve => requestAnimationFrame(resolve))
+
+/** An ASSET_FAILURE_CASES case: loading and warming up must end in an error naming the asset */
+async function assetFailure(): Promise<SmokeResult> {
+  const timeoutMs = ASSET_FAILURE_CASES[mazeName]!.timeoutMs
+  const t0 = performance.now()
+  const [width, height] = canvasSize()
+  const host = createRenderHost({ canvas, width, height, pixelRatio })
+  try {
+    const content = await loadMaze(mazeName, timeoutMs)
+    host.setContent(content)
+    await host.warmUp({ loadStartedMs: t0 })
+    return { maze: mazeName, assetError: null, assetErrorMs: performance.now() - t0, assetTimeoutMs: timeoutMs }
+  } catch (error) {
+    return { maze: mazeName, assetError: error instanceof Error ? error.message : String(error), assetErrorMs: performance.now() - t0, assetTimeoutMs: timeoutMs }
+  } finally {
+    host.dispose()
+  }
+}
+
 async function smoke(): Promise<SmokeResult> {
+  if (ASSET_FAILURE_CASES[mazeName]) return assetFailure()
   const t0 = performance.now()
   const content = await loadMaze(mazeName)
   const loadMs = performance.now() - t0
   const [width, height] = canvasSize()
   const host = createRenderHost({ canvas, width, height, pixelRatio })
   const policy = host.setContent(content)
+
+  // Every mesh is a cue for this test: half of them hidden at the warm-up, every one toggled after
+  // ready. Nothing may be compiled or uploaded when a cue first shows (ADR-0003 1b)
+  const cues: Object3D[] = []
+  content.scene.traverse(object => {
+    if ((object as { isMesh?: boolean }).isMesh) cues.push(object)
+  })
+  content.cues = cues
+  cues.forEach((cue, i) => { cue.visible = i % 2 === 0 })
+  const tWarm = performance.now()
+  const ready = await host.warmUp({ loadStartedMs: t0 })
+  const warmupMs = performance.now() - tWarm
+  for (const cue of cues) cue.visible = true
+
   const gl = host.renderer.getContext()
   const [bufferWidth, bufferHeight] = host.info().drawingBuffer
   const pixels = new Uint8Array(bufferWidth * bufferHeight * 4)
@@ -169,7 +250,25 @@ async function smoke(): Promise<SmokeResult> {
     poses.push({ pose, outcome: frame.outcome, calls, triangles, ...pixelStats(pixels), png })
   }
 
-  host.setPose(poseAt(content.start, CANONICAL_POSES.length + 1, CANONICAL_POSES[0]!))
+  // The scripted walk, one frame per animation frame, a cue toggled every CUE_TOGGLE_EVERY frames
+  let toggles = 0
+  for (let i = 0; i < SMOKE_TRAJECTORY_FRAMES; i++) {
+    if (i % CUE_TOGGLE_EVERY === 0 && cues.length) {
+      const cue = cues[(i / CUE_TOGGLE_EVERY) % cues.length]!
+      cue.visible = !cue.visible
+      toggles++
+    }
+    host.setPose(walkPose(content.start, CANONICAL_POSES.length + 1 + i, i * 50))
+    host.renderFrame(await nextFrame())
+  }
+  for (const cue of cues) cue.visible = true
+  const after = host.info()
+  const trajectory = {
+    frames: SMOKE_TRAJECTORY_FRAMES, cues: cues.length, toggles, programs: after.programs, textures: after.textures,
+    geometries: after.geometries, postReadyRises: after.postReadyRises, rises: after.rises
+  }
+
+  host.setPose(poseAt(content.start, CANONICAL_POSES.length + SMOKE_TRAJECTORY_FRAMES + 1, CANONICAL_POSES[0]!))
   const before = host.info().frames
   host.start(rafScheduler)
   await new Promise(resolve => setTimeout(resolve, 1000))
@@ -191,8 +290,8 @@ async function smoke(): Promise<SmokeResult> {
     version: String(gl.getParameter(gl.VERSION))
   }
   const result: SmokeResult = {
-    maze: mazeName, loadMs, webgl, assets: content.assets, diagnostics: content.diagnostics, policy, info, poses,
-    loopFrames: info.frames - before, colorMapSpaces, pointLightShadows
+    maze: mazeName, loadMs, webgl, assets: content.assets, diagnostics: content.diagnostics, policy, ready, warmupMs, trajectory, info,
+    poses, loopFrames: info.frames - before, colorMapSpaces, pointLightShadows
   }
   host.dispose()
   return result

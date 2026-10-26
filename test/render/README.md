@@ -16,38 +16,52 @@ npm run dev
 
 | Parameter | Values |
 |---|---|
-| `maze` | `Example01`, `Hallway01`, `Hallway02`, `Hallway04` (default), `HallwaySerialMigrated`, `Hallway_fog` |
+| `maze` | `Example01`, `Hallway01`, `Hallway02`, `Hallway04` (default), `HallwaySerialMigrated`, `Hallway_fog`; in smoke mode also `missing-texture`, `missing-sky`, `hanging-texture` (below) |
 | `mode` | `walk` (default): along the corridor and back, from the start to 50 units ahead, through the start to 50 units behind and back to it every 20 s, looking up to 0.6 rad left and right every 8 s; `still`: stand at the start; `smoke`: used by the smoke test |
 | `dpr` | the pixel ratio given to the host (default: the display's) |
 
-The page is not part of the app's build (`vite build` builds `index.html` only).
+The page loads the maze with the host's loaders, warms it up (`host.warmUp()`, plan item REN-8) and
+draws from ready on; it logs a warning every 5 s if a program or texture count rose after ready. The
+page is not part of the app's build (`vite build` builds `index.html` only).
 
 ## Smoke test
 
 ```sh
-npm run test:render                                  # the six shipped mazes
-node test/render/smoke.mjs --only Hallway04 --software-gl --out <empty folder>
+npm run test:render                                  # the six shipped mazes and three asset failures
+node test/render/smoke.mjs --only Hallway04,missing-sky --software-gl --out <empty folder>
 ```
 
 `smoke.mjs` builds the page into a fresh folder (`build-page.mjs`, with the repository's
 `vite.config.js`), serves it on a free port, and runs `smoke-main.cjs` in Electron, which opens each
 maze in a hidden offscreen window (1280 × 720, pixel ratio 1; frames painted at a fixed 60 Hz, as in
-the e2e bench). There the page draws five canonical poses with `renderFrame()`, reads each frame back,
-then runs the host's frame loop on the window's `requestAnimationFrame` for 1 s. No window is shown.
+the e2e bench). There the page loads the maze with the host's loaders, makes every mesh a cue and
+hides half of them, warms up (plan item REN-8), shows them all again, draws five canonical poses with
+`renderFrame()` and reads each frame back, draws 600 frames of the scripted walk, one per animation
+frame, showing or hiding the next cue every 10 frames, then runs the host's frame loop on the
+window's `requestAnimationFrame` for 1 s. No window is shown.
 It takes the bench lock shared (`test/e2e/lib/benchLock.mjs`), so it waits while a timing measurement
 holds the lock; it needs no fixed port.
 
-Checks per maze: no page error, console error or crashed renderer; every asset loaded; the effective
-renderer settings of owner decision D7 a (no tone mapping, sRGB output, black clear colour, no shadow
-maps, the pixel ratio given, the high-performance GPU asked for); colour textures sRGB and no point
-light casting shadows; every canonical pose drew the scene, at least one with draw calls and more
-than a tenth of the frame other than black (from its start, Example01's small room shows only a
-strip of floor); at least 10 frames from the loop in its second.
+Checks per maze: no page error, console error or crashed renderer; every asset loaded, with its
+SHA-256; a ready report with shader programs and one hash per asset; after the 600 frames and every
+cue toggle, the program and texture counts of the ready report and no post-ready rise (ADR-0003 1b);
+the effective renderer settings of owner decision D7 a (no tone mapping, sRGB output, black clear
+colour, no shadow maps, the pixel ratio given, the high-performance GPU asked for); colour textures
+sRGB and no point light casting shadows; every canonical pose drew the scene, at least one with draw
+calls and more than a tenth of the frame other than black (from its start, Example01's small room
+shows only a strip of floor); at least 10 frames from the loop in its second.
+
+Three more cases load a maze with an asset that cannot load (REN-8: an error, not a hang or a
+silent fallback): `missing-texture` (Hallway04, one texture missing: 404), `missing-sky` (Hallway02,
+its EXR sky missing: 404) and `hanging-texture` (Hallway04, one texture whose request the server never
+answers, `/__hang/`, with a 1.5 s asset timeout). Each must end in an error that names the asset by
+its JSON pointer and status (failed or timeout) within its timeout plus 5 s.
 
 Output, in the folder printed at the start (a new temporary folder unless `--out` is given):
-`results.json` (per maze: what was loaded, the policy applied, the effective settings, renderer
-counters, per pose the outcome, draw calls and pixel statistics, the loop's frames, console messages)
-and `<maze>.png`, the frame of the first canonical pose.
+`results.json` (per maze: what was loaded, with its status and hash, the ready report and the
+warm-up time, the walk's counts and rises, the policy applied, the effective settings, renderer
+counters, per pose the outcome, draw calls and pixel statistics, the loop's frames, console messages;
+per failure case the error and when it came) and `<maze>.png`, the frame of the first canonical pose.
 
 A window that is only hidden (not offscreen) does not do here: in Electron 44.7.0 a hidden window
 that draws WebGL on its main thread gets only one or two `requestAnimationFrame` callbacks a second,
@@ -55,5 +69,4 @@ while an `OffscreenCanvas` worker in the same window keeps drawing, at about 55 
 Chromium's timer rather than the display's 60 Hz (probes of 2026-10-22 on the development machine).
 
 Not checked here: whether the pixels equal v0.3's `TextureLoader` path at equal settings, and the
-host in a worker on an `OffscreenCanvas` (ADR-0003 test 3, plan item REN-19); warm-up and the
-post-ready monitor (REN-8).
+host in a worker on an `OffscreenCanvas` (ADR-0003 test 3, plan item REN-19).

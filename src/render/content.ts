@@ -2,12 +2,21 @@
 // host owns the camera and places it from the pose records). The v0 reference loader is the first
 // source (./v0Content.ts, plan item TS-28); the experiment-file scene builder (TS-07) is the next.
 import * as THREE from 'three'
+import type { AssetHash } from '../protocol/linkTypes.ts'
+import type { AssetStatus } from './loaders.ts'
 
 export interface RenderAsset {
   /** 'texture' (a colour texture) or 'skybox' (an equirectangular sky, also the environment map) */
   kind: string
   url: string
+  /** Where the description names the asset, as a JSON pointer, for example /objects/3/material/map */
+  pointer: string
   loaded: boolean
+  /** The load report's status (./loaders.ts): loaded, failed or timeout */
+  status: AssetStatus
+  /** SHA-256 of the bytes loaded; null if none arrived, or if the loaders keep no report */
+  sha256: string | null
+  error: string | null
 }
 
 export interface RenderContent {
@@ -17,12 +26,61 @@ export interface RenderContent {
   projection: { fov: number, near: number, far: number }
   /** Where the agent starts: feet position and heading, as a pose record gives them (ADR-0001 R1). */
   start: { x: number, feetY: number, z: number, yaw: number }
-  /** Every asset the build tried to load, and whether it loaded. */
+  /** Every asset the build tried to load, and what happened to it. */
   assets: RenderAsset[]
+  /**
+   * Objects a session may show or hide (cue toggles, experiment-file action `cue`): the warm-up draws
+   * them visible, so that nothing is compiled or uploaded when one is shown after ready. v0 mazes
+   * have none. Lights are never cues: three compiles programs for the visible lights only.
+   */
+  cues?: THREE.Object3D[]
   /** What the build skipped or replaced, one line each. */
   diagnostics: string[]
   /** The description the content was built from, for reports: 'v0' (a v0 maze JSON) for now. */
   source: string
+}
+
+/** Content with an asset that did not load: the host refuses to warm it up (ADR-0003 1b) */
+export class AssetLoadError extends Error {
+  readonly assets: RenderAsset[]
+
+  constructor(assets: RenderAsset[]) {
+    super(`${assets.length === 1 ? 'an asset' : `${assets.length} assets`} did not load: ` +
+      assets.map(a => `${a.kind} ${a.url} (${a.pointer}): ${a.status}${a.error ? `, ${a.error}` : ''}`).join('; '))
+    this.name = 'AssetLoadError'
+    this.assets = assets
+  }
+}
+
+/** The assets that did not load */
+export function failedAssets(content: RenderContent): RenderAsset[] {
+  return content.assets.filter(asset => !asset.loaded || asset.status !== 'loaded')
+}
+
+/**
+ * The ready report's asset list (render.report ready, `assets`): each loaded asset once, by URL, with
+ * the SHA-256 of its bytes. The id is the file name without its extension, made to fit the protocol's
+ * id grammar (common.schema.json, id): every character other than a letter, a digit, '_', ':' or '-'
+ * becomes '_' (so no '.py' name either), a letter comes first, at most 64 characters, and ':2', ':3',
+ * ... are added when two files share a name.
+ */
+export function assetHashes(assets: RenderAsset[]): AssetHash[] {
+  const seen = new Set<string>()
+  const ids = new Map<string, number>()
+  const hashes: AssetHash[] = []
+  for (const asset of assets) {
+    if (!asset.sha256 || seen.has(asset.url)) continue
+    seen.add(asset.url)
+    const file = asset.url.split(/[?#]/)[0]!.split('/').pop() ?? ''
+    const stem = file.includes('.') ? file.slice(0, file.lastIndexOf('.')) : file
+    let id = stem.replace(/[^A-Za-z0-9_:-]/g, '_')
+    if (!/^[A-Za-z]/.test(id)) id = `a_${id}`
+    id = id.slice(0, 58)
+    const n = (ids.get(id) ?? 0) + 1
+    ids.set(id, n)
+    hashes.push({ id: n === 1 ? id : `${id}:${n}`, sha256: asset.sha256 })
+  }
+  return hashes
 }
 
 export function checkProjection(projection: RenderContent['projection']): void {
