@@ -1,6 +1,6 @@
 // Full tier: ADR-0001 Validation 1-3 (docs/adr/0001-player-mover.md, Validation) on the suite's
-// mover (test/motion/validation/suite.ts DRIVER: the vendored reference in plan item MOT-05a, the
-// TypeScript mover through the motion core from MOT-05b), on the archived streams and on their
+// mover (test/motion/validation/suite.ts DRIVER: the TypeScript mover through the motion core
+// since plan item MOT-05b; the vendored reference in MOT-05a), on the archived streams and on their
 // rotating variants (test/motion/validation/streams.ts). The cases are the study's wall suite t3
 // (test/motion/validation/walls.ts); on the archived stream every row must equal the U+RS row of
 // reference/archive/t3_walls_top415_out.txt, so the cases are the evidence's.
@@ -48,8 +48,9 @@ describe(`ADR-0001 Validation 1-3 on ${DRIVER.name}`, () => {
   describe.each(STREAMS)('%s stream', (stream) => {
     const archived = stream === 'archived'
     const undo = (r: GroupResult) => totalsOf(r.outcomes).reverts
-    // the reference driver gives the motion core's sub-steps (validation/driver.ts): never split
-    // again; on the archived stream also no landing between sub-steps
+    // the reference driver must give the motion core's sub-steps (validation/driver.ts): never
+    // split again; on the archived stream also no landing between sub-steps. The core driver
+    // reports no deviation.
     const exact = (outcomes: GroupResult['outcomes']) => {
       const d = deviations(outcomes)
       expect(d.resplit).toBe(0)

@@ -8,7 +8,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { RAPIER_VERSION } from '../reference/lib/rapier.mjs'
 import {
-  compareAll, inclinedRuns, longWallRuns, seamRuns, soakRuns, thinWallRuns, totals, viaManifest,
+  compareAll, inclinedRuns, longWallRuns, roundRuns, seamRuns, soakRuns, thinWallRuns, totals,
+  viaManifest,
 } from '../equivalence.ts'
 import type { RunResult } from '../equivalence.ts'
 
@@ -28,6 +29,10 @@ beforeAll(async () => {
   // 30-degree wedge costs about 10 ms per sample: full tier)
   const seams = seamRuns().filter((r) => /^S3b |^S3c .*120\/s v30$/.test(r.name))
   groups.manifest = await compareAll([...longWallRuns(200, 40), ...seams].map(viaManifest))
+  // balls and cylinders from a collider manifest (owner decision DEC-052): t2's balls and dome,
+  // the fall onto t5's ball, balls of radius 25 and 60, the lying and upright cylinders
+  const balls = inclinedRuns().filter((r) => /^t2 (ball|dome) |^t5d onto R4 ball/.test(r.name))
+  groups.round = await compareAll([...balls, ...roundRuns()].map(viaManifest))
 }, 300_000)
 
 // Runs with any difference, and where it starts
@@ -49,6 +54,8 @@ describe('hover mover against the vendored reference (fast tier)', () => {
     ['inclined faces, balls, cones, steps, a drop and falls onto steep faces', 'inclined'],
     ['in worlds built by instantiate() from a collider manifest: long walls, a T-junction, a '
       + 'corner and wedges', 'manifest'],
+    ['in worlds built by instantiate(): balls of radius 3, 4, 10, 25 and 60, a dome, a cylinder '
+      + 'lying on the floor and upright cylinders of radius 0.5-20 run into head-on', 'round'],
   ])('gives identical poses and counters: %s', (_, group) => {
     expect(groups[group].length).toBeGreaterThan(0)
     expect(differences(groups[group])).toEqual([])

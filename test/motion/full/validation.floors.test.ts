@@ -50,8 +50,9 @@ describe(`ADR-0001 Validation 5: floors, steps, ramps, falls, census, on ${DRIVE
 
   describe.each(STREAMS)('%s stream', (stream) => {
     const archived = stream === 'archived'
-    // the reference driver gives the motion core's sub-steps (validation/driver.ts): never split
-    // again; on the archived stream also no landing between sub-steps
+    // the reference driver must give the motion core's sub-steps (validation/driver.ts): never
+    // split again; on the archived stream also no landing between sub-steps. The core driver
+    // reports no deviation.
     const deviationsZero = (r: Result) => {
       expect(r.totals.resplit).toBe(0)
       if (archived) expect(r.totals.airborne).toBe(0)

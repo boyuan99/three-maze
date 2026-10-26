@@ -12,7 +12,8 @@ import type { Partition } from './partition.ts'
  * whenever the same input gives a different manifest, so that two hashes from one builder
  * version always mean two scenes.
  */
-export const BUILDER = 'three-maze collider partitioner 1 (box subset, plan item MOT-08)'
+export const BUILDER = 'three-maze collider partitioner 2 (boxes, balls and cylinders; plan item '
+  + 'MOT-08, owner decision DEC-052)'
 
 /** Gravity of a scene that does not set one, units/s² (ADR-0001 R3). */
 export const DEFAULT_GRAVITY = -981

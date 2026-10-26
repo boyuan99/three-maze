@@ -11,7 +11,8 @@ compiler or Rapier" (`docs/adr/0001-player-mover.md:81`). Roadmap phase 1 builds
 | MOT-03 | `equivalence.ts`, `fast/mover.equivalence.test.ts`, `full/mover.walls.test.ts`, `full/mover.rooms.test.ts`: the TypeScript mover against the reference, sample for sample |
 | MOT-04 | `fast/zones.test.ts`: ADR-0001 Validation 6 (zones and gates) with the TypeScript mover through the motion core |
 | MOT-05a | `validation/`, `full/validation.*.test.ts`, `fast/validation.driver.test.ts`, `fast/validation.measures.test.ts`: ADR-0001 Validation 1-5 cases behind a mover interface, run on the reference on the archived streams and on rotating ones |
-| MOT-05b (week 4) | the same cases on the TypeScript mover through the motion core, by switching the suite's driver |
+| MOT-05b | the same cases on the TypeScript mover through the motion core, the shipped configuration: the suite's driver switched (`validation/suite.ts`) |
+| Balls and cylinders (owner decision DEC-052) | `validation/instantiated.ts`, `validation/round.ts`, `full/validation.round.test.ts` and the round group of `fast/mover.equivalence.test.ts`: the mover in worlds whose balls and cylinders come from a collider manifest |
 
 The collider tests of `src/motion/instantiate.ts` (MOT-07), the tests of the motion core
 `src/motion/core.ts` with movers that have no collisions (MOT-02), the hover mover's own tests
@@ -32,10 +33,12 @@ its manifest and its hash (`src/compiler/physics/`, MOT-08) in `test/frontend/co
 - `equivalence.ts`: the harness that runs the reference and the TypeScript mover side by side
   (MOT-03), with case generators that rebuild the worlds and inputs of the study's scripts t1-t5,
   and one run that forces undos after airborne sweeps.
-- `validation/`: ADR-0001 Validation 1-5 (MOT-05a): the mover interface and its two drivers
+- `validation/`: ADR-0001 Validation 1-5 (MOT-05a, MOT-05b): the mover interface and its two drivers
   (`driver.ts`), the device-sample streams (`streams.ts`), the cases (`walls.ts`, `inclined.ts`,
   `soaks.ts`), their measures (`measures.ts`, `camera.ts`) and what the test files share
-  (`run.ts`, `suite.ts`, `soakSuite.ts`). See "ADR-0001 Validation 1-5" below.
+  (`run.ts`, `suite.ts`, `soakSuite.ts`). See "ADR-0001 Validation 1-5" below. Also the worlds
+  built by `instantiate()` from a case's colliders (`instantiated.ts`) and the head-on runs at
+  upright cylinders (`round.ts`): see "Balls and cylinders" below.
 - `fast/`: the fast tier. `npm test` runs it with the unit tests (CI job `javascript`).
 - `full/`: the long runs of the full tier.
 - `vitest.config.mjs`: the full tier's configuration. `npm run test:motion` runs `fast/` and
@@ -114,7 +117,11 @@ one piece, goes through the recovery of R6 six times.
 phases (the runs that show a query refresh, below), on 10 s per rate in both soak rooms, on
 directed runs at inclined faces, balls, cones, steps, a drop and falls, and on long walls, the
 T-junction, the corner and the wedges in worlds built by `instantiate()`: 163 runs, 61,335
-samples, all identical, no guard undo.
+samples, all identical, no guard undo. Since owner decision DEC-052 also in worlds built by
+`instantiate()` from manifests with balls and cylinders (`equivalence.ts` roundRuns): t2's balls
+of radius 3 and 10 and its dome, the fall onto t5's ball of radius 4, balls of radius 25 and 60,
+X1's cylinder lying on the floor (side and end), and upright cylinders of radius 0.5, 3, 10 and
+20 run into head-on: 121 runs, 4,799 samples, all identical.
 
 `fast/zones.test.ts` (about 2.5 s) is ADR-0001 Validation 6 on Hallway04 as the scene compiler
 partitions it (MOT-08), with zones and an invisible gate added, through the motion core with the
@@ -137,9 +144,10 @@ TypeScript mover (`src/motion/zones.ts`, MOT-04):
   thinner than one sample's displacement crossed unseen, which the scene check (MOT-10) must warn
   about, the part of Validation 6 that is lint.
 
-`fast/validation.driver.test.ts` (about 5 s) checks the Validation suite's mover interface: the
+`fast/validation.driver.test.ts` (about 4 s) checks the Validation suite's mover interface: the
 reference driver against the TypeScript mover through the core on rotating streams, 13,448
-samples, every pose identical (section "ADR-0001 Validation 1-5").
+samples, every pose identical (section "ADR-0001 Validation 1-5"), and that the suite runs on the
+TypeScript mover unless `MOTION_VALIDATION_DRIVER=reference` is set, which CI does not set.
 `fast/validation.measures.test.ts` (milliseconds) checks the wall-crossing measure behind
 Validation 3's "contained" on made-up sample ends.
 
@@ -165,10 +173,11 @@ It also compares the TypeScript mover with the reference on more inputs:
   490 directed runs, and one run that forces undos after airborne sweeps (a lid enabled at run
   time around the falling agent; 4 airborne undos); it prints the cost table below.
 
-And it runs ADR-0001 Validation 1-5 (section "ADR-0001 Validation 1-5"): `validation.walls`,
-`validation.inclined`, `validation.floors` and the eight soak files
-`validation.soak-<room>-<stream>`, one room and one stream per file so that the soaks spread over
-the workers.
+And it runs ADR-0001 Validation 1-5 on the TypeScript mover through the motion core (section
+"ADR-0001 Validation 1-5"): `validation.walls`, `validation.inclined`, `validation.floors` and the
+eight soak files `validation.soak-<room>-<stream>`, one room and one stream per file so that the
+soaks spread over the workers; and `validation.round` runs balls and cylinders in worlds built by
+`instantiate()` (section "Balls and cylinders").
 
 On 2026-10-09 both tiers reproduced the archive exactly on Rapier 0.14.0. The archive was written
 with Node 22.16.0 (V8 12.4). Run with Electron 44.7.0's Node 24.21.0 (V8 15.2,
@@ -232,8 +241,9 @@ in X13 (`verify/README.md`).
 ADR-0001 (Validation) lists the cases the shipped configuration must pass in CI; its Evidence comes
 from the study's scripts, which gave the reference mover one world-frame displacement per sample.
 `validation/` ports those cases behind a mover interface, so that the same cases run on the
-vendored reference now (plan item MOT-05a) and on the TypeScript mover through the motion core
-later (MOT-05b), and gives every case a rotating variant, which the archived evidence never had.
+vendored reference (plan item MOT-05a) and on the TypeScript mover through the motion core, the
+suite's mover in CI since plan item MOT-05b, and gives every case a rotating variant, which the
+archived evidence never had.
 
 ### Mover interface and streams
 
@@ -241,21 +251,23 @@ A case drives an agent with device samples as the motion core receives them: a b
 displacement [forward, left, dyaw] and its length in whole µs (device protocol v1, section 7.2).
 `validation/driver.ts` has two drivers:
 
-- `referenceDriver`, the default: the vendored reference (U+RS at top 4.15), fed the way the core
-  feeds its mover. A sample without rotation goes to it as one call with the sample's displacement
+- `referenceDriver`: the vendored reference (U+RS at top 4.15), fed the way the core feeds its
+  mover. A sample without rotation goes to it as one call with the sample's displacement
   turned to the current heading, exactly as the study drove it. A sample with rotation goes as one
   call per sub-step, each with the world displacement the core gives that sub-step (the sample's
   displacement turned to the heading at the sub-step's midpoint, ADR-0001 R1, over the number of
   sub-steps), dt on the last call only.
 - `coreDriver`: the shipped configuration, `src/motion/mover.ts` through `src/motion/core.ts` at eye
-  height 3.7. `MOTION_VALIDATION_DRIVER=core npm run test:motion` runs the suite on it; MOT-05b
-  makes it the default (`validation/suite.ts`).
+  height 3.7. The suite's mover since MOT-05b (`validation/suite.ts` DRIVER);
+  `MOTION_VALIDATION_DRIVER=reference npm run test:motion` runs the suite on the reference instead,
+  as MOT-05a did.
 
-The reference driver counts where it could depart from the core: `resplit`, a sub-step that the
-reference would split again because turning its displacement moved its length an ulp past 0.25
-(the streams prevent it, below, and every test asserts 0), and `airborne`, a landing or an undo
-in the airborne sweep of length 0 that each reference call makes while the agent is airborne,
-between two sub-steps of one sample (the core sweeps once per sample). Where both stay 0, the
+The reference driver counts where it could depart from the core (the core driver reports no
+deviation): `resplit`, a sub-step that the reference would split again because turning its
+displacement moved its length an ulp past 0.25 (the streams prevent it, below, and every test
+asserts 0), and `airborne`, a landing or an undo in the airborne sweep of length 0 that each
+reference call makes while the agent is airborne, between two sub-steps of one sample (the core
+sweeps once per sample). Where both stay 0, the
 reference driver's poses are the TypeScript mover's bit for bit: `fast/validation.driver.test.ts`
 runs both drivers on rotating streams (long walls at 30, 100 and 141 units/s, two slabs, a ball,
 the soak room at 20, 120 and 250 samples/s, a drop: 13,448 samples) and finds every pose, heading
@@ -314,10 +326,13 @@ is a depth beyond the 0.02 skin, measured analytically against the true shapes):
 
 ### Results
 
-Rapier 0.14.0, Node 22.16.0, 2026-10-22. Every threshold passes on both streams with the reference
-(MOT-05a). No rotating-stream failure to report before MOT-05b. The deviation `resplit` is 0
-everywhere; `airborne` is 0 except in X3's rotating stream (2: the reference landed between two
-sub-steps of a sample, where the core lands at the sample's end).
+Rapier 0.14.0, Node 22.16.0. Every threshold passes on both streams, on the TypeScript mover
+through the motion core (MOT-05b, 2026-10-26) and on the vendored reference (MOT-05a, 2026-10-22;
+no rotating-stream failure to report before MOT-05b). Both drivers print the numbers of the table
+below in every group: their runs differ only in the time per sample and in the reference
+driver's deviations (compared line by line on 2026-10-26). With the reference, `resplit` is 0
+everywhere and `airborne` is 0 except in X3's rotating stream (2: the reference landed between
+two sub-steps of a sample, where the core lands at the sample's end); the core driver has none.
 
 | Validation | Group | Archived stream | Rotating stream |
 |---|---|---|---|
@@ -345,10 +360,54 @@ The near-plane cells give the rectangle at the camera's heading and, in brackets
 envelope (`validation/camera.ts`); the camera looks along the motion on the archived streams and
 along the heading on the rotating ones.
 
-The same suite on the TypeScript mover (`MOTION_VALIDATION_DRIVER=core`, 2026-10-22) passes every
-threshold too, and every group prints the same numbers apart from the time per sample and the
-deviation counts. That run only shows that the switch works; MOT-05b is the item that makes it
-the suite's mover in CI.
+ADR-0001's caveat, as amended on 2026-10-09 (owner decision D28 i), keeps evidence sessions off
+the v1 motion path until Validation 1-6 pass. With MOT-05b, Validation 1-5 pass on the shipped
+configuration on the development PC (the hosted runner's result is relayed by the owner, plan item
+OA-17), and Validation 6 passes in `fast/zones.test.ts` (MOT-04).
+
+## Balls and cylinders
+
+Owner decision DEC-052 (2026-10-22): v1.0-rc supports balls up to radius 60 and cylinders up to
+40 units across and high (ADR-0001 R5.2), as collider-manifest shapes `ball` and `cylinder`
+(`src/motion/manifest.ts`), built by `instantiate()`; the compiler never splits them
+(`src/compiler/physics/partition.ts`). The motion suite checks them in worlds built the way the
+application builds them: `validation/instantiated.ts` reads every collider of a case's world back
+from Rapier into a manifest (cuboids, balls, cylinders) and `instantiate()` builds the world the
+TypeScript mover runs in, through the motion core.
+
+- Fast tier: the round group of `fast/mover.equivalence.test.ts` (above), bit for bit against the
+  reference in the study's worlds.
+- Full tier, `full/validation.round.test.ts`, on the shipped configuration:
+  - t2's balls of radius 3, 10 and 25, on the floor and as domes, archived and rotating streams:
+    on the archived stream the six rows equal t2's archived rows.
+  - X1's balls of radius 3, 10, 25 and 60 and its cylinder of radius 3 lying on the floor (three
+    pieces 40 long), archived stream: the six rows equal X1's archived rows at 16:9 and 32:9. Equal
+    rows show that these worlds give the study's runs; the rotating variants of the same runs
+    are `validation.inclined`'s, in the study's worlds.
+  - Upright cylinders, which Validation 5 does not have (`validation/round.ts`). Rapier 0.14.0's
+    sweeps miss an upright cylinder near head-on: the proxy study's head-on stress
+    (three-maze-notes `proto/verify/inclined/proxy/headon_pillar.mjs`, `out/headon_pillar_out.txt`)
+    ran pillars 10 high of radius 0.5, 3 and 10 as Rapier cylinders from 2,505 starts each, and
+    its mover, which has no recovery, reverted in 4, 8 and 20 runs. Its starts (20 samples at
+    141 units/s and 250 samples/s from 2 units outside contact; the four world axes with lateral
+    offsets up to 2.5e-4, and 501 random directions from its generator and seed, restarted for
+    each radius, so that radius 0.5 gets the study's random directions and the others the same
+    ones) run here on the adopted mover, with radius 20 added, the largest R5.2 allows; the
+    rotating stream runs 1,005 of them per radius.
+
+Thresholds as in Validation 5: no overlap, no guard undo, eye clearance at least 0.43, near plane
+above 0 (X1). Results, 2026-10-26, Rapier 0.14.0, Node 22.16.0: every threshold passes; the
+recovery (ADR-0001 R6) catches every missed sweep at the pillars, and every recovery comes out
+clear.
+
+| Group | Archived stream | Rotating stream |
+|---|---|---|
+| t2 balls and domes (252 runs, 27,944 samples) | gap ≥ 0.0200, eye ≥ 0.589, rows equal the archive | same |
+| X1 balls and lying cylinder (252 runs, 24,846 samples) | body ≥ 0.0200, eye ≥ 0.520, near plane 32:9 ≥ 0.237 (0.230), rows equal the archive | - |
+| pillar r 0.5 | 2,505 runs: no undo, 0 recoveries, gap ≥ 0.0205 | 1,005 runs: no undo, 0 recoveries, gap ≥ 0.0201 |
+| pillar r 3 | no undo, 32 recoveries (32 clear), gap ≥ 0.0300 | no undo, 3 recoveries (3 clear), gap ≥ 0.0300 |
+| pillar r 10 | no undo, 24 recoveries (24 clear), gap ≥ 0.0300 | no undo, 10 recoveries (10 clear), gap ≥ 0.0300 |
+| pillar r 20 | no undo, 24 recoveries (24 clear), gap ≥ 0.0300 | no undo, 5 recoveries (5 clear), gap ≥ 0.0300 |
 
 ## Rules
 
@@ -365,7 +424,7 @@ the suite's mover in CI.
 ```
 npm test                    # unit tests and the fast tier
 npm run test:motion         # fast and full tier (about 2.5 min on the development PC)
-MOTION_VALIDATION_DRIVER=core npm run test:motion   # Validation 1-5 on the TypeScript mover
+MOTION_VALIDATION_DRIVER=reference npm run test:motion   # Validation 1-5 on the reference
 npx vitest run --config test/motion/vitest.config.mjs test/motion/full/validation.walls.test.ts
 cd test/motion/reference && TOP=4.15 MOVERS='[["U+RS",{"fix":true}]]' node t3_walls.mjs s1
 ```
@@ -456,11 +515,36 @@ The thin walls' archived stream spends most of its time in the 7,187 undos of th
 1,200-unit wall, outside R5.2. The time per sample is the reference's; the TypeScript mover's was
 within 1 % of it in the cost table above.
 
+With MOT-05b and the balls and cylinders (owner decision DEC-052), 2026-10-26, same PC and Node,
+each file alone with one worker in a window of its own under both bench locks
+(`tools/timing/bench-run.mjs`). Other work kept the machine busy throughout (CPU load 70-100 %
+before, during and after most windows), so every file took longer than on 2026-10-22, also the
+files these items do not change: `xanalytic` 105.5 s (1.80 times its time then), `t3_walls`
+120.3 s (1.29), `mover.walls` 157.6 s (1.40), `mover.rooms` 86.3 s (1.34). The Validation files
+took 1.33-1.54 times: `validation.walls` 127.6 s, `validation.floors` 76.7 s, `validation.inclined`
+174.2 s, and the soaks (archived / rotating) inclined room 180.6 / 179.9 s, proxy room 111.2 /
+112.9 s, cuboid room 89.1 / 90.8 s, trimesh room 69.3 / 69.0 s. The 21 files took 1,833.8 s
+(30.6 min) in all, `npm run test:motion` 267.0 s (CPU load 55 % on average): numbers that say
+more about the load than about the suite. Two comparisons separate the changes from the load:
+
+- The driver switch (MOT-05b) leaves the runtime as it was: `validation.walls` alone, in one
+  window, alternately on both drivers (CPU load 47 % on average): reference 160.7 s, core 159.7 s
+  and 159.6 s, reference 195.5 s (a load peak during the last run: its seams group took 63.2 s,
+  47.0 s before).
+- The balls and cylinders add one file, `validation.round`, 42.7 s in the window set above, and
+  121 runs to the fast tier's `mover.equivalence` (0.7 s). In a quieter window later that day
+  (CPU load 8.8 % on average, 20 % at the 95th percentile, as on 2026-10-22), in which
+  `validation.floors` took 51.4 s and `validation.inclined` 115.8 s (51.0 and 113.0 s on
+  2026-10-22), `validation.round` took 31.2 s and 30.6 s. The one-worker sum is then about
+  21.3 min (1,242.8 s + 31.2 s + 1 s), and three times that plus 5 minutes 68.8 min: the job's
+  70-minute timeout holds, with little to spare (section "CI job `motion-suite`").
+
 GitHub-hosted runner: not measured yet. The owner relays the motion-suite job's time from the
 first runs (plan item OA-17); it is informational. A runner runs as many files at a time as it has
 logical CPUs (`vitest.config.mjs`), so with 4 CPUs it needs at least a quarter of the one-worker
-sum at the development PC's speed per CPU (311 s), with 2 CPUs half (621 s); how much slower a
-hosted runner's CPU is has not been measured.
+sum at the development PC's speed per CPU (311 s on 2026-10-22, about 319 s with the round
+shapes), with 2 CPUs half (621 s, about 638 s); how much slower a hosted runner's CPU is has not
+been measured.
 
 ## CI job `motion-suite`
 
@@ -482,8 +566,9 @@ and blocks the merge, so this way `motion-suite` can be made a required check of
 item OA-04).
 
 Timeout: 70 minutes, by the rule this job started with: three times the one-worker runtime above
-(20.7 min with the Validation cases, so 62 min) plus about 5 minutes for checkout, Node setup and
-`npm ci` (estimate), rounded up to 5 minutes. It was 15 minutes at first and 22 after the mover
+(20.7 min with the Validation cases, so 62 min; 21.3 min with the balls and cylinders on
+2026-10-26, so 64 min) plus about 5 minutes for checkout, Node setup and `npm ci`
+(estimate), rounded up to 5 minutes. It was 15 minutes at first and 22 after the mover
 comparisons (MOT-03). Revisit it when the hosted-runner times arrive. If the owner finds the job
 too long for every motion change, the phase-1 plan's alternative is to run the soaks nightly,
 which needs the owner's agreement and an amendment to ADR-0001 (Validation: the suite runs on

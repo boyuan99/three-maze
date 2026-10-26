@@ -92,3 +92,46 @@ export const TURNED: V0SceneConfig = {
     physics: { enabled: true, type: 'static' },
   })),
 }
+
+/**
+ * A v0 maze with balls and cylinders on an 80-unit floor: a ball of radius 3 resting on it, a
+ * cylinder 30 long lying on its side (turned 90 degrees about +Z and 30 about +Y, which v0.3's
+ * collider dropped), an upright cylinder whose mesh narrows (radiusTop 2, radiusBottom 3) and a
+ * dynamic ball, which the bridge makes fixed (owner decision DEC-052; plan decision D11 v).
+ */
+export const ROUND: V0SceneConfig = {
+  name: 'Balls and cylinders (test fixture)',
+  objects: [
+    {
+      name: 'floor',
+      geometry: { type: 'box', width: 80, height: 1, depth: 80 },
+      position: { x: 0, y: -0.5, z: 0 },
+      physics: { enabled: true, type: 'static' },
+    },
+    {
+      name: 'ball',
+      geometry: { type: 'sphere', radius: 3 },
+      position: { x: 10, y: 3, z: 0 },
+      physics: { enabled: true, type: 'static' },
+    },
+    {
+      name: 'log',
+      geometry: { type: 'cylinder', radiusTop: 2, radiusBottom: 2, height: 30 },
+      position: { x: -10, y: 2, z: 0 },
+      rotation: { x: 0, y: Math.PI / 6, z: Math.PI / 2 },
+      physics: { enabled: true, type: 'static' },
+    },
+    {
+      name: 'pillar',
+      geometry: { type: 'cylinder', radiusTop: 2, radiusBottom: 3, height: 10 },
+      position: { x: 0, y: 5, z: -20 },
+      physics: { enabled: true, type: 'static' },
+    },
+    {
+      name: 'boulder',
+      geometry: { type: 'sphere', radius: 1 },
+      position: { x: 0, y: 5, z: 20 },
+      physics: { enabled: true, type: 'dynamic' },
+    },
+  ],
+}

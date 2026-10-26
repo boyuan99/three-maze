@@ -63,6 +63,8 @@ const quaternion = ([x, y, z, w]: Quat) => ({ x, y, z, w })
 
 function solidDesc(R: Rapier, shape: SolidShape, id: string) {
   if (shape.kind === 'cuboid') return R.ColliderDesc.cuboid(...shape.halfExtents)
+  if (shape.kind === 'ball') return R.ColliderDesc.ball(shape.radius)
+  if (shape.kind === 'cylinder') return R.ColliderDesc.cylinder(shape.halfHeight, shape.radius)
   if (shape.kind === 'trimesh') {
     let flags = 0
     for (const flag of shape.flags) flags |= R.TriMeshFlags[flag]
@@ -146,8 +148,11 @@ export function instantiate(R: Rapier, manifest: ColliderManifest): QueryWorld {
 export interface ColliderRecord {
   id: string
   handle: number
-  shape: 'cuboid' | 'trimesh' | 'convexHull'
-  /** cuboid: half extents; trimesh and convexHull: vertex coordinates as stored by Rapier */
+  shape: SolidShape['kind']
+  /**
+   * cuboid: half extents; ball: [radius]; cylinder: [half height, radius]; trimesh and convexHull:
+   * vertex coordinates as stored by Rapier
+   */
   values: number[]
   /** trimesh only: triangle indices as stored by Rapier */
   indices?: number[]
@@ -178,6 +183,12 @@ export function describeColliders(R: Rapier, queryWorld: QueryWorld): ColliderRe
       const h = c.halfExtents()
       shape = 'cuboid'
       values = [h.x, h.y, h.z]
+    } else if (type === R.ShapeType.Ball) {
+      shape = 'ball'
+      values = [c.radius()]
+    } else if (type === R.ShapeType.Cylinder) {
+      shape = 'cylinder'
+      values = [c.halfHeight(), c.radius()]
     } else if (type === R.ShapeType.TriMesh) {
       shape = 'trimesh'
       values = Array.from(c.vertices())
