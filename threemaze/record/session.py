@@ -38,7 +38,8 @@ device's identity, protocol profile and guarantee level (device protocol v1, sec
 motion worker's versions from its hello (link protocol, C5: Electron, Chromium, V8, three.js,
 Rapier, Ajv); the render host and its warm-up report (render.report ready); the rig-information
 probe's displays and GPU (plan item REN-1, when the launcher passes them); the build kind and
-dist hash (REN-26, idem); the free-disk check; the recorder's summary. The subject is open (owner
+dist hash (REN-26: from the environment the launcher started the runtime with, or set_build());
+the free-disk check; the recorder's summary. The subject is open (owner
 decision D16): `subject` stays null until it is decided and entered (plan items DPR-08b, TS-29).
 """
 import importlib.metadata
@@ -46,6 +47,7 @@ import json
 import logging
 import os
 import platform
+import re
 import socket
 import subprocess
 import threading
@@ -66,6 +68,12 @@ STATUSES = ("running", "complete", "aborted", "crashed")
 REPO = Path(__file__).resolve().parents[2]
 # How long finish() waits for a write the record's thread has begun, and then for its own turn
 FINISH_WAIT_S = 10.0
+# The build the launcher started the runtime with (plan item REN-26): electron/main.js sets these in
+# the environment of the backend it starts, the dist hash only in rig mode (README.md, Rig mode)
+BUILD_KIND_ENV = "THREEMAZE_BUILD_KIND"
+DIST_SHA256_ENV = "THREEMAZE_DIST_SHA256"
+_BUILD_KIND = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
+_SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
 log = logging.getLogger("threemaze.record")
 
@@ -196,6 +204,21 @@ def runtime_info() -> dict[str, Any]:
     }
 
 
+def build_from_environment(environ: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The build section from the launcher's environment: the kind (rig, dev-server, packaged) and
+    the dist hash, each null when unset. A value the schema would refuse is logged and left null."""
+    environ = os.environ if environ is None else environ
+    kind = environ.get(BUILD_KIND_ENV) or None
+    sha = environ.get(DIST_SHA256_ENV) or None
+    if kind is not None and not _BUILD_KIND.match(kind):
+        log.warning("%s=%r is not a build kind; not recorded", BUILD_KIND_ENV, kind)
+        kind = None
+    if sha is not None and not _SHA256.match(sha):
+        log.warning("%s=%r is not a SHA-256; not recorded", DIST_SHA256_ENV, sha)
+        sha = None
+    return {"kind": kind, "dist_sha256": sha}
+
+
 def clock_info() -> dict[str, Any]:
     """The session clock: time.perf_counter_ns() and what Python says about it."""
     info = time.get_clock_info("perf_counter")
@@ -290,7 +313,7 @@ class SessionRecord:
             "client": None,
             "render": None,
             "rig_info": None,
-            "build": {"kind": None, "dist_sha256": None},
+            "build": build_from_environment(),
             "preflight": None,
             "crashed_sessions": [],
             "recording": None,

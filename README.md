@@ -59,6 +59,38 @@ For Electron development:
 npm run electron:dev
 ```
 
+`electron:dev` loads the renderer from the Vite dev server, with Vue's development build, the
+hot-module-replacement (HMR) client and a file watcher running in every window.
+
+## Rig mode
+
+Sessions on the rig run the built renderer instead (plan item REN-26):
+
+```bash
+npm run rig
+```
+
+It builds the renderer into `dist/` (`vite build`: production Vue, no HMR client, no file
+watcher) and starts Electron from the checkout. An Electron that is not a packaged app and has no
+`NODE_ENV=development` runs in rig mode (`electron/main.js`, `runMode`): before any window opens
+it reads `dist/` into memory, hashes it and serves it on `127.0.0.1` from Electron's main process
+(`electron/rigRenderer.cjs`). The windows request no `localhost` URL, and a rebuild during a
+session changes nothing under them; a maze added to `public/` is served from the next
+`npm run rig` on, which builds again. Without a build it says so and quits. The port is fixed,
+8785 (`THREEMAZE_RIG_PORT` sets another), so that the windows' origin and what the pages keep in
+`localStorage` (the list pages' scene order) stay the same from one start to the next; if it is
+taken, the app serves on a free port and logs a warning. The end-to-end bench builds the same
+commit and serves it with the same code (`test/e2e/README.md`), so the bench and the rig run the
+same artefact. Arguments after `npm run rig --` go to Electron.
+
+The dist hash is the SHA-256 of a manifest with one line `<SHA-256 of the file>  <path>` per file
+(the format of `sha256sum`), with the paths relative to `dist/`, `/`-separated and sorted: it
+depends on the files' paths and bytes only. `vite build` and the bench's build of one checkout
+give the same hash (`test/frontend/rigRenderer.test.ts`). Electron starts the backend with
+`THREEMAZE_BUILD_KIND` (`rig`, `dev-server` or `packaged`) and, in rig mode,
+`THREEMAZE_DIST_SHA256` in its environment, and the v1 runtime writes them into `session.json`
+(`build`; [docs/data-format-v1.md](docs/data-format-v1.md)).
+
 ## Building
 
 Build for web:

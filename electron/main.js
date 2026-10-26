@@ -4,8 +4,17 @@ import { dirname, join } from 'path'
 import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
+import { loadRendererDir, rigRendererPort, serveRendererDir } from './rigRenderer.cjs'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
+// Where the windows load the renderer from (plan item REN-26):
+//   development  NODE_ENV=development (npm run electron:dev): the Vite dev server, with Vue's
+//                development build, the HMR client and a file watcher
+//   rig          a source checkout without NODE_ENV=development (npm run rig): the checkout's built
+//                dist/, served on 127.0.0.1 by this process, as the e2e bench serves it. Evidence
+//                sessions (the gate, its re-check, v1.0-rc sessions) run in this mode
+//   packaged     an app built by electron-builder: its own dist/ (not used in phase 1)
+const runMode = isDevelopment ? 'development' : app.isPackaged ? 'packaged' : 'rig'
 // Read Vite port from environment variable (set by start script)
 const VITE_DEV_SERVER_PORT = process.env.VITE_DEV_SERVER_PORT || '5173'
 const VITE_DEV_SERVER_URL = `http://localhost:${VITE_DEV_SERVER_PORT}`
@@ -25,6 +34,7 @@ let backendStopping = null  // Promise while a graceful backend shutdown is in p
 let quitPromptOpen = false  // The ESC quit confirmation is showing
 let detectedWsPort = null  // Dynamically detected WebSocket port
 let preferredDisplayId = null
+let rigRenderer = null  // rig mode: the built renderer being served (startRigRenderer)
 
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -50,6 +60,8 @@ async function createMainWindow() {
     if (isDevelopment) {
       console.log('Loading dev server URL:', VITE_DEV_SERVER_URL)
       await mainWindow.loadURL(VITE_DEV_SERVER_URL)
+    } else if (runMode === 'rig') {
+      await mainWindow.loadURL(`${rigRenderer.url}/`)
     } else {
       const indexHtml = join(process.resourcesPath, 'app', 'dist', 'index.html')
       console.log('Loading production file:', indexHtml)
@@ -162,7 +174,9 @@ async function createSceneWindow(sceneName) {
 
     const url = isDevelopment
       ? `${VITE_DEV_SERVER_URL}/#/${scenePath}`
-      : `file://${join(__dirname, '../dist/index.html')}#/${scenePath}`
+      : runMode === 'rig'
+        ? `${rigRenderer.url}/#/${scenePath}`
+        : `file://${join(__dirname, '../dist/index.html')}#/${scenePath}`
 
     await sceneWindow.loadURL(url)
   } catch (e) {
@@ -256,10 +270,48 @@ function saveDisplayPreference(displayId) {
   }
 }
 
+// Rig mode (plan item REN-26): read the checkout's built renderer into memory, hash it and serve it
+// on 127.0.0.1 before any window opens, on a fixed port so that the windows' origin, and what the
+// pages keep in localStorage, stay the same from one start to the next (electron/rigRenderer.cjs).
+// The build kind and the dist hash go into this process's environment, which the backend inherits
+// (startPythonBackend), so that the v1 runtime records them in session.json (`build`;
+// threemaze/record/session.py). The e2e harness runs this function too
+async function startRigRenderer(distDir) {
+  const renderer = await loadRendererDir(distDir)
+  const served = await serveRendererDir(renderer, { port: rigRendererPort(process.env), anyPortIfTaken: true })
+  process.env.THREEMAZE_BUILD_KIND = 'rig'
+  process.env.THREEMAZE_DIST_SHA256 = renderer.sha256
+  if (served.portTaken) {
+    console.warn(`Rig mode: port ${served.portTaken.port} is not free (${served.portTaken.code}): serving on ` +
+      `${served.port} instead, so the pages do not see what they kept in localStorage at earlier starts ` +
+      '(another three-maze running? THREEMAZE_RIG_PORT sets the port)')
+  }
+  console.log(`Rig mode: serving ${renderer.root} (${renderer.files} files, ${renderer.bytes} bytes, ` +
+    `sha256 ${renderer.sha256}) at ${served.url}`)
+  return {
+    kind: 'rig', root: renderer.root, sha256: renderer.sha256, files: renderer.files, bytes: renderer.bytes,
+    url: served.url, port_taken: served.portTaken, requests: served.requests, close: served.close
+  }
+}
+
 // App initialization
 app.whenReady().then(async () => {
   try {
     loadDisplayPreference()
+
+    if (runMode === 'rig') {
+      try {
+        rigRenderer = await startRigRenderer(join(__dirname, '..', 'dist'))
+      } catch (e) {
+        console.error('Rig mode: cannot serve the built renderer:', e)
+        dialog.showErrorBox('three-maze cannot start', e.message)
+        app.quit()
+        return
+      }
+    } else {
+      process.env.THREEMAZE_BUILD_KIND = isDevelopment ? 'dev-server' : 'packaged'
+      delete process.env.THREEMAZE_DIST_SHA256
+    }
 
     // Start Python backend in both dev and production modes
     console.log('Starting Python WebSocket backend...')
@@ -650,9 +702,12 @@ ipcMain.handle('get-preferred-display', () => {
 })
 
 // File dialog handlers with default paths
+// A source checkout (development and rig mode) takes the working directory as its project root and
+// serves public/ (rig mode: its copy in dist/); a packaged app serves its own folder
 ipcMain.handle('select-maze-file', async () => {
-  const projectRoot = isDevelopment ? process.cwd() : path.join(process.resourcesPath, 'app')
-  const defaultPath = isDevelopment
+  const fromCheckout = runMode !== 'packaged'
+  const projectRoot = fromCheckout ? process.cwd() : path.join(process.resourcesPath, 'app')
+  const defaultPath = fromCheckout
     ? path.join(projectRoot, 'public', 'mazes')
     : path.join(projectRoot, 'mazes')
 
@@ -674,7 +729,7 @@ ipcMain.handle('select-maze-file', async () => {
   const content = fs.readFileSync(filePath, 'utf8')
 
   // Derive basePath relative to the served root so relative asset paths resolve correctly
-  const servedRoot = isDevelopment
+  const servedRoot = fromCheckout
     ? path.join(projectRoot, 'public')
     : projectRoot
   const mazeDir = path.dirname(filePath)
@@ -690,7 +745,7 @@ ipcMain.handle('select-maze-file', async () => {
 })
 
 ipcMain.handle('select-experiment-file', async () => {
-  const projectRoot = isDevelopment ? process.cwd() : path.join(process.resourcesPath, 'app')
+  const projectRoot = runMode !== 'packaged' ? process.cwd() : path.join(process.resourcesPath, 'app')
   const defaultPath = path.join(projectRoot, 'experiments')
 
   const result = await dialog.showOpenDialog({

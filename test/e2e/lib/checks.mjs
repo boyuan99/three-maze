@@ -588,7 +588,46 @@ export function analyzeSession (dir) {
     webgl: s.gpu?.webgl?.renderer ?? null,
     frame_clock_warnings: s.renderer?.frame_clock_warnings ?? null
   }
+
+  // ---- what the scene window requested (network.log: "<iso> +<ms>ms <status|ERROR ...> <method> <type> <url>[ (cache)]")
+  F.requests = readText(path.join(dir, 'network.log')).split(/\r?\n/).filter(Boolean).map(l => {
+    const parts = l.replace(/ \(cache\)$/, '').split(' ')
+    return parts[parts.length - 1]
+  })
   return F
+}
+
+/**
+ * Rig mode (plan item REN-26): the harness served the build as electron/main.js does in rig mode, and
+ * the scene window loaded only that build. Every http(s) request went to the served build's origin,
+ * none to a localhost URL (the Vite dev server's), none to a dev-server path (the HMR client
+ * /@vite/client, /@id/, /@fs/, node_modules), and every request found its file; the page's only
+ * WebSocket is the backend's.
+ */
+export function rigModeFacts (F) {
+  const b = F.summary.build || {}
+  let origin = null
+  try { origin = new URL(b.url).origin } catch {}
+  const parsed = F.requests.map(u => { try { return new URL(u) } catch { return null } })
+  const web = parsed.filter(u => u && (u.protocol === 'http:' || u.protocol === 'https:'))
+  const devPath = /\/@vite\/|\/@id\/|\/@fs\/|\/node_modules\/|[?&]t=\d/
+  const backendPort = String(F.summary.ports?.ws ?? '')
+  const sockets = (F.summary.ws?.sockets || []).map(x => x.url)
+  return {
+    kind: b.kind ?? null,
+    sha256: b.sha256 ?? null,
+    files: b.files ?? null,
+    served: b.requests?.served ?? null,
+    not_found: b.requests?.not_found ?? null,
+    requests: F.requests.length,
+    http_requests: web.length,
+    localhost: web.filter(u => u.hostname === 'localhost').map(u => u.href),
+    other_origin: web.filter(u => u.origin !== origin).map(u => u.href),
+    dev_server_paths: web.filter(u => devPath.test(u.pathname + u.search)).map(u => u.href),
+    sockets,
+    other_sockets: sockets.filter(u => { try { return new URL(u).port !== backendPort } catch { return true } }),
+    unparsed: F.requests.filter((u, i) => !parsed[i]).slice(0, 5)
+  }
 }
 
 // ---------------------------------------------------------------- checks
@@ -861,8 +900,14 @@ function harnessChecks (F, check, { expectFinished = true } = {}) {
   // choice, web preferences, load order). These flags record that electron/main.js still does what
   // the copy does; a change there must be mirrored in harness/main.cjs
   const sw = s.main_js?.scene_window
-  check('harness_matches_main_js', !!sw && Object.keys(sw).length > 0 && Object.values(sw).every(v => v === true),
-    { scene_window: sw ?? null, not_matching: sw ? Object.keys(sw).filter(k => sw[k] !== true) : null, main_js: s.main_js?.file ?? null })
+  const rm = s.main_js?.rig_mode
+  const flags = { ...(sw || {}), ...Object.fromEntries(Object.entries(rm || {}).map(([k, v]) => [`rig_mode.${k}`, v])) }
+  check('harness_matches_main_js', !!sw && !!rm && Object.keys(flags).length > 0 && Object.values(flags).every(v => v === true),
+    { scene_window: sw ?? null, rig_mode: rm ?? null, not_matching: Object.keys(flags).filter(k => flags[k] !== true), main_js: s.main_js?.file ?? null })
+  const r = rigModeFacts(F)
+  check('rig_mode_built_renderer', r.kind === 'rig' && /^[0-9a-f]{64}$/.test(r.sha256 || '') && r.served > 0 && r.not_found === 0 &&
+    r.http_requests > 0 && r.localhost.length === 0 && r.other_origin.length === 0 && r.dev_server_paths.length === 0 &&
+    r.other_sockets.length === 0 && r.unparsed.length === 0, r)
   const spawn = s.backend?.spawn
   check('backend_started_detached_pythonw', s.backend?.ready === true && /pythonw\.exe$/i.test(spawn?.command || '') &&
     spawn?.detached === true && spawn?.stdio?.[0] === 'pipe' && Object.values(spawn?.extra_env_in_spawn || {}).every(Boolean),
@@ -1091,6 +1136,8 @@ export function sessionFacts (F) {
   if (F.summary.window?.scene_s) parts.push(`scene ${F.summary.window.scene_s} s`)
   if (F.render.paints_per_s_median !== null) parts.push(`${F.render.paints_per_s_median} frames/s`)
   if (F.render.webgl) parts.push(`WebGL ${F.render.webgl}`)
+  const build = F.summary.build
+  if (build) parts.push(build.kind === 'rig' ? `rig mode, dist ${String(build.sha256).slice(0, 12)}` : `renderer from ${build.url}`)
   parts.push(`serial ${F.serial.sent} sent/${F.serial.read} read`)
   if (F.ws.registered_in.length) parts.push(`registered at ${(F.ws.registered_in[0] / 1000).toFixed(1)} s`)
   parts.push(`trials ${F.log.trial_end.length}, rewards ${F.log.rewards.length}, pulses ${F.daq.pulses.length}${F.daq.pulses.length ? ` (${F.daq.pulse_widths_ms.join('/')} ms)` : ''}`)

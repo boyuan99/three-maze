@@ -12,7 +12,8 @@
 //   --out DIR          output folder (default: a new folder under the system temp folder; not on D:).
 //                      It must be new, empty, or the output folder of an earlier run: then each
 //                      scenario's folder <DIR>/<scenario> is deleted before the scenario runs
-//   --renderer DIR     use this vite build of the renderer instead of building one
+//   --renderer DIR     use this vite build of the renderer instead of building one. Either is served
+//                      in rig mode, as `npm run rig` serves dist/ (electron/main.js startRigRenderer)
 //   --software-gl      render with SwiftShader (no GPU), as on a CI runner without a GPU
 //   --ci               for shared CI runners: the sim self-test reports its tight timing
 //                      tolerances instead of asserting them
@@ -36,7 +37,6 @@ import {
   E2E_DIR, REPO_ROOT, PYTHON, PYTHONW, MONITOR, childEnv, electronPath, started, startLogged, runToEnd,
   isRunning, stopTree, stopAll, sleep, waitExit, aliveInfo, liveDescendants, probeConsole
 } from './lib/proc.mjs'
-import { serveDir } from './lib/static-server.mjs'
 import { portTaken } from './lib/ports.mjs'
 import { acquireBenchLock, BenchBusyError } from './lib/benchLock.mjs'
 import { machineLoad, describeLoad, startCpuSampler } from '../../tools/timing/machine-load.mjs'
@@ -274,7 +274,7 @@ async function runSession (name, spec, ctx) {
     ...(spec.simEnv || {})
   }
   const env = childEnv({
-    APP_URL: ctx.appUrl,
+    RENDERER_DIR: ctx.rendererDir,
     OUT_DIR: dir,
     THREEMAZE_APPDATA_DIR: ctx.appdata,
     SCENE_ID,
@@ -406,16 +406,14 @@ function finalLeftoverCheck () {
 
 // ---------------------------------------------------------------- main
 const results = []
-let server = null
 let exitCode = 0
 try {
   const needsSession = selected.some(n => SCENARIOS[n].kind === 'session')
   if (needsSession || selected.includes('sim')) await checkPythonPackages()
   const ctx = {}
   if (needsSession) {
-    const rendererDir = await buildRenderer()
-    server = await serveDir(rendererDir)
-    ctx.appUrl = server.url
+    // Each session's harness serves the build itself, in rig mode (plan item REN-26)
+    ctx.rendererDir = await buildRenderer()
     ctx.appdata = writeFixture()
   }
   for (const name of selected) {
@@ -450,7 +448,6 @@ try {
   console.error(`\ne2e: ${e.stack || e}`)
   exitCode = 2
 } finally {
-  if (server) await server.close()
   stopAll() // nothing should be running any more; this only acts on processes this run started
   await sleep(500)
 }
