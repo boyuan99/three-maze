@@ -24,10 +24,20 @@ npm run test:stall -- --window visible # a visible window (below)
 Options: `--stalls 50,100` (ms), `--modes main,worker`, `--repeats 3`, `--seconds 20` (1,200 counted
 frames at 60 Hz), `--every 1000` (ms between stalls), `--warm 60` (frames before the counted ones),
 `--window offscreen|visible`, `--osr-hz 60`, `--gpu high|low|default` (default high:
-`force_high_performance_gpu`, as Evidence 1), `--software-gl`, `--out DIR`, `--no-wait`,
-`--lock-wait S`. `npm run test:stall` is
+`force_high_performance_gpu`, as Evidence 1), `--software-gl`, `--trace off|on|both` and
+`--keep-traces` (below), `--out DIR`, `--no-wait`, `--lock-wait S`. `npm run test:stall` is
 `node --experimental-strip-types test/perf/stall/run.mjs`: the runner imports the gate's counting
 code, a TypeScript file, and Node 22.16 needs the flag to strip its types (plan decision D4).
+
+## Tracing overhead (`--trace`)
+
+`--trace on` records every run as gate mode records a session (`electron/gateMode.cjs`, plan item
+REN-14; README.md, Gate mode): a Chromium trace of the page's renderer and the GPU process, with gate
+mode's categories, from the page's load until the result is in. `--trace both` runs every condition
+untraced and traced, in turns, so that the two can be compared: whether tracing adds late intervals,
+missed frames or long tasks (the acceptance rule proposed for the gate's dry run, REN-20). Each traced
+run's file records the trace's size, buffer use and the time its writing took (`trace`); the trace
+itself is deleted unless `--keep-traces`. Results so far are in README.md, Gate mode.
 
 ## Files
 

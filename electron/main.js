@@ -1,10 +1,11 @@
-import { app, BrowserWindow, ipcMain, screen, dialog, powerSaveBlocker } from 'electron'
+import { app, BrowserWindow, contentTracing, ipcMain, screen, dialog, powerSaveBlocker } from 'electron'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
 import { loadRendererDir, rigRendererPort, serveRendererDir } from './rigRenderer.cjs'
+import { createGateRecorder, gateOptions } from './gateMode.cjs'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
 // Where the windows load the renderer from (plan item REN-26):
@@ -27,6 +28,11 @@ const thumbnailsPath = path.join(userDataPath, 'thumbnails')
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
+// Gate mode (plan item REN-14; electron/gateMode.cjs): --gate on the command line or THREEMAZE_GATE=1
+// records the gate bundle (a Chromium trace of the scene window, process events, GPU and rig
+// information) into --gate-dir=DIR, THREEMAZE_GATE_DIR or out/gate/gate-<date-time>/. Off by default
+const gateMode = gateOptions(process.argv, process.env, path.join(__dirname, '..'))
+
 let mainWindow = null
 const sceneWindows = new Map()
 const sceneConfigs = new Map()
@@ -37,6 +43,7 @@ let detectedWsPort = null  // Dynamically detected WebSocket port
 let preferredDisplayId = null
 let rigRenderer = null  // rig mode: the built renderer being served (startRigRenderer)
 let sceneWindowsOpening = 0  // scene windows being created, not yet in sceneWindows
+let gate = null  // gate mode's recorder (startGateMode)
 
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -53,6 +60,7 @@ async function createMainWindow() {
   })
 
   mainWindow.setMenuBarVisibility(false)
+  if (gate) gate.watchWindow(mainWindow, 'control')
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show()
@@ -159,6 +167,8 @@ async function createSceneWindow(sceneName) {
   windowOptions.height = targetDisplay.bounds.height
 
   const sceneWindow = new BrowserWindow(windowOptions)
+  // Gate mode: the trace starts when its page has loaded and stops when it closes
+  if (gate) gate.watchWindow(sceneWindow, 'scene')
 
   sceneWindow.setMenuBarVisibility(false)
 
@@ -310,6 +320,20 @@ async function startRigRenderer(distDir) {
   }
 }
 
+// Gate mode (plan item REN-14): the bundle's recorder, started after the renderer is served and before
+// the backend and the windows; it holds the app's quit until the trace is on disk. The e2e harness
+// runs this function too
+async function startGateMode(options) {
+  const recorder = createGateRecorder({ app, contentTracing }, options, { log: message => console.log(message) })
+  recorder.watchApp()
+  recorder.holdQuit()
+  recorder.summary.build = { kind: process.env.THREEMAZE_BUILD_KIND || null, dist_sha256: process.env.THREEMAZE_DIST_SHA256 || null }
+  await recorder.writeGpu()
+  await recorder.writeRigInfo(process.execPath, path.join(__dirname, '..'))
+  console.log(`Gate mode: recording into ${recorder.dir}`)
+  return recorder
+}
+
 // App initialization
 app.whenReady().then(async () => {
   try {
@@ -327,6 +351,18 @@ app.whenReady().then(async () => {
     } else {
       process.env.THREEMAZE_BUILD_KIND = isDevelopment ? 'dev-server' : 'packaged'
       delete process.env.THREEMAZE_DIST_SHA256
+    }
+
+    if (gateMode) {
+      try {
+        gate = await startGateMode(gateMode)
+      } catch (e) {
+        // For example a folder that already holds a gate bundle, which must not be overwritten
+        console.error('Gate mode: cannot record the gate bundle:', e)
+        dialog.showErrorBox('three-maze cannot start in gate mode', e.message)
+        app.quit()
+        return
+      }
     }
 
     // Start Python backend in both dev and production modes

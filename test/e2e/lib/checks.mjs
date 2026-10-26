@@ -6,6 +6,7 @@
 // written by the backend process itself, so they survive an Electron crash.
 import fs from 'node:fs'
 import path from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
 
 // ---------------------------------------------------------------- reading
 export function readJson (file, fallback = null) {
@@ -589,6 +590,9 @@ export function analyzeSession (dir) {
     frame_clock_warnings: s.renderer?.frame_clock_warnings ?? null
   }
 
+  // ---- gate mode's bundle (plan item REN-14), when the session ran in gate mode
+  if (fs.existsSync(path.join(dir, 'gate'))) F.gate = analyzeGateBundle(path.join(dir, 'gate'))
+
   // ---- what the scene window requested (network.log: "<iso> +<ms>ms <status|ERROR ...> <method> <type> <url>[ (cache)]")
   F.requests = readText(path.join(dir, 'network.log')).split(/\r?\n/).filter(Boolean).map(l => {
     const parts = l.replace(/ \(cache\)$/, '').split(' ')
@@ -901,9 +905,11 @@ function harnessChecks (F, check, { expectFinished = true } = {}) {
   // the copy does; a change there must be mirrored in harness/main.cjs
   const sw = s.main_js?.scene_window
   const rm = s.main_js?.rig_mode
-  const flags = { ...(sw || {}), ...Object.fromEntries(Object.entries(rm || {}).map(([k, v]) => [`rig_mode.${k}`, v])) }
-  check('harness_matches_main_js', !!sw && !!rm && Object.keys(flags).length > 0 && Object.values(flags).every(v => v === true),
-    { scene_window: sw ?? null, rig_mode: rm ?? null, not_matching: Object.keys(flags).filter(k => flags[k] !== true), main_js: s.main_js?.file ?? null })
+  const gm = s.main_js?.gate_mode
+  const prefixed = (name, o) => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [`${name}.${k}`, v]))
+  const flags = { ...(sw || {}), ...prefixed('rig_mode', rm), ...prefixed('gate_mode', gm) }
+  check('harness_matches_main_js', !!sw && !!rm && !!gm && Object.keys(flags).length > 0 && Object.values(flags).every(v => v === true),
+    { scene_window: sw ?? null, rig_mode: rm ?? null, gate_mode: gm ?? null, not_matching: Object.keys(flags).filter(k => flags[k] !== true), main_js: s.main_js?.file ?? null })
   const r = rigModeFacts(F)
   check('rig_mode_built_renderer', r.kind === 'rig' && /^[0-9a-f]{64}$/.test(r.sha256 || '') && r.served > 0 && r.not_found === 0 &&
     r.http_requests > 0 && r.localhost.length === 0 && r.other_origin.length === 0 && r.dev_server_paths.length === 0 &&
@@ -1050,6 +1056,178 @@ export function checkSessionOk (F, { minTrials = 1, softwareGl = false } = {}) {
     !(F.summary.main_process?.console_errors || []).length && !(F.summary.main_process?.uncaught || []).length,
   { tracebacks: F.log.tracebacks, backend_errors: F.log.errors, renderer_errors: r.errors, network_errors: r.network_errors, main_errors: F.summary.main_process })
   windowAndProcessChecks(F, check)
+  return list
+}
+
+/**
+ * Calls onEvent with each event of a Chromium JSON trace ({"traceEvents": [...], ...} or a bare
+ * array), reading the file in chunks of chunkBytes. A gate session's trace outgrows the longest
+ * string V8 holds (2^29 - 24 characters, about 512 MiB: some 5 minutes of the S1 scene at about
+ * 1.7 MB of trace per second), so it cannot be read as one string with JSON.parse. The scan follows
+ * the JSON's strings and brackets and does not depend on the file's lines. Returns the number of
+ * events; throws if the file has no events array or ends inside it (a trace cut short).
+ */
+export function forEachTraceEvent (file, onEvent, { chunkBytes = 4 << 20 } = {}) {
+  const fd = fs.openSync(file, 'r')
+  const decoder = new StringDecoder('utf8')
+  const buffer = Buffer.allocUnsafe(chunkBytes)
+  let head = '' // the text before the events array, until its '[' is found
+  let inArray = false
+  let done = false
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let pending = '' // the start of an event that the chunk read before ended inside
+  let events = 0
+  const scan = (text) => {
+    if (!inArray) {
+      head += text
+      const start = /^\s*\[/.exec(head) || /"traceEvents"\s*:\s*\[/.exec(head)
+      if (!start) {
+        if (head.length > 1 << 20) throw new Error('no traceEvents array in the first MiB')
+        return
+      }
+      inArray = true
+      text = head.slice(start.index + start[0].length)
+      head = ''
+    }
+    let from = depth > 0 ? 0 : -1
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i)
+      if (inString) {
+        if (escaped) escaped = false
+        else if (c === 92) escaped = true // backslash
+        else if (c === 34) inString = false // quotation mark
+        continue
+      }
+      if (c === 34) {
+        inString = true
+      } else if (c === 123 || c === 91) { // '{' or '['
+        if (depth === 0) from = i
+        depth++
+      } else if (c === 125 || c === 93) { // '}' or ']'
+        if (depth === 0) { // the events array's own ']'
+          done = true
+          return
+        }
+        depth--
+        if (depth === 0) {
+          const json = pending + text.slice(from, i + 1)
+          pending = ''
+          from = -1
+          onEvent(JSON.parse(json))
+          events++
+        }
+      }
+    }
+    if (depth > 0) pending += text.slice(Math.max(from, 0))
+  }
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, buffer, 0, chunkBytes, null)
+      if (n === 0) break
+      scan(decoder.write(n === chunkBytes ? buffer : buffer.subarray(0, n)))
+      if (done) break
+    }
+    if (!done) scan(decoder.end())
+  } finally {
+    fs.closeSync(fd)
+  }
+  if (!inArray) throw new Error('the trace has no traceEvents array')
+  if (!done) throw new Error(`the trace ends inside its events array (after ${events} events)`)
+  return events
+}
+
+/**
+ * The gate bundle of a session in gate mode (plan item REN-14; electron/gateMode.cjs): gate.json, the
+ * process events, the GPU information, the rig information and the trace, with the scene renderer's
+ * main-thread tasks counted in it (the trace's toplevel and devtools.timeline events of the scene
+ * window's renderer process, on its thread CrRendererMain). The trace is read event by event
+ * (forEachTraceEvent), so a trace of any length can be checked.
+ */
+export function analyzeGateBundle (dir) {
+  const G = { dir, exists: fs.existsSync(path.join(dir, 'gate.json')) }
+  if (!G.exists) return G
+  G.summary = readJson(path.join(dir, 'gate.json'), {})
+  G.events = readJsonl(path.join(dir, 'process-events.jsonl'))
+  G.kinds = G.events.map(e => e.kind)
+  G.gpu = readJson(path.join(dir, 'gpu.json'), null)
+  G.rigInfo = readJson(path.join(dir, 'rig-info.json'), null)
+  const scenePage = G.events.find(e => e.kind === 'page-loaded' && e.role === 'scene')
+  G.scenePid = scenePage?.os_process_id ?? null
+  const traceFile = path.join(dir, 'trace.json')
+  G.trace = { file: fs.existsSync(traceFile), bytes: fs.existsSync(traceFile) ? fs.statSync(traceFile).size : null, parsed: false, error: null }
+  if (G.trace.file) {
+    try {
+      const t0 = Date.now()
+      const processes = new Set()
+      const categories = new Set()
+      const threadNames = new Map() // the scene renderer's threads: tid -> name
+      const threads = new Map() // the scene renderer's threads: tid -> what they did
+      G.trace.events = forEachTraceEvent(traceFile, e => {
+        if (e.cat) for (const c of e.cat.split(',')) categories.add(c)
+        if (e.ph === 'M') {
+          if (e.name === 'process_name') processes.add(e.args?.name)
+          if (e.name === 'thread_name' && e.pid === G.scenePid) threadNames.set(e.tid, e.args?.name)
+          return
+        }
+        if (e.pid !== G.scenePid) return
+        let t = threads.get(e.tid)
+        if (!t) threads.set(e.tid, t = { events: 0, tasks: 0, frames: 0, first: Infinity, last: -Infinity })
+        t.events++
+        if (e.ph !== 'X') return
+        if (/^(ThreadControllerImpl::RunTask|RunTask)$/.test(e.name)) t.tasks++
+        if (/^(FireAnimationFrame|AnimationFrame::FireCallback)$/.test(e.name)) t.frames++
+        if (typeof e.ts === 'number') {
+          t.first = Math.min(t.first, e.ts)
+          t.last = Math.max(t.last, e.ts + (e.dur || 0))
+        }
+      })
+      G.trace.parsed = true
+      G.trace.read_ms = Date.now() - t0
+      const mainTid = [...threadNames].find(([, name]) => name === 'CrRendererMain')?.[0]
+      const main = mainTid === undefined ? null : threads.get(mainTid) ?? { events: 0, tasks: 0, frames: 0, first: Infinity, last: -Infinity }
+      G.trace.processes = [...processes].sort()
+      G.trace.categories = [...categories].sort().slice(0, 40)
+      G.trace.renderer_main_thread = main ? { pid: G.scenePid, tid: mainTid } : null
+      G.trace.renderer_main_events = main ? main.events : 0
+      G.trace.renderer_main_tasks = main ? main.tasks : 0
+      G.trace.animation_frames = main ? main.frames : 0
+      G.trace.span_s = main && main.last >= main.first ? round((main.last - main.first) / 1e6, 2) : null
+    } catch (error) {
+      G.trace.error = String(error.message || error).slice(0, 300)
+    }
+  }
+  return G
+}
+
+/** S1 in gate mode: S1's checks, and the gate bundle */
+export function checkSessionGate (F, options = {}) {
+  const list = checkSessionOk(F, options)
+  const { check } = makeChecks()
+  const add = (name, ok, detail) => { check(name, ok, detail); list.push({ name, ok: !!ok, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }) }
+  const G = F.gate || {}
+  const sceneS = F.summary.window?.scene_s ?? 0
+  const t = G.trace || {}
+  // scene-gpu (the default): the scene window's renderer and the GPU process only
+  const onlyTraced = G.summary?.options?.trace_processes !== 'scene-gpu' ||
+    (t.processes || []).every(name => name === 'Renderer' || name === 'GPU Process')
+  add('gate_trace_written', G.exists && G.summary?.trace?.state === 'stopped' && t.parsed && t.bytes > 0 && onlyTraced &&
+    !(G.summary?.errors || []).length && (G.summary?.trace?.buffer_usage?.percentage ?? 1) < 1,
+  { exists: G.exists, trace: G.summary?.trace ?? null, options: G.summary?.options ?? null, file: t, errors: G.summary?.errors ?? null })
+  // The scene renderer's main thread worked through the session: its tasks and its animation frames
+  add('gate_trace_has_renderer_main_thread_tasks', !!t.renderer_main_thread && t.renderer_main_tasks >= 10 * sceneS &&
+    t.animation_frames >= 10 * sceneS && t.span_s >= 0.8 * sceneS,
+  { scene_pid: G.scenePid, main_thread: t.renderer_main_thread ?? null, tasks: t.renderer_main_tasks ?? null, animation_frames: t.animation_frames ?? null, span_s: t.span_s ?? null, scene_s: sceneS, categories: t.categories ?? null })
+  const kinds = G.kinds || []
+  const order = ['gate-started', 'rig-info', 'window-created', 'page-loaded', 'trace-started', 'trace-stopped', 'gate-finished']
+  const at = order.map(k => kinds.indexOf(k))
+  add('gate_process_events', at.every(i => i >= 0) && at.every((i, n) => n === 0 || i > at[n - 1]) &&
+    !kinds.includes('render-process-gone') && !kinds.includes('unresponsive'),
+  { kinds: Object.fromEntries([...new Set(kinds)].map(k => [k, kinds.filter(x => x === k).length])), expected_order: order })
+  add('gate_rig_and_gpu_info', G.rigInfo?.schema === 'three-maze/rig-info@1' && Array.isArray(G.rigInfo?.displays) &&
+    !!G.gpu?.feature_status && !!G.gpu?.feature_status_at_trace_stop && G.summary?.build?.kind === 'rig',
+  { rig_info_schema: G.rigInfo?.schema ?? null, displays: G.rigInfo?.displays?.length ?? null, gpu: G.gpu ? Object.keys(G.gpu) : null, build: G.summary?.build ?? null })
   return list
 }
 

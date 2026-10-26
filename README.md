@@ -91,6 +91,47 @@ give the same hash (`test/frontend/rigRenderer.test.ts`). Electron starts the ba
 `THREEMAZE_DIST_SHA256` in its environment, and the v1 runtime writes them into `session.json`
 (`build`; [docs/data-format-v1.md](docs/data-format-v1.md)).
 
+### Gate mode
+
+The week-6 gate's sessions (ADR-0003 Decision 2; plan item REN-14) also record what attributes a
+late frame to its cause:
+
+```bash
+npm run rig -- --gate                         # bundle in out/gate/gate-<date>-<time>/
+npm run rig -- --gate-dir=D:/gate/session-1   # or THREEMAZE_GATE=1 and THREEMAZE_GATE_DIR
+```
+
+`electron/gateMode.cjs` writes the bundle: `trace.json`, a Chromium trace (Electron's
+`contentTracing`) of the scene window's renderer process and the GPU process, categories
+`toplevel` (every task of every thread, with its duration), `devtools.timeline` (animation frames,
+script, style, layout, paint, garbage collection) and `v8`, from the scene window's page load to the
+end of the session (the scene window closing, or the app quitting, which waits until the trace is on
+disk), recorded until full into a 1 GiB buffer; `process-events.jsonl` (gate start and end, trace
+start and stop, windows, `child-process-gone`, `render-process-gone`, unresponsive windows, GPU
+information updates, each with the wall time and the main process's monotonic clock); `gpu.json`
+(GPU feature status and `app.getGPUInfo('basic')`); `rig-info.json` (the `npm run rig:info` probe,
+run by gate mode in a child Electron before the backend and the windows start, and ended if it has
+not exited 5 s after writing the file, so that a second Electron never runs into the session); and
+`gate.json` (the options, the trace's size, buffer use and stop time, and errors). A folder that
+already holds a bundle is refused (the app says so and quits), so no session's bundle is
+overwritten. Normal sessions record none of this. `THREEMAZE_GATE_TRACE_CATEGORIES`,
+`THREEMAZE_GATE_TRACE_PROCESSES` (`scene`, `scene-gpu` or `all`) and
+`THREEMAZE_GATE_TRACE_BUFFER_KB` change what is traced.
+
+The plan proposed the `gpu` category too. In 20 s of the e2e bench's S1 traced with it, in every
+process, the trace was 59.9 MB, of which `gpu` events made a third; work in the GPU process still
+shows as its threads' tasks (`toplevel`). Measured on the development PC (2026-10-26, offscreen
+window at 60 Hz, `test/perf/stall`, `--stalls 0 --modes main --trace both`, 60 s per run, 3,601
+frames each): three untraced runs and two traced runs (one with `gpu` and every process, one with
+the defaults) all had 0 late intervals and 0 missed frames on rAF timestamps and callback entries,
+no long task, a mean callback time of 0.085 to 0.093 ms and a longest callback-entry interval of
+18.7 to 19.1 ms untraced and 21.2 and 19.2 ms traced. The default trace of 60 s was 75.7 MB of JSON
+(1.4 % of the buffer) and took 3.4 s to write. Writing it is slow when the computer is busy: once,
+while other test suites loaded the development PC, a 60 s trace was not written within 6 min, and
+the 20 s S1 trace above took about 90 s. A 30-minute session's trace is therefore in the gigabytes,
+too large to read as one JSON string: its size, the overhead on the rig and how REN-15 reads it are
+REN-20's to measure and settle.
+
 ## Building
 
 Build for web:
