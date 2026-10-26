@@ -5,7 +5,7 @@
 //          dist/ (plan item REN-26) and the e2e bench serves its build
 //   dev    the Vite dev server (npm run dev, npm run electron:dev)
 //
-//   node test/scenes/smoke.mjs [--only build,dev] [--seconds 3] [--software-gl] [--out DIR]
+//   node test/scenes/smoke.mjs [--only build,dev] [--seconds 8] [--software-gl] [--out DIR]
 //                              [--no-wait] [--lock-wait S]
 //
 // For each way it starts the rig runtime with a simulated rig at 250 samples/s
@@ -21,7 +21,16 @@
 // missing heartbeat and no gap of 100 ms or more; the scene shows its end screen (the 4004 close);
 // no page error, console error or crashed renderer; the worker was loaded as its own script (build:
 // assets/worker-*.js; dev: /src/motion/worker.ts), and the build way requested nothing from a dev
-// server. Output: results.json, the logs and each way's page record in the output folder.
+// server.
+// And what the render host sent reached the runtime through the render port, the motion worker and
+// the link (plan items REN-8, REN-11, REN-12, REN-4, DPR-07, DPR-20), in the session folder: one
+// pose.tsv row per samples.tsv row, with the same seqs in the same order; frames.tsv rows, frame 0
+// on without a gap, in the session's world, as many as the runtime's telemetry counted; a longtask
+// row in longtasks.jsonl for the busy-wait smoke-main.cjs runs in the page; one render ready event in
+// events.jsonl, the same report in session.json render (host main); and a frame-clock self-test, so
+// that the telemetry's clock_check is no longer pending. The session runs 8 s by default, so that
+// the self-test, 5 s after ready, comes before its end. Output: results.json, the logs and each way's
+// page record in the output folder.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -50,7 +59,7 @@ const ALL_AXES = {
 }
 
 function parseArgs (argv) {
-  const a = { only: WAYS, seconds: 3, softwareGl: false, out: null, noWait: false, lockWait: 3600 }
+  const a = { only: WAYS, seconds: 8, softwareGl: false, out: null, noWait: false, lockWait: 3600 }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--only') a.only = argv[++i].split(',').map(s => s.trim()).filter(Boolean)
@@ -109,6 +118,69 @@ async function startDevServer (cacheDir) {
   return { url: `http://127.0.0.1:${port}`, close: () => server.close() }
 }
 
+/** A table of the session folder (docs/data-format-v1.md): its rows as objects of strings */
+function readTable (file) {
+  const [header, ...lines] = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)
+  const names = header.split('\t')
+  return lines.map(line => Object.fromEntries(line.split('\t').map((cell, i) => [names[i], cell])))
+}
+
+/** A log of the session folder: one JSON object per line */
+const readLog = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line))
+
+/** What the session folder holds of the render host's reports and the motion worker's poses */
+export function readSession (folder) {
+  return {
+    samples: readTable(path.join(folder, 'samples.tsv')),
+    poses: readTable(path.join(folder, 'pose.tsv')),
+    frames: readTable(path.join(folder, 'frames.tsv')),
+    longTasks: readLog(path.join(folder, 'longtasks.jsonl')),
+    events: readLog(path.join(folder, 'events.jsonl')),
+    record: JSON.parse(fs.readFileSync(path.join(folder, 'session.json'), 'utf8'))
+  }
+}
+
+/** The failures of the session folder and the telemetry: what the render host sent reached the runtime */
+export function checkSession (session, end, page) {
+  const failures = []
+  const { samples, poses, frames, longTasks, events, record } = session
+  // One pose row per sample row (link protocol P1, data format section 4)
+  const sampleSeqs = samples.map(r => r.seq).join(',')
+  if (!samples.length) failures.push('samples.tsv has no rows')
+  if (poses.map(r => r.seq).join(',') !== sampleSeqs) {
+    failures.push(`pose.tsv (${poses.length} rows) does not have one row per samples.tsv row (${samples.length}), in order`)
+  }
+  // The frame log (REN-11): from frame 0 on, no record lost, in the session's world
+  if (!frames.length) failures.push('frames.tsv has no rows')
+  else {
+    if (frames.some((r, i) => Number(r.frame) !== i)) failures.push('the frames of frames.tsv do not run from 0 without a gap')
+    if (frames.some(r => r.world !== WORLD)) failures.push(`frames.tsv has a world other than ${WORLD}`)
+    if (!frames.some(r => r.seq !== '')) failures.push('no row of frames.tsv names the sample it drew')
+    if (frames.some(r => r.post_ready_rise === '1')) failures.push('frames.tsv flags a post-ready rise')
+  }
+  if (end.telemetry?.frames !== frames.length) {
+    failures.push(`the runtime's telemetry counted ${end.telemetry?.frames} frames, frames.tsv has ${frames.length} rows`)
+  }
+  // The long task injected into the page (REN-12)
+  if (!page.busyWait) failures.push('the busy-wait never ran in the page')
+  else if (!longTasks.some(e => e.type === 'longtask' && e.duration_us >= (page.busyWait.ms - 20) * 1000)) {
+    failures.push(`longtasks.jsonl has no longtask of ${page.busyWait.ms} ms (${longTasks.length} rows)`)
+  }
+  // The one ready report (REN-8), in events.jsonl and session.json
+  const readies = events.filter(e => e.src === 'render' && e.kind === 'ready')
+  if (readies.length !== 1) failures.push(`events.jsonl has ${readies.length} render ready events, not 1`)
+  if (!record.render || record.render.host !== 'main' || !(record.render.programs > 0)) {
+    failures.push(`session.json render is ${JSON.stringify(record.render)}`)
+  }
+  // The frame-clock check (REN-4): its self-test reached the runtime and its telemetry
+  const clocks = events.filter(e => e.src === 'render' && e.kind === 'clock')
+  if (!clocks.some(e => e.data && e.data.phase === 'self_test')) failures.push('events.jsonl has no frame-clock self-test')
+  if (!end.telemetry || !['pass', 'fail'].includes(end.telemetry.clock_check)) {
+    failures.push(`the runtime's telemetry says clock_check ${end.telemetry && end.telemetry.clock_check}`)
+  }
+  return failures
+}
+
 /** The failures of one way's run, as lines; none means it passed */
 export function checkWay (way, run) {
   const failures = []
@@ -156,6 +228,8 @@ export function checkWay (way, run) {
     const dev = urls.filter(u => /\/@vite\/|\/src\/|localhost:5173/.test(u))
     if (dev.length) failures.push(`the build requested dev-server URLs: ${dev.slice(0, 3).join(', ')}`)
   }
+  if (run.sessionError) failures.push(`the session folder could not be read: ${run.sessionError}`)
+  else failures.push(...checkSession(run.session, end, page))
   return failures
 }
 
@@ -194,7 +268,11 @@ async function runWay (way, args, outDir) {
     }
     const page = JSON.parse(fs.readFileSync(pageFile, 'utf8'))
     const log = fs.readFileSync(path.join(end.folder, 'link.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
-    return { end, page, log }
+    try {
+      return { end, page, log, session: readSession(end.folder) }
+    } catch (error) {
+      return { end, page, log, sessionError: String(error && error.message ? error.message : error) }
+    }
   } catch (error) {
     return { error: String(error && error.stack ? error.stack : error) }
   } finally {
@@ -209,8 +287,14 @@ function summary (run) {
   const hello = run.log.find(r => r.event === 'hello')
   const closed = hello && run.log.find(r => r.event === 'closed' && r.client === hello.client)
   const poses = run.log.filter(r => r.event === 'pose.batch').reduce((n, r) => n + r.message.data.poses.length, 0)
+  const s = run.session
+  const folder = s
+    ? `; folder: ${s.samples.length} sample rows, ${s.poses.length} pose rows, ${s.frames.length} frame rows, ` +
+      `${s.longTasks.length} long tasks; telemetry ${run.end.telemetry?.frames} frames, clock ${run.end.telemetry?.clock_check}`
+    : ''
   return `${run.end.samples.length} samples, ${poses} poses; heartbeats ${closed ? closed.heartbeats : '?'}, longest gap ` +
-    `${closed ? closed.max_heartbeat_gap_us / 1000 : '?'} ms; screen "${run.page.scene && run.page.scene.screen ? run.page.scene.screen.text : ''}"`
+    `${closed ? closed.max_heartbeat_gap_us / 1000 : '?'} ms; screen "${run.page.scene && run.page.scene.screen ? run.page.scene.screen.text : ''}"` +
+    folder
 }
 
 async function main () {

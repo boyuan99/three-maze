@@ -8,9 +8,9 @@ It configures and arms the session, attaches it to the link server and prints on
 {"url", "session", "world"}. It waits up to 60 s for a motion client; once one has been welcomed it
 starts the session, lets it run for <seconds>, stops it, waits until the end of the session has
 gone through the link (the last samples, the final state, the 4004 close) and prints a second JSON
-line: the session folder, the link server's counts, alarms and stream statistics, the motion
-client's heartbeats as the server measured them, and every sample the device's reader handed to
-the session, in order, as the link carries it.
+line: the session folder, the link server's counts, alarms and stream statistics, its telemetry at
+the end (the numbers session.state carries, plan item DPR-20), and every sample the device's reader
+handed to the session, in order, as the link carries it.
 
 Every device of the rig file must be simulated: the process refuses (exit code 3) to open anything
 else, so it never touches a serial port, an NI-DAQ device or a data drive.
@@ -69,11 +69,12 @@ async def main(rig_path: str, data_root: str, session_id: str, world: str, secon
         await asyncio.to_thread(session.stop)
     await asyncio.wait_for(server.finished.wait(), 30)
     stats = server.stats()
+    telemetry = server.telemetry.snapshot(server.clock.now_ns())
     await server.close()
     emit({
         "state": session.state.value, "folder": str(session.dir), "counts": server.counts,
         "alarms": [alarm["reason"] for alarm in server.alarms], "stream": stats.get("stream"),
-        "samples": samples,
+        "telemetry": telemetry, "samples": samples,
     })
     return 0
 

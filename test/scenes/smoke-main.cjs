@@ -2,8 +2,11 @@
 // Electron main process of the v1 scene's smoke test (test/scenes/smoke.mjs starts it). It opens
 // the v1 experiment scene (#/v1/experiment) of the app at APP_URL in a hidden offscreen window,
 // with the link, session and maze in the query, and waits until the scene shows its end or error
-// screen (the rig runtime ends the session) or the time is up. It records the page's console
-// messages, every URL the window requested, and what the scene showed, writes OUT_FILE and quits.
+// screen (the rig runtime ends the session) or the time is up. A second after the render host has
+// sized the canvas (it has, once the motion worker is welcomed), it runs a busy-wait of BUSY_WAIT_MS
+// in the page, a long task that must reach the session's longtasks.jsonl. It records the page's
+// console messages, every URL the window requested, what the scene showed and when the busy-wait
+// ran, writes OUT_FILE and quits.
 //
 // Offscreen, as the e2e bench's scene window: frames are painted at a fixed 60 Hz. No window is
 // ever shown.
@@ -34,6 +37,15 @@ app.setPath('userData', userData)
 app.setPath('crashDumps', path.join(userData, 'Crashpad'))
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** The long task injected into the page (a PerformanceObserver longtask is 50 ms or more) */
+const BUSY_WAIT_MS = 120
+const BUSY_WAIT = `(() => {
+  const start = performance.now()
+  let now = start
+  while (now - start < ${BUSY_WAIT_MS}) now = performance.now()
+  return { startMs: start, endMs: now }
+})()`
 
 // What the scene shows: its screen (end or error) and its canvas
 const PROBE = `(() => {
@@ -78,11 +90,17 @@ app.whenReady().then(async () => {
   try {
     await win.loadURL(`${APP_URL}/#/v1/experiment?${SCENE_QUERY}`)
     let seen = null
+    let sizedAt = null
     const samples = []
     while (Date.now() - started < TIMEOUT_MS) {
       seen = await wc.executeJavaScript(PROBE, true)
       if (samples.length < 3 || seen.screen) samples.push({ atMs: Date.now() - started, ...seen })
       if (seen.screen) break
+      // The host sizes the canvas when it is created; it has warmed up well within a second
+      if (sizedAt === null && seen.canvas && seen.canvas[0] === 1280) sizedAt = Date.now()
+      if (sizedAt !== null && !result.busyWait && Date.now() - sizedAt >= 1000) {
+        result.busyWait = { atMs: Date.now() - started, ms: BUSY_WAIT_MS, ...(await wc.executeJavaScript(BUSY_WAIT, true)) }
+      }
       await sleep(200)
     }
     result.scene = seen

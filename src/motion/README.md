@@ -144,4 +144,6 @@ reports `fault`; the scene window shows its error screen. Nothing resumes on its
   imported. The scene on a stand-in renderer and worker.
 - `node test/scenes/smoke.mjs`: the v1 scene in Electron, from the production build served over
   HTTP (as rig mode serves it) and from the Vite dev server, against the rig runtime and the
-  simulated device, until the runtime ends the session.
+  simulated device, until the runtime ends the session; and what reached the session folder over
+  the render port and the link: a pose row per sample row, the frame log, a long task injected
+  into the page, the one ready report and the frame-clock self-test.
