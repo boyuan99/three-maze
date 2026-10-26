@@ -8,7 +8,7 @@ This is the step-0 test bench (ADR-0001 follow-up, ADR-0003 follow-up "commit th
 bench"), brought into the repository. It runs on Windows only.
 
 ```sh
-npm run test:e2e                         # = node test/e2e/run.mjs: sim, s1, s2, lifecycle
+npm run test:e2e                         # = node test/e2e/run.mjs: sim, s1, s2, lifecycle, lifecycle_v1
 node test/e2e/run.mjs --only s1,lifecycle
 node test/e2e/run.mjs --only all         # also close, crash, t35
 node test/e2e/run.mjs --list
@@ -22,19 +22,21 @@ node test/e2e/run.mjs --list
 | `s1` | yes | `hallway04_experiment.py` in the Hallway04 scene with a simulated Teensy (20 Hz, constant running) and NI-DAQ; the app quits like ESC (`app.quit()`) | backend started detached under `pythonw.exe` with a stdin pipe; the rig is active in the backend; registration OK and `experiment_start` sent after it; scene rendered (`PythonCustomScene`); closed loop (serial samples reach the renderer without gaps, positions advance); at least 2 trials, and trials = rewards = DAQ pulses = trial-end rows of the data file, each reward following its own trial end (`trials_and_rewards_match`: only the final trial may lack its reward, and only if it ended less than 1 s before the quit); every pulse ends at 0 V and the DAQ task is closed at 0 V; serial port closed; data file complete (well-formed rows, CRLF, at most 3 samples short of the last sample read) and closed by the backend; one data row per serial sample, counted from the first sample read, not from the first row: the samples read before `experiment_start` (`data_rows_session_start_backlog`) and those read after it (`data_rows_one_per_sample`), no sample lost in the renderer (`data_rows_reset_frame_loss`, `data_rows_overwritten_between_frames`), and every row except the reset rows logged by a `position_update` the renderer sent (`data_rows_match_position_updates`), see below; renderer-status sidecar written; graceful quit (shutdown requested, cleanup complete, backend exited before Electron, no stop timeout, no watchdog); no traceback or error in backend, renderer or main process |
 | `s2` | yes | Same, but COM3 does not exist | registration fails with the port error; the error overlay ("Failed to load experiment: could not open port 'COM3' ...") is shown; no `experiment_start`; no pulse, no data rows; only the expected errors; graceful quit |
 | `lifecycle` | yes | Five Electron runs of `lifecycle/harness.cjs` with the real `getBackendLaunch`, `stopPythonBackend` and `before-quit` code of `electron/main.js` and the real `BackendServer` (with a fake experiment) | `quit`: graceful stop, backend exits before Electron. `double`: a second `app.quit()` during the stop is deferred, one terminate only. `crash`: Electron killed, the detached `pythonw` backend cleans up by itself within 3 s. `crash_hang`: cleanup hangs, the watchdog ends the backend 10 s after the pipe broke (exit code 1). `quit_hang`: cleanup hangs, `stopPythonBackend` kills the backend after 4 s (kill path) |
+| `lifecycle_v1` | yes | The same five Electron runs against the v1 rig runtime (`threemaze/runtime/process.py`, plan item DPR-06c) instead of the step-0 backend: `lifecycle/child_runtime.py` runs a session on the simulated rig (`rigs/sim.json`, no motion worker), started as soon as it is armed, recording into `<case>/data/lifecycle`; the harness quits or crashes once the session runs | the five cases' checks as in `lifecycle`, with the end of the session as the cleanup; and `port_report` (the runtime reported 8795, the port it bound), `session_files_whole` (every table and log of the session folder exists and ends with a whole line, and `samples.tsv` has rows). `quit`, `double`: `session_complete` (session.json complete, the recorder's files closed without errors). `crash`: `session_aborted_and_closed` (aborted because the pipe broke, files closed). `crash_hang`, `quit_hang`: `session_left_running` (the record says running, so the next session on the data root marks it crashed) |
 | `close` | no | S1, quit by closing the scene window (`window-all-closed`) | as S1, at least 1 trial |
 | `crash` | no | S1, Electron's main process killed at 18 s (like `taskkill /F` without `/T`) | the backend exits by itself within 3 s; pulses end at 0 V, DAQ and serial port closed, data file complete with one row per sample (the five data-row checks), all from the rig's own logs |
 | `t35` | no | Opening COM3 blocks 35 s, so registration outlasts the renderer's 30 s timeout | timeout overlay; the late registration is stopped (`experiment_stop`), serial, DAQ and data file released before the quit; no pulse |
 
 Every session and lifecycle run also checks: no visible window of the process tree, no new console
 window (a monitor polls all top-level windows; a probe lists console windows before and during the
-run), and nothing left running. Every session also checks `harness_matches_main_js`: the harness
-opens the scene window with its own copy of `createSceneWindow` (route, display choice, web
-preferences, load order), and records whether `electron/main.js` still does each of these
-(`summary.json`, `main_js.scene_window`). Every flag must be true, so a change to
-`createSceneWindow` fails the bench until `harness/main.cjs` is updated to match. At the end,
-`no_process_left_by_this_run` checks every process the run started or saw in its trees, by PID and
-creation time.
+run), and nothing left running; every lifecycle case also checks `port_released`: once the case is
+over, nothing listens on its port 8795 any more. Every session also checks
+`harness_matches_main_js`: the harness opens the scene window with its own copy of
+`createSceneWindow` (route, display choice, web preferences, load order), and records whether
+`electron/main.js` still does each of these (`summary.json`, `main_js.scene_window`). Every flag
+must be true, so a change to `createSceneWindow` fails the bench until `harness/main.cjs` is updated
+to match. At the end, `no_process_left_by_this_run` checks every process the run started or saw in
+its trees, by PID and creation time.
 
 Data rows (S1, `close`, `crash`): every data row carries the Teensy timestamp of the sample it was
 logged with (the simulated Teensy sets it to sample number x period), so each row names its sample.
@@ -122,7 +124,7 @@ modes too (Known limits has the cases software rendering can hide).
 - Windows 10 or 11, in a desktop session. A GitHub Actions `windows-latest` runner (Windows
   Server, no GPU) should work but has not been tried yet; CI runs the bench only when started by
   hand (`.github/workflows/ci.yml`, job `e2e`, with `--software-gl --ci` and the scenarios
-  `sim,s2,lifecycle` by default; see Known limits for S1).
+  `sim,s2,lifecycle,lifecycle_v1` by default; see Known limits for S1).
 - `npm ci` (Electron 44 and vite from `package.json`). Since Electron 42, `npm ci` does not download
   the Electron binary: the runner downloads it into `node_modules/electron/dist` the first time it
   starts (network needed), or run `npx --no install-electron` beforehand.
@@ -143,8 +145,8 @@ modes too (Known limits has the cases software rendering can hide).
 ## How long
 
 Measured on the development machine (Windows 11, RTX 5070): the renderer build 2 s, `sim` 6 s,
-`s1` 21 s, `s2` 11 s, `lifecycle` 19 s: about 60 s for the default run. `--only all` adds `close`
-18 s, `crash` 19 s and `t35` 49 s: about 150 s in all.
+`s1` 21 s, `s2` 11 s, `lifecycle` 19 s, `lifecycle_v1` 21 s (2026-10-26): about 80 s for the
+default run. `--only all` adds `close` 18 s, `crash` 19 s and `t35` 49 s: about 170 s in all.
 
 S1 runs its scene for at least 20 s and on (up to 90 s) until two rewards have been given. With
 software rendering (`--software-gl`) trials take longer, and how much depends on the frame rate
@@ -248,8 +250,9 @@ scenario (`<out>/<scenario>/`):
 | `probe_console.*.log` | console windows before and during the run |
 | `main-js.extracted.js` | the exact `electron/main.js` code the harness ran |
 
-Lifecycle cases are in `<out>/lifecycle/<case>/`: `lifecycle.log` (Electron side), `marker.txt`
-(backend side), `monitor.json`.
+Lifecycle cases are in `<out>/lifecycle/<case>/` and `<out>/lifecycle_v1/<case>/`: `lifecycle.log`
+(Electron side), `marker.txt` (backend side), `monitor.json`, `runner.json`; the v1 runtime's session
+folder is `data/lifecycle/` (docs/data-format-v1.md).
 
 ## How it works
 
@@ -277,7 +280,9 @@ Lifecycle cases are in `<out>/lifecycle/<case>/`: `lifecycle.log` (Electron side
 - `harness/monitor.py` (run with `pythonw.exe`): tracks Electron's process tree by handle, polls the
   visible windows, and terminates what is left of that tree only. `harness/probe_console.py` lists
   visible console windows.
-- `lifecycle/`: the lifecycle harness and its backend (`child_backend.py`).
+- `lifecycle/`: the lifecycle harness and its two backends: `child_backend.py` (the step-0 backend
+  with a fake experiment) and `child_runtime.py` (the v1 rig runtime's process on the simulated
+  rig, plan item DPR-06c).
 - `lib/`: the renderer build (vite with the repository's `vite.config.js`, into the output folder,
   cache included; `dist/` and `node_modules/.vite` are not touched), a static server for it inside
   the runner's process, process helpers and the checks.
@@ -359,7 +364,7 @@ waited for (see Bench lock and machine load).
 - Software-rendering S1 therefore reports two to four known failures. Of the 17 runs made with the
   current S1 (the 18th is an older 20 s run with one trial), 14 passed with known failures only
   and 3 failed on a lost reward (the trial-end skip above). The manual CI job runs
-  `sim,s2,lifecycle` by default; add `s1` by hand to see these defects.
+  `sim,s2,lifecycle,lifecycle_v1` by default; add `s1` by hand to see these defects.
 - With software rendering, a lost row or a dropped `position_update` can look exactly like the
   low-frame-rate defect: where updates are logged one sample late, one after another, the sample
   whose row is gone is classed `logged_with_newer_sample`, and a sample whose update is gone may
@@ -385,7 +390,9 @@ waited for (see Bench lock and machine load).
 - No real devices: the Teensy and the NI-DAQ are models of what the repository's code expects (the
   firmware source is not in the repository). USB-serial and DAQ driver timing are not modelled.
   Pulse widths (about 50 to 80 ms for 70 ms) are reported, not checked.
-- The lifecycle cases use a fake experiment; `crash` and `t35` cover the real one.
+- The step-0 lifecycle cases use a fake experiment; `crash` and `t35` cover the real one. The v1
+  cases run a real session on the simulated rig, but without a motion worker: its samples are
+  recorded and, as nobody takes them, reported as never sent (a session alarm in the link log).
 - The ESC key, the quit dialog, the gallery window and Windows session end are not covered.
 - The session backend needs port 8765 and the lifecycle backend 8795, so the bench cannot run
   while three-maze is open: the runner refuses with exit code 2 and "close three-maze first". It

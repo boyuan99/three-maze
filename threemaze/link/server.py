@@ -173,12 +173,14 @@ class LinkServer:
 
     # --- the server ---------------------------------------------------------------------------
 
-    async def start(self) -> int:
-        """Listen on host:port (port 0: a free one); returns the port."""
+    async def start(self, sock: Any = None) -> int:
+        """Listen on host:port (port 0: a free one), or on `sock`, a socket already bound (the
+        runtime's process binds its own, threemaze/runtime/process.py); returns the port."""
         self.finished = asyncio.Event()
-        self._server = await serve(self._handle, self.host, self.port, compression=None,
-                                   ping_interval=None, close_timeout=CLOSE_TIMEOUT_S)
-        self.port = self._server.sockets[0].getsockname()[1]
+        where = {"sock": sock} if sock is not None else {"host": self.host, "port": self.port}
+        self._server = await serve(self._handle, compression=None, ping_interval=None,
+                                   close_timeout=CLOSE_TIMEOUT_S, **where)
+        self.host, self.port = self._server.sockets[0].getsockname()[:2]
         log.info("link: listening on ws://%s:%d", self.host, self.port)
         return self.port
 
@@ -202,9 +204,20 @@ class LinkServer:
         self.link_log.close()
 
     def add_listener(self, listener: Any) -> None:
-        """listener.on_link_event(server, message, t_ns) for every event that is not stale, and
-        listener.on_link_alarm(server, alarm) for every alarm, where it has them."""
+        """listener.on_link_hello(server, role, hello data, t_ns) for every client welcomed,
+        listener.on_link_event(server, message, t_ns) for every event that is not stale, and
+        listener.on_link_alarm(server, alarm) for every alarm, where it has them; on the event
+        loop."""
         self.listeners.append(listener)
+
+    def _tell(self, method: str, *args: Any) -> None:
+        for listener in list(self.listeners):
+            call = getattr(listener, method, None)
+            if call is not None:
+                try:
+                    call(self, *args)
+                except Exception:  # noqa: BLE001 - one listener must not stop the others
+                    log.exception("link: listener %r failed in %s", listener, method)
 
     # --- the session --------------------------------------------------------------------------
 
@@ -496,6 +509,7 @@ class LinkServer:
         self.link_log.write(self.clock.now_ns(), "welcome", client=client.id, epoch=self.epoch,
                             device=welcome.get("device"))
         log.info("link: %s connected", client.id)
+        self._tell("on_link_hello", role, data, now)
         return client
 
     async def _gone(self, client: _Client) -> None:
@@ -659,13 +673,7 @@ class LinkServer:
             log.info("link: stale %s event of epoch %d (epoch %d in force) logged, not passed on",
                      data["kind"], data["epoch"], self.epoch)
             return
-        for listener in list(self.listeners):
-            call = getattr(listener, "on_link_event", None)
-            if call is not None:
-                try:
-                    call(self, message, t_ns)
-                except Exception:  # noqa: BLE001 - one listener must not stop the others
-                    log.exception("link: listener %r failed on an event", listener)
+        self._tell("on_link_event", message, t_ns)
 
     def _on_report(self, client: _Client, message: dict[str, Any], t_ns: int) -> None:
         self.counts["render_reports"] += 1
@@ -690,13 +698,7 @@ class LinkServer:
             raise_alarm("link", reason, **fields)
         else:
             log.error("link alarm: %s", reason)
-        for listener in list(self.listeners):
-            call = getattr(listener, "on_link_alarm", None)
-            if call is not None:
-                try:
-                    call(self, alarm)
-                except Exception:  # noqa: BLE001
-                    log.exception("link: listener %r failed on an alarm", listener)
+        self._tell("on_link_alarm", alarm)
 
     def stats(self) -> dict[str, Any]:
         clients = {cid: {"role": c.role, "heartbeats_received": c.heartbeats,
