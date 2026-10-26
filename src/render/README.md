@@ -15,7 +15,7 @@ happens when it becomes a shell around the host (REN-5).
 ## API
 
 ```ts
-import { createFrameLog, createRenderHost, hostV0Loaders, loadV0Content } from './index.ts'
+import { createFrameLog, createLongTaskObserver, createRenderHost, hostV0Loaders, loadV0Content } from './index.ts'
 
 const frameLog = createFrameLog({ send: report => link.report(report), world: 'hallway' })
 const host = createRenderHost({
@@ -23,10 +23,14 @@ const host = createRenderHost({
   presentation: { mode: 'smooth', samplePeriodUs: 50_000 },                // required: no default mode (D17)
   frameLog                                                                 // optional
 })
-const { link } = connectRenderPort(port, host)                             // src/scenes/v1/renderWiring.ts
+const longTasks = createLongTaskObserver({ sink: entry => frameLog.addTask(entry) })
+const { link } = connectRenderPort(port, host, {                           // src/scenes/v1/renderWiring.ts
+  wrap: handler => longTasks.timed('render_port', handler)
+})
 host.setContent(await loadV0Content(config, hostV0Loaders()))
 host.start({ request: cb => requestAnimationFrame(cb), cancel: h => cancelAnimationFrame(h) })
 host.startFrameLog()                                                       // at renderer ready (REN-8)
+longTasks.start()
 host.handleMessage({ type: 'poses', poses })                               // or 'pose', or host.setPose(pose)
 host.handleMessage({ type: 'render_state', change: { seq, epoch, display: 'blank' } })
 host.handleMessage({ type: 'resize', width, height, pixelRatio })
@@ -37,6 +41,7 @@ host.handleMessage({ type: 'resize', width, height, pixelRatio })
 | `createRenderHost(options)` | `RenderHost.ts` | the host: renderer, camera, content, inputs, frames, loop |
 | `createPresentation`, `checkRenderStateChange` | `presentation.ts` | which pose a frame shows and which render-state changes it applies (REN-10, below) |
 | `createFrameLog`, `sessionHeader`, `FRAME_FLAGS` | `frameLog.ts` | the frame log and its batches to the rig runtime (REN-11, below) |
+| `createLongTaskObserver`, `toLongTaskEntry` | `longTasks.ts` | long-task and long-animation-frame entries, and timed handlers (REN-12, below) |
 | `createHostLink` | `portLink.ts` | the host's end of the render port: the worker's messages in, the host's reports out |
 | `createStimulusRenderer`, `applyStimulusPolicy`, `describeRenderer` | `renderer.ts` | the renderer settings and the stimulus policy (below); the effective settings by name |
 | `RenderContent`, `checkCues`, `sceneTextures`, `disposeContent` | `content.ts` | what the host draws: a scene graph without a camera, its projection, start, assets, cue objects |
@@ -158,6 +163,28 @@ section 2), which reads it without conversion. For v1 sessions this replaces the
 - **Size.** A 30-minute session at 60 Hz has 108,000 records; the bytes per record have not been
   measured.
 
+## Long tasks (REN-12)
+
+`longTasks.ts` gives the frame log (`addTask`) the main thread's long tasks, which go out with the
+frames as `render.report` `long_tasks` and which the rig runtime writes to `longtasks.jsonl`, the
+gate analysis's second input (`docs/timing/gate-analysis.md`, sections 2 and 5: G2 is any
+main-thread task of 50 ms or more).
+
+- **Observed:** a `PerformanceObserver` for `longtask` and `long-animation-frame` entries, buffered,
+  from `start()` at renderer ready to `stop()`. `start()` returns the types it observes and those
+  the realm lacks: a worker's `PerformanceObserver` has neither (probe on Electron 44.7.0), so the
+  main thread observes even after a render-worker promotion. Entries keep their type, name, start
+  and duration, and for long animation frames the blocking duration, render start and style and
+  layout start; script attribution is left out because it holds file URLs (rule E3).
+- **Timed:** `timed(name, handler)` wraps a main-thread handler of one argument (the render port's
+  message handler, an IPC handler); a call of `HANDLER_THRESHOLD_MS` (3 ms, the gate analysis's
+  proposed threshold) or longer becomes a `handler` entry. The rAF callback is not wrapped: the frame
+  log records the entry and exit of every callback, which the gate analysis counts as a task of its
+  own, so a second entry would list it twice.
+- **Checked in Electron** (`npm run test:render`, after the six mazes): busy-waits of 60 and 120 ms
+  injected as tasks each appear as one `longtask` entry of matching duration and a 40 ms one as
+  none, and a 10 ms handler as one `handler` entry and a 1 ms one as none (`test/render/README.md`).
+
 ## The render port
 
 The motion worker and the host talk over a `MessagePort` (ADR-0003 Decision 1a and 3; plan item
@@ -235,6 +262,10 @@ EXR) loads through three's `EXRLoader`, which fetches and decodes in JavaScript.
   stall; a killed port loses at most one interval; at most 1,000 frames per batch, one world per
   batch; hidden, context-lost and post-ready-rise flags, also from synthetic page events; the loop's
   frames through the host and a `MessageChannel`; the session header in a valid ready report.
+- `test/frontend/render/longTasks.test.ts`: entries from a stand-in `PerformanceObserver` (Node has
+  no long tasks), without script attribution; types the realm lacks; the timed handlers' threshold;
+  the entries in valid `long_tasks` reports with the frames, on their own after an interval and at
+  stop; the Electron check's rules on synthetic results.
 - `test/frontend/render/presentation.test.ts`: the presentation on a 60 Hz frame clock with jittered
   arrivals: no frame between epochs across a teleport (both modes; 20, 100 and 250 Hz), the smooth
   mode never steps back, blank, freeze and cues at the frame of their sample, the order and the

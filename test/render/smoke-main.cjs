@@ -1,7 +1,9 @@
 'use strict'
 // Electron main process of the render-host smoke test (test/render/smoke.mjs starts it). For each
 // maze it opens the development page (host.html?mode=smoke) in a hidden offscreen window, waits for
-// the page's result (window.renderHostSmoke) and keeps the page's console messages; then it writes
+// the page's result (window.renderHostSmoke) and keeps the page's console messages; with
+// LONG_TASKS_MAZE it then opens host.html?mode=longtasks for that maze (the frame log and the
+// long-task observer, plan items REN-11 and REN-12; window.renderHostLongTasks). Then it writes
 // OUT_DIR/results.json and the first frame of each maze as OUT_DIR/<maze>.png, and quits.
 //
 // Offscreen, as the e2e bench's scene window (test/e2e/harness/main.cjs): frames are painted at a
@@ -9,7 +11,8 @@
 // draws WebGL on its main thread gets only one or two requestAnimationFrame callbacks a second.
 //
 // Environment: APP_URL (the built page's server), OUT_DIR, MAZES (comma-separated),
-// SMOKE_SOFTWARE_GL=1 (render with SwiftShader), SMOKE_TIMEOUT_S (per maze, default 60).
+// LONG_TASKS_MAZE (optional), SMOKE_SOFTWARE_GL=1 (render with SwiftShader), SMOKE_TIMEOUT_S (per
+// page, default 60).
 // No window is ever shown.
 const { app, BrowserWindow } = require('electron')
 const fs = require('fs')
@@ -18,6 +21,7 @@ const path = require('path')
 const APP_URL = String(process.env.APP_URL || '').replace(/\/+$/, '')
 const OUT_DIR = path.resolve(process.env.OUT_DIR || '.')
 const MAZES = String(process.env.MAZES || '').split(',').filter(Boolean)
+const LONG_TASKS_MAZE = String(process.env.LONG_TASKS_MAZE || '')
 const SOFTWARE_GL = process.env.SMOKE_SOFTWARE_GL === '1'
 const TIMEOUT_MS = 1000 * Number(process.env.SMOKE_TIMEOUT_S || '60')
 
@@ -35,7 +39,8 @@ fs.mkdirSync(OUT_DIR, { recursive: true })
 app.setPath('userData', path.join(OUT_DIR, 'electron-userdata'))
 app.setPath('crashDumps', path.join(OUT_DIR, 'electron-userdata', 'Crashpad'))
 
-async function runMaze (maze) {
+/** Opens one page of the development page in a hidden offscreen window and returns its result */
+async function runPage (maze, mode, resultName) {
   const win = new BrowserWindow({
     show: false,
     width: 1280,
@@ -58,9 +63,9 @@ async function runMaze (maze) {
   const started = Date.now()
   let result
   try {
-    await win.loadURL(`${APP_URL}/test/render/host.html?mode=smoke&dpr=1&maze=${encodeURIComponent(maze)}`)
+    await win.loadURL(`${APP_URL}/test/render/host.html?mode=${mode}&dpr=1&maze=${encodeURIComponent(maze)}`)
     result = await Promise.race([
-      wc.executeJavaScript('window.renderHostSmoke', true),
+      wc.executeJavaScript(`window.${resultName}`, true),
       new Promise((resolve) => setTimeout(() => resolve({ maze, error: `no result within ${TIMEOUT_MS / 1000} s` }), TIMEOUT_MS))
     ])
   } catch (error) {
@@ -91,7 +96,8 @@ app.whenReady().then(async () => {
     gpuDevices: gpu && gpu.gpuDevice ? gpu.gpuDevice : gpu,
     mazes: []
   }
-  for (const maze of MAZES) results.mazes.push(await runMaze(maze))
+  for (const maze of MAZES) results.mazes.push(await runPage(maze, 'smoke', 'renderHostSmoke'))
+  if (LONG_TASKS_MAZE) results.longTasks = await runPage(LONG_TASKS_MAZE, 'longtasks', 'renderHostLongTasks')
   fs.writeFileSync(path.join(OUT_DIR, 'results.json'), JSON.stringify(results, null, 2))
   app.quit()
 }).catch((error) => {

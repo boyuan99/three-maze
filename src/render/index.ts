@@ -5,6 +5,8 @@ export type {
 } from './RenderHost.ts'
 export { createFrameLog, FRAME_FLAGS, MAX_BATCH, sessionHeader } from './frameLog.ts'
 export type { FrameLog, FrameLogInput, FrameLogOptions, FrameLogStats, RendererCounts, SessionHeader } from './frameLog.ts'
+export { createLongTaskObserver, HANDLER_THRESHOLD_MS, OBSERVED_TYPES, toLongTaskEntry } from './longTasks.ts'
+export type { LongTaskObserver, LongTaskObserverOptions, ObserverClass } from './longTasks.ts'
 export { createHostLink } from './portLink.ts'
 export type { HostLink, HostLinkOptions, ReportMessage } from './portLink.ts'
 export { checkRenderStateChange, createPresentation } from './presentation.ts'

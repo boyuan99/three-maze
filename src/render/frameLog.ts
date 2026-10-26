@@ -20,17 +20,23 @@
 //   until they are sent, so a stall loses none: they go out with the first frame after it.
 // - Every report names its clock domain: time_origin_us, performance.timeOrigin of the host's
 //   realm in whole µs (rule R1); every time is Math.round(performance.now() * 1000) on that clock.
+// - Long-task entries (./longTasks.ts, plan item REN-12) are batched with the frames: they go out
+//   as `render.report` `long_tasks` with the next batch of frames, or on their own once the oldest
+//   has waited the interval.
 //
 // This module never touches the DOM or a port: whoever runs the host passes `send` (for example a
 // MessagePort's post, ./portLink.ts) and the page's visibility and context-loss events
 // (noteHidden, noteContextLost).
-import type { FrameRecord, RenderReady, RenderReportData } from '../protocol/linkTypes.ts'
+import type { FrameRecord, LongTaskEntry, RenderReady, RenderReportData } from '../protocol/linkTypes.ts'
 
 /** The frame record's flag bits (link protocol v1, render.report.schema.json, FrameRecord.flags) */
 export const FRAME_FLAGS = Object.freeze({ blank: 1, frozen: 2, hidden: 4, contextLost: 8, postReadyRise: 16 })
 
-/** At most this many frames per batch (render.report.schema.json, frames maxItems) */
+/** At most this many frames, or long-task entries, per batch (render.report.schema.json maxItems) */
 export const MAX_BATCH = 1000
+
+/** Long-task entries held unsent at most; beyond that the oldest is dropped and counted */
+const TASK_CAPACITY = 10_000
 
 /** The world id grammar of the link protocol (common.schema.json, Id), without its .py rule */
 const WORLD_ID = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/
@@ -81,6 +87,11 @@ export interface FrameLogStats {
   postReadyRises: number
   hiddenFrames: number
   contextLostFrames: number
+  /** Long-task entries taken, sent, waiting, and dropped because too many waited */
+  tasks: number
+  tasksSent: number
+  tasksPending: number
+  tasksDropped: number
 }
 
 export interface FrameLog {
@@ -110,6 +121,12 @@ export interface FrameLog {
   noteHidden(hidden: boolean): void
   /** The WebGL context: a frame is flagged if the context was lost at any time since the last */
   noteContextLost(lost: boolean): void
+  /**
+   * A long-task entry (./longTasks.ts), sent with the frames as a long_tasks report, until stop();
+   * taken before start() too, so that entries of the warm-up are not lost (the gate analysis lists
+   * tasks outside the session's frames apart)
+   */
+  addTask(entry: LongTaskEntry, nowMs?: number): void
   /** Sends what waits and stops recording */
   stop(): void
   stats(): FrameLogStats
@@ -184,13 +201,18 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
   let lostNow = false
   let lostSince = false
   let retryAtMs = -Infinity
+  let stopped = false
+  // Long-task entries waiting, and when the oldest of them was taken (local ms)
+  let tasks: LongTaskEntry[] = []
+  let oldestTaskMs = 0
   const stats: FrameLogStats = {
     recorded: 0, sent: 0, pending: 0, dropped: 0, batches: 0, sendErrors: 0, postReadyRises: 0, hiddenFrames: 0,
-    contextLostFrames: 0
+    contextLostFrames: 0, tasks: 0, tasksSent: 0, tasksPending: 0, tasksDropped: 0
   }
 
   function start(counts: RendererCounts): void {
     if (started) throw new Error('frame log: already started')
+    if (stopped) throw new Error('frame log: stopped')
     started = true
     nextIndex = 0
     lastPrograms = counts.programs
@@ -250,33 +272,68 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
     return out
   }
 
-  /** Sends the waiting records in batches of at most MAX_BATCH; stops at the first send that throws */
+  /** Sends one report; false (counted, retried an interval later) if send threw */
+  function trySend(report: RenderReportData, nowMs: number | null): boolean {
+    try {
+      options.send(report)
+      return true
+    } catch {
+      stats.sendErrors++
+      if (nowMs !== null) retryAtMs = nowMs + intervalMs
+      return false
+    }
+  }
+
+  /** Sends the waiting long-task entries in reports of at most MAX_BATCH */
+  function sendTasks(nowMs: number | null): boolean {
+    while (tasks.length > 0) {
+      const entries = tasks.slice(0, MAX_BATCH)
+      if (!trySend({ kind: 'long_tasks', time_origin_us: timeOriginUs, entries }, nowMs)) return false
+      tasks = tasks.slice(entries.length)
+      stats.tasksSent += entries.length
+      stats.batches++
+    }
+    return true
+  }
+
+  /**
+   * Sends the waiting records in batches of at most MAX_BATCH, then the long-task entries; stops at
+   * the first send that throws
+   */
   function sendAll(nowMs: number | null): void {
     while (size > 0) {
       const count = Math.min(size, MAX_BATCH)
       const report: RenderReportData = { kind: 'frames', time_origin_us: timeOriginUs, world, frames: batch(count) }
-      try {
-        options.send(report)
-      } catch {
-        stats.sendErrors++
-        if (nowMs !== null) retryAtMs = nowMs + intervalMs
-        return
-      }
+      if (!trySend(report, nowMs)) return
       head = (head + count) % capacity
       size -= count
       stats.sent += count
       stats.batches++
     }
+    sendTasks(nowMs)
   }
 
   function maybeFlush(nowMs: number): boolean {
-    if (size === 0 || nowMs < retryAtMs) return false
+    if ((size === 0 && tasks.length === 0) || nowMs < retryAtMs) return false
     // The next frame is expected one frame interval later: the one from the newest record to now
-    const ahead = Math.max(0, nowMs - tStart[(head + size - 1) % capacity]!)
-    if (nowMs + ahead - tStart[head]! < intervalMs && size < MAX_BATCH) return false
+    const ahead = size > 0 ? Math.max(0, nowMs - tStart[(head + size - 1) % capacity]!) : 0
+    const framesDue = size > 0 && (nowMs + ahead - tStart[head]! >= intervalMs || size >= MAX_BATCH)
+    const tasksDue = tasks.length > 0 && (nowMs + ahead - oldestTaskMs >= intervalMs || tasks.length >= MAX_BATCH)
+    if (!framesDue && !tasksDue) return false
     const before = stats.batches
     sendAll(nowMs)
     return stats.batches > before
+  }
+
+  function addTask(entry: LongTaskEntry, nowMs: number = performance.now()): void {
+    if (stopped) return
+    if (tasks.length === 0) oldestTaskMs = nowMs
+    if (tasks.length >= TASK_CAPACITY) {
+      tasks.shift()
+      stats.tasksDropped++
+    }
+    tasks.push(entry)
+    stats.tasks++
   }
 
   function flush(): void {
@@ -303,6 +360,7 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
   function stop(): void {
     flush()
     started = false
+    stopped = true
   }
 
   return {
@@ -316,7 +374,8 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
     setWorld,
     noteHidden,
     noteContextLost,
+    addTask,
     stop,
-    stats: () => ({ ...stats, pending: size })
+    stats: () => ({ ...stats, pending: size, tasksPending: tasks.length })
   }
 }

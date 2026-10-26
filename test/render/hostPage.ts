@@ -8,17 +8,47 @@
 //   ?mode=still       stand at the start
 //   ?mode=smoke       draw the canonical poses once, then run the frame loop for 1 s, and resolve
 //                     window.renderHostSmoke with what was drawn (test/render/smoke.mjs)
+//   ?mode=longtasks   run the frame loop with the frame log and the long-task observer (REN-11,
+//                     REN-12), inject 60, 120 and 40 ms busy-waits as tasks and 10 and 1 ms ones in
+//                     a timed handler, and resolve window.renderHostLongTasks with the reports the
+//                     host sent and the times of the injections (test/render/smoke.mjs)
 //   ?dpr=1            the pixel ratio given to the host (default: the display's)
 //   ?present=smooth   how the host presents the poses (REN-10): smooth (default; interpolated with
 //                     a delay of one feed period plus 1 ms) or latest; smoke mode always uses latest
 import type { V0SceneConfig } from '../../src/compat/v0/index.ts'
-import { createRenderHost, hostV0Loaders, loadV0Content } from '../../src/render/index.ts'
+import type { RenderReportData } from '../../src/protocol/linkTypes.ts'
+import { createFrameLog, createLongTaskObserver, createRenderHost, hostV0Loaders, loadV0Content } from '../../src/render/index.ts'
 import type { DisplayMode, FrameScheduler, HostPose, PresentationOptions, RenderContent } from '../../src/render/index.ts'
 
 declare global {
   interface Window {
     renderHostSmoke?: Promise<SmokeResult>
+    renderHostLongTasks?: Promise<LongTaskSmokeResult>
   }
+}
+
+/** Busy-waits injected on the main thread: as their own tasks, and inside a timed handler */
+export const INJECTED_TASK_MS = [60, 120, 40]
+export const INJECTED_HANDLER_MS = [10, 1]
+
+export interface Injection {
+  kind: 'task' | 'handler'
+  ms: number
+  /** performance.now() when the busy-wait started and ended, ms */
+  startMs: number
+  endMs: number
+}
+
+export interface LongTaskSmokeResult {
+  maze: string
+  error?: string
+  /** Entry types the page's PerformanceObserver observed, and those it lacks */
+  observed?: string[]
+  unsupported?: string[]
+  injected?: Injection[]
+  /** Every report the host sent (render.report data: frames and long_tasks) */
+  reports?: RenderReportData[]
+  frameLog?: unknown
 }
 
 export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog']
@@ -206,6 +236,60 @@ async function smoke(): Promise<SmokeResult> {
   return result
 }
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+function busyWait(ms: number): [number, number] {
+  const start = performance.now()
+  let now = start
+  while (now - start < ms) now = performance.now()
+  return [start, now]
+}
+
+/**
+ * The frame log and the long-task observer in a running page (plan items REN-11, REN-12): busy-waits
+ * of INJECTED_TASK_MS as tasks of their own, 400 ms apart while the frame loop runs, then
+ * INJECTED_HANDLER_MS inside a timed handler; what the host sent is returned for smoke.mjs to check.
+ */
+async function longTaskSmoke(): Promise<LongTaskSmokeResult> {
+  const content = await loadMaze(mazeName)
+  const [width, height] = canvasSize()
+  const reports: RenderReportData[] = []
+  const frameLog = createFrameLog({ send: report => { reports.push(structuredClone(report)) }, world: 'smoke' })
+  const host = createRenderHost({ canvas, width, height, pixelRatio, presentation: { mode: 'latest', samplePeriodUs: 50_000 }, frameLog })
+  host.setContent(content)
+  host.setPose(poseAt(content.start, 1, CANONICAL_POSES[0]!))
+  host.start(rafScheduler)
+  // The first frames compile the shaders and upload the textures (no warm-up yet: REN-8); then ready
+  await sleep(500)
+  const observer = createLongTaskObserver({ sink: entry => frameLog.addTask(entry) })
+  host.startFrameLog()
+  const { observed, unsupported } = observer.start()
+  const injected: Injection[] = []
+  for (const ms of INJECTED_TASK_MS) {
+    await sleep(400)
+    await new Promise<void>(resolve => setTimeout(() => {
+      const [startMs, endMs] = busyWait(ms)
+      injected.push({ kind: 'task', ms, startMs, endMs })
+      resolve()
+    }, 0))
+  }
+  const handler = observer.timed('smoke_handler', (ms: number) => { busyWait(ms) })
+  for (const ms of INJECTED_HANDLER_MS) {
+    await sleep(100)
+    const startMs = performance.now()
+    handler(ms)
+    injected.push({ kind: 'handler', ms, startMs, endMs: performance.now() })
+  }
+  // Entries reach the observer after their task; give them time, then send what waits
+  await sleep(500)
+  observer.stop()
+  host.stop()
+  frameLog.stop()
+  const result: LongTaskSmokeResult = { maze: mazeName, observed, unsupported, injected, reports, frameLog: frameLog.stats() }
+  host.dispose()
+  return result
+}
+
 function showError(error: unknown) {
   const pre = document.createElement('pre')
   pre.textContent = `Render host (${mazeName}): ${error instanceof Error ? error.stack ?? error.message : String(error)}`
@@ -215,8 +299,10 @@ function showError(error: unknown) {
 
 if (mode === 'smoke') {
   window.renderHostSmoke = smoke().catch(error => ({ maze: mazeName, error: error instanceof Error ? error.stack ?? error.message : String(error) }))
+} else if (mode === 'longtasks') {
+  window.renderHostLongTasks = longTaskSmoke().catch(error => ({ maze: mazeName, error: error instanceof Error ? error.stack ?? error.message : String(error) }))
 } else if (mode === 'walk' || mode === 'still') {
   run(mode === 'still').catch(showError)
 } else {
-  showError(new Error(`unknown mode '${mode}': walk, still or smoke`))
+  showError(new Error(`unknown mode '${mode}': walk, still, smoke or longtasks`))
 }

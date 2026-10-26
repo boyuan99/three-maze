@@ -74,7 +74,7 @@ describe('render host without the DOM', () => {
     const names = files.map(relative)
     for (const expected of ['src/render/RenderHost.ts', 'src/render/renderer.ts', 'src/render/loaders.ts',
       'src/render/content.ts', 'src/render/v0Content.ts', 'src/render/index.ts', 'src/render/presentation.ts',
-      'src/render/frameLog.ts', 'src/render/portLink.ts', 'src/compat/v0/scene.ts', 'src/motion/core.ts',
+      'src/render/frameLog.ts', 'src/render/longTasks.ts', 'src/render/portLink.ts', 'src/compat/v0/scene.ts', 'src/motion/core.ts',
       'src/motion/poseHistory.ts', 'src/protocol/linkTypes.ts', 'src/utils/resolveAssetPath.js']) {
       expect(names).toContain(expected)
     }

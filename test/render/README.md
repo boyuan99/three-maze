@@ -26,8 +26,9 @@ The page is not part of the app's build (`vite build` builds `index.html` only).
 ## Smoke test
 
 ```sh
-npm run test:render                                  # the six shipped mazes
+npm run test:render                                  # the six shipped mazes, then the long-task check
 node test/render/smoke.mjs --only Hallway04 --software-gl --out <empty folder>
+node test/render/smoke.mjs --skip-long-tasks         # the mazes only
 ```
 
 `smoke.mjs` builds the page into a fresh folder (`build-page.mjs`, with the repository's
@@ -45,10 +46,23 @@ light casting shadows; every canonical pose drew the scene, at least one with dr
 than a tenth of the frame other than black (from its start, Example01's small room shows only a
 strip of floor); at least 10 frames from the loop in its second.
 
+Then the long-task check (plan items REN-11 and REN-12), once, on the first maze listed: the page
+(`?mode=longtasks`) runs the host's frame loop with the frame log and the long-task observer for
+about 3 s, from 0.5 s after the first frame. It injects busy-waits of 60, 120 and 40 ms as tasks of
+their own, 400 ms apart, then of 10 and 1 ms inside a timed handler, and returns every report the
+host sent. Checks: the page observes both `longtask` and `long-animation-frame`; every report is
+valid under the link protocol (`src/protocol/validate.js`); the frame indices run from 0 without a
+gap; the 60 and 120 ms busy-waits each overlap exactly one `longtask` entry, lasting from the
+busy-wait's measured length minus 2 ms to its nominal length plus 15 ms (`LONG_TASK_TOLERANCE_MS`,
+fixed before any result); the 40 ms one overlaps none; the 10 ms handler gives one `handler` entry
+within the same bounds and the 1 ms one none. `long-animation-frame` entries are counted, not
+checked: their frames include rendering as well as the injected task.
+
 Output, in the folder printed at the start (a new temporary folder unless `--out` is given):
 `results.json` (per maze: what was loaded, the policy applied, the effective settings, renderer
-counters, per pose the outcome, draw calls and pixel statistics, the loop's frames, console messages)
-and `<maze>.png`, the frame of the first canonical pose.
+counters, per pose the outcome, draw calls and pixel statistics, the loop's frames, console messages;
+for the long-task check: the injections, the host's reports and the frame log's counters) and
+`<maze>.png`, the frame of the first canonical pose.
 
 A window that is only hidden (not offscreen) does not do here: in Electron 44.7.0 a hidden window
 that draws WebGL on its main thread gets only one or two `requestAnimationFrame` callbacks a second,
