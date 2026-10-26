@@ -42,8 +42,7 @@ import type {
   BallShape, CylinderShape, ManifestCollider, ManifestZone, Quat, SolidLayer, Vec3,
 } from '../../motion/manifest.ts'
 import { SOLID_LAYERS } from '../../motion/manifest.ts'
-import { SUB_STEP } from '../../motion/core.ts'
-import { RADIUS, SKIN, STEP_HEIGHT } from '../../motion/mover.ts'
+import { RADIUS, SKIN, STEP_HEIGHT, SUB_STEP } from '../../motion/agent.ts'
 
 /** Largest extent of a sweepable cuboid, and of a cylinder across and high, units (R2, R5.2). */
 export const MAX_EXTENT = 40

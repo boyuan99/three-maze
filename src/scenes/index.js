@@ -31,6 +31,13 @@ export const generateRoutes = () => {
       component: () => import('@/components/SerialControlScene.vue')
     },
     {
+      // The v1 experiment scene (plan item MOT-12): the motion worker owns the sample socket. No
+      // menu links to it: tests open it until the session entry (plan item TS-19a) does
+      path: '/v1/experiment',
+      name: 'v1-experiment',
+      component: () => import('@/scenes/v1/ExperimentScene.vue')
+    },
+    {
       path: '/scene/custom/:id',
       name: 'custom-scene',
       components: {

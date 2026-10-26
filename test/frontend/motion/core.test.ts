@@ -508,9 +508,14 @@ describe('no wall clock or randomness in src/motion', () => {
     const files = (readdirSync(dir, { recursive: true }) as string[])
       .filter((f) => /\.(ts|mts|js|mjs)$/.test(f))
     expect(files).toContain('core.ts')
-    const found = files.map((f) => [f, scan(readFileSync(join(dir, f), 'utf8'))])
+    // The motion worker's entry gives its link the realm's clock (performance.now()) for the
+    // heartbeat and the messages' send times (link protocol rule E1); no pose or event depends on
+    // it. Everything else, the link included, takes no clock of its own.
+    const found = files.filter((f) => f !== 'worker.ts')
+      .map((f) => [f, scan(readFileSync(join(dir, f), 'utf8'))])
       .filter(([, word]) => word !== null)
     expect(found).toEqual([])
+    expect(scan(readFileSync(join(dir, 'worker.ts'), 'utf8'))).toBe('performance')
   })
 })
 

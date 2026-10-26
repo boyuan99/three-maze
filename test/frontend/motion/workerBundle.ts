@@ -18,6 +18,11 @@ export interface WorkerBundle {
   /** Starts the bundle in a new worker thread, posts it `message` and resolves with its result. */
   run<T>(message: unknown): Promise<T>
   /**
+   * Starts the bundle in a new worker thread and leaves it running: the caller talks to it with
+   * postMessage (its messages arrive as `message` events) and terminates it.
+   */
+  start(): Worker
+  /**
    * The same in a worker thread of a child process of `program` (a Node or Electron executable)
    * with the environment `env`; returns the result.
    */
@@ -86,6 +91,9 @@ export async function buildWorkerBundle(entry: URL): Promise<WorkerBundle> {
         worker.postMessage(message)
       }).finally(() => worker.terminate())
     },
+    start: () => new Worker(join(dir, 'host.mjs'), {
+      workerData: { bundle: pathToFileURL(bundle).href },
+    }),
     runIn<T>(program: string, env: NodeJS.ProcessEnv, message: unknown) {
       const input = join(dir, `message-${process.pid}-${Date.now()}.json`)
       writeFileSync(input, JSON.stringify(message))
