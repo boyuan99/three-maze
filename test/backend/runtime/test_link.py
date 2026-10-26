@@ -422,11 +422,13 @@ def test_link_s1_the_session_end_waits_for_the_batch_being_sent(run, sim_rig_pat
         push(server, session, synthetic(0, 50))
         await asyncio.sleep(0.05)                 # the batch is taken; its send has not ended
         taken = (server.stream.backlog, server.stream.in_flight)
-        await asyncio.to_thread(session.abort, "test over")
+        # The session's end waits for the link's end (before_recording_closes), so it runs on
+        abort = asyncio.create_task(asyncio.to_thread(session.abort, "test over"))
         await asyncio.sleep(0.2)
-        waited = not server.finished.is_set()     # the end waits for the batch
+        waited = not server.finished.is_set() and not abort.done()   # both wait for the batch
         flowing.set()
         await asyncio.wait_for(server.finished.wait(), 5)
+        await asyncio.wait_for(abort, 5)
         order = []
         try:
             while True:

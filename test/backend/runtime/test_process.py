@@ -129,7 +129,7 @@ def whole_lines(folder):
             for name, data in ((name, (folder / name).read_bytes()) for name in TABLES)}
 
 
-# --- the port --------------------------------------------------------------------------------------
+# --- the port -------------------------------------------------------------------------------------
 
 def test_process_binds_the_link_servers_own_socket_exclusively():
     sock = process_module.bind_socket("127.0.0.1", 0)
@@ -160,7 +160,7 @@ def test_process_a_busy_port_is_detected_and_the_next_one_taken(runtimes, tmp_pa
         assert moved.exit_code() == 0 and bindable(reported)
 
 
-# --- shutdown ----------------------------------------------------------------------------------------
+# --- shutdown -------------------------------------------------------------------------------------
 
 def test_process_shutdown_on_stdin_stops_the_session_and_closes_its_files(runtimes, tmp_path):
     runtime = runtimes(tmp_path)
@@ -172,11 +172,16 @@ def test_process_shutdown_on_stdin_stops_the_session_and_closes_its_files(runtim
     assert runtime.exit_code() == 0
     record = runtime.record()
     assert (record["status"], record["state"]) == ("complete", "complete")
-    assert record["recording"]["errors"] == [] and record["recording"]["files"]["samples.tsv"]["rows"]
+    assert record["recording"]["errors"] == []
+    assert record["recording"]["files"]["samples.tsv"]["rows"]
     assert all(whole_lines(runtime.folder).values()) and bindable(port)
-    states = [e["data"]["state"] for e in read_log(runtime.folder / EVENTS).records
-              if e["kind"] == "state"]
+    events = read_log(runtime.folder / EVENTS).records
+    states = [e["data"]["state"] for e in events if e["kind"] == "state"]
     assert states == ["armed", "running", "stopping", "complete"]
+    # Nobody took the samples (no motion worker): the alarm the end raises is in both records
+    [alarm] = record["alarms"]
+    assert "the session ended without a motion client" in alarm["reason"]
+    assert [e["data"]["reason"] for e in events if e["kind"] == "alarm"] == [alarm["reason"]]
 
 
 def test_process_a_broken_pipe_aborts_the_session_and_closes_its_files(runtimes, tmp_path):
@@ -226,7 +231,7 @@ def test_process_the_self_deadline_ends_a_hung_shutdown_with_the_files_closed(ru
     assert runtime.record()["status"] == "crashed"
 
 
-# --- output and arguments ----------------------------------------------------------------------------
+# --- output and arguments -------------------------------------------------------------------------
 
 def test_process_output_is_utf8_whatever_the_console(runtimes, tmp_path):
     """No PYTHONUTF8 or PYTHONIOENCODING: a '±' in a logged path arrives as UTF-8 (the step-0
@@ -245,10 +250,11 @@ def test_process_an_invalid_rig_file_exits_with_code_2(runtimes, tmp_path):
     rig.write_text("{\"format\": \"three-maze-rig\"}", encoding="utf-8")
     runtime = runtimes(tmp_path, rig=rig)
     assert runtime.exit_code() == process_module.EXIT_USAGE
-    assert b"WebSocket server ready" not in runtime.raw and b"cannot use the rig file" in runtime.raw
+    assert b"WebSocket server ready" not in runtime.raw
+    assert b"cannot use the rig file" in runtime.raw
 
 
-# --- the start ---------------------------------------------------------------------------------------
+# --- the start ------------------------------------------------------------------------------------
 
 def test_process_starts_the_session_when_the_motion_worker_connects(runtimes, tmp_path):
     runtime = runtimes(tmp_path, start="client")

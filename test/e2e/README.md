@@ -392,7 +392,8 @@ waited for (see Bench lock and machine load).
   Pulse widths (about 50 to 80 ms for 70 ms) are reported, not checked.
 - The step-0 lifecycle cases use a fake experiment; `crash` and `t35` cover the real one. The v1
   cases run a real session on the simulated rig, but without a motion worker: its samples are
-  recorded and, as nobody takes them, reported as never sent (a session alarm in the link log).
+  recorded and, as nobody takes them, reported as never sent (a session alarm, in `session.json`
+  and `events.jsonl`).
 - The ESC key, the quit dialog, the gallery window and Windows session end are not covered.
 - The session backend needs port 8765 and the lifecycle backend 8795, so the bench cannot run
   while three-maze is open: the runner refuses with exit code 2 and "close three-maze first". It

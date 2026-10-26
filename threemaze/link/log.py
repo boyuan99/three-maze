@@ -3,11 +3,13 @@
 One JSON object per line, in the order things happened on the link: every message a client sent
 except heartbeats (pose.batch, event, render.report, error, hello), each with the session clock at
 its receipt (t_ns), the client's name and, for events, whether it was stale; what the runtime
-decided (welcome, refusals with their close codes, errors it sent, alarms); and a summary of the
-samples sent when the stream ends. Floats are written in their shortest round-trip form, so every
-value reads back as received. Until the session has a folder (it gets one when armed), records are
-kept in memory and written first. Plan item DPR-07 builds pose.tsv and events.jsonl from what this
-log holds; v0.3 kept no record of a pose that did not come with a frame.
+decided (welcome, refusals with their close codes, errors it sent, alarms, the poses still missing
+at the session's end, messages that could not be recorded); and a summary of the samples sent when
+the stream ends. Floats are written in their shortest round-trip form, so every value reads back
+as received. Until the session has a folder (it gets one when armed), records are kept in memory
+and written first. The session's data files are the recorder's (threemaze/record): the link server
+hands it the same messages, and this log is the protocol's own record of them; v0.3 kept no record
+of a pose that did not come with a frame.
 """
 import json
 import threading
