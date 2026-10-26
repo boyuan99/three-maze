@@ -54,14 +54,18 @@ def client(url, **options):
     return connect(url, proxy=None, compression=None, ping_interval=None, **options)
 
 
-async def receive(ws, *, skip=("heartbeat",), timeout=5.0, validate=True):
-    """The next message the runtime sent, not of a type in skip; strictly valid (rule E4)."""
+async def receive(ws, *, skip=("heartbeat",), timeout=5.0, validate=True, telemetry=False):
+    """The next message the runtime sent, not of a type in skip, and not a session.state with
+    telemetry (sent every 100 ms, test_telemetry.py) unless telemetry; strictly valid (E4)."""
     while True:
         message = json.loads(await asyncio.wait_for(ws.recv(), timeout))
         if validate:
             assert link_errors(message) == [], (message, link_errors(message))
-        if message["type"] not in skip:
-            return message
+        if message["type"] in skip:
+            continue
+        if not telemetry and message["type"] == "session.state" and "telemetry" in message["data"]:
+            continue
+        return message
 
 
 async def closed(ws, timeout=5.0):

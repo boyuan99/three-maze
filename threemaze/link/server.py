@@ -33,7 +33,10 @@ With the rule ids of SPEC.md:
   ignored, and a request of an unknown type gets unknown_type (E5). None of these closes the
   connection after welcome;
 - session.state to every client after welcome and on every change of the session's state, with
-  the motion device's guarantee level from armed on (T1; the 10 Hz telemetry is plan item DPR-20).
+  the motion device's guarantee level from armed on, and, while a session is configured, every
+  100 ms with its telemetry (T1; plan item DPR-20, telemetry.py). A client keeps at most one
+  telemetry message in flight: one that does not read misses the next ones instead of piling
+  them up.
   When the session ends, every sample already received goes to the motion client first (the batch
   being sent included), then the final session.state, then its connection is closed with 4004;
   samples that can no longer go out (no motion client, arriving after the end, or in a batch that
@@ -71,6 +74,7 @@ from ..core.records import DeviceSample, StreamFault
 from .log import LinkLog
 from .receive import read_frame, unknown_kind
 from .stream import MAX_BATCH, SampleStream, backlog_limit
+from .telemetry import TELEMETRY_S, Telemetry
 from .validate import HEARTBEAT_MS, LINK_SCHEMAS, WATCHDOG_MS, link_errors
 
 log = logging.getLogger("threemaze.link")
@@ -82,6 +86,7 @@ DRAIN_TIMEOUT_S = 5.0      # how long the end of a session waits for the last sa
 SEND_TIMEOUT_S = 2.0       # how long the end of a session waits for a client to take a message
 CLOSE_TIMEOUT_S = 2.0      # websockets' wait for the client's answer to a close
 _FINAL = ("complete", "aborted")
+_CONFIGURED = ("configured", "armed", "running", "stopping")  # rule T1: telemetry in these
 
 # What each role may send (SPEC.md section 2); hello only as the first message
 _ALLOWED = {"motion": {"heartbeat", "pose.batch", "event", "render.report", "error"},
@@ -129,6 +134,8 @@ class _Client:
     last_seq: int | None = None
     epoch: int | None = None
     cut: bool = False              # aborted because it took no message within the time limit
+    telemetry: asyncio.Task | None = None   # the telemetry message being sent to it
+    telemetry_skipped: int = 0     # telemetry messages it missed while one was still being sent
     gone: asyncio.Event = field(default_factory=asyncio.Event)  # its handler has finished
 
 
@@ -136,7 +143,8 @@ class LinkServer:
     def __init__(self, *, clock: Any = None, host: str = "127.0.0.1", port: int = 0,
                  hello_timeout_s: float = HELLO_TIMEOUT_S, heartbeat_s: float = HEARTBEAT_MS / 1000,
                  backlog: int | None = None, drain_timeout_s: float = DRAIN_TIMEOUT_S,
-                 send_timeout_s: float = SEND_TIMEOUT_S, check_outgoing: bool = False):
+                 send_timeout_s: float = SEND_TIMEOUT_S, telemetry_s: float = TELEMETRY_S,
+                 check_outgoing: bool = False):
         self.clock = clock if clock is not None else SessionClock()
         self.host = host
         self.port = port
@@ -144,6 +152,7 @@ class LinkServer:
         self.heartbeat_s = heartbeat_s
         self.drain_timeout_s = drain_timeout_s
         self.send_timeout_s = send_timeout_s
+        self.telemetry_s = telemetry_s
         self.check_outgoing = check_outgoing   # validate every message sent (tests, rule E4)
         self._backlog = backlog
         self._server: Server | None = None
@@ -162,6 +171,9 @@ class LinkServer:
         self.link_log = LinkLog()
         self.alarms: list[dict[str, Any]] = []
         self.listeners: list[Any] = []
+        self.telemetry = Telemetry()
+        self.telemetry_sent = 0
+        self._telemetry_task: asyncio.Task | None = None
         self.finished: asyncio.Event | None = None
         self.last_pose: dict[str, Any] | None = None
         self.counts = dict.fromkeys(
@@ -181,6 +193,7 @@ class LinkServer:
         self._server = await serve(self._handle, compression=None, ping_interval=None,
                                    close_timeout=CLOSE_TIMEOUT_S, **where)
         self.host, self.port = self._server.sockets[0].getsockname()[:2]
+        self._telemetry_task = asyncio.get_running_loop().create_task(self._send_telemetry())
         log.info("link: listening on ws://%s:%d", self.host, self.port)
         return self.port
 
@@ -193,6 +206,9 @@ class LinkServer:
         message within the time limit is cut off."""
         if self._finishing is not None:
             await asyncio.shield(self._finishing)
+        if self._telemetry_task is not None:
+            self._telemetry_task.cancel()
+            self._telemetry_task = None
         for client in list(self.clients.values()):
             await self._bounded(client, client.ws.close(1001, "the rig runtime is closing"),
                                 "the 1001 close", self.send_timeout_s + CLOSE_TIMEOUT_S,
@@ -251,6 +267,7 @@ class LinkServer:
             self.motion_gone = self._ended = False
             self._finishing = None
             self.state, self.reason = "idle", None
+            self.telemetry = Telemetry()
         self.session, self.world, self.epoch = session, world, 0
         self.motion_device = session.rig.bindings["motion"]
         limit = self._backlog or backlog_limit(device.get("period_us"))
@@ -274,11 +291,13 @@ class LinkServer:
             return
         samples = [r for r in records if type(r) is DeviceSample]
         if samples:
+            self.telemetry.on_samples(samples)
             self.stream.push(samples)
             if self._ended:  # after the final state no sample may go out: reported, not kept
                 self.stream.abandon("they arrived after the end of the session was sent")
         for record in records:
             if type(record) is StreamFault:
+                self.telemetry.on_fault()
                 self._alarm(f"the motion device's stream failed: {record.reason}",
                             {"device": device})
 
@@ -335,7 +354,8 @@ class LinkServer:
     def device_entry(self) -> dict[str, Any] | None:
         return self.session.motion_link_device() if self.session is not None else None
 
-    def _state_message(self) -> dict[str, Any]:
+    def _state_message(self, telemetry: bool = False) -> dict[str, Any]:
+        """session.state; with telemetry, the session's numbers too (in a configured state)."""
         data: dict[str, Any] = {"state": self.state}
         session = self.session
         if session is not None and self.state != "idle":
@@ -349,7 +369,45 @@ class LinkServer:
                 device = self.device_entry()
                 if device is not None:
                     data["device"] = device
+            if telemetry and self.state in _CONFIGURED:
+                data["telemetry"] = self._telemetry()
         return self._message("session.state", data)
+
+    def _telemetry(self) -> dict[str, Any]:
+        """The session's telemetry (telemetry.py); empty before the session is armed."""
+        session = self.session
+        if self.state == "configured":
+            return {}
+        device = session.inputs.get("motion")
+        streaming = getattr(device, "streaming", self.state == "running")
+        return self.telemetry.snapshot(self.clock.now_ns(), device=device,
+                                       streaming=bool(streaming), recorder=session.recorder,
+                                       pose=self.last_pose)
+
+    async def _send_telemetry(self) -> None:
+        """T1: every telemetry_s, while a session is configured, session.state with telemetry to
+        every client; a client that has not taken the previous one misses this one."""
+        loop = asyncio.get_running_loop()
+        due = loop.time()
+        while True:
+            due += self.telemetry_s
+            now = loop.time()
+            if due < now - self.telemetry_s:  # the loop was held up: no burst to catch up
+                due = now
+            await asyncio.sleep(max(0.0, due - now))
+            if self.state not in _CONFIGURED or self._ended or not self.clients:
+                continue
+            try:
+                frame = self._encode(self._state_message(telemetry=True))
+            except Exception:  # noqa: BLE001 - the next one may go out; the link goes on
+                log.exception("link: telemetry not sent")
+                continue
+            self.telemetry_sent += 1
+            for client in list(self.clients.values()):
+                if client.telemetry is not None and not client.telemetry.done():
+                    client.telemetry_skipped += 1
+                    continue
+                client.telemetry = loop.create_task(self._send_frame(client, frame))
 
     def _broadcast_state(self) -> None:
         if not self.clients:
@@ -513,6 +571,8 @@ class LinkServer:
         return client
 
     async def _gone(self, client: _Client) -> None:
+        if client.telemetry is not None:
+            client.telemetry.cancel()
         for task in client.tasks:
             task.cancel()
         self.clients.pop(client.id, None)
@@ -677,6 +737,7 @@ class LinkServer:
 
     def _on_report(self, client: _Client, message: dict[str, Any], t_ns: int) -> None:
         self.counts["render_reports"] += 1
+        self.telemetry.on_report(message["data"])
         self.link_log.write(t_ns, "render.report", client=client.id, message=message)
 
     def _on_client_error(self, client: _Client, message: dict[str, Any], t_ns: int) -> None:
@@ -703,11 +764,13 @@ class LinkServer:
     def stats(self) -> dict[str, Any]:
         clients = {cid: {"role": c.role, "heartbeats_received": c.heartbeats,
                          "heartbeats_sent": c.sent_heartbeats,
+                         "telemetry_skipped": c.telemetry_skipped,
                          "missing_heartbeats": c.missing_heartbeats,
                          "max_heartbeat_gap_us": c.max_heartbeat_gap_ns // 1000}
                    for cid, c in self.clients.items()}
         out: dict[str, Any] = {"state": self.state, "epoch": self.epoch, **self.counts,
-                               "alarms": len(self.alarms), "clients": clients}
+                               "alarms": len(self.alarms), "telemetry_sent": self.telemetry_sent,
+                               "clients": clients}
         if self.stream is not None:
             out["stream"] = self.stream.stats()
         return out

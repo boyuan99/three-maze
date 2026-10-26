@@ -387,6 +387,16 @@ class SessionRecorder:
             self._writer.put(COMMANDS, line)
             self._trials.command(out)
 
+    # --- counts ----------------------------------------------------------------------------------
+
+    def counts(self) -> dict[str, int]:
+        """Trials ended, reward requests and done outcomes recorded so far (the control window's
+        telemetry, plan item DPR-20; trials.tsv has the details). Any thread."""
+        with self._lock:
+            table = self._trials
+            return {"trials": table.trials_ended, "rewards_commanded": table.rewards_requested,
+                    "rewards_acknowledged": table.rewards_done}
+
     # --- the end ---------------------------------------------------------------------------------
 
     @property
