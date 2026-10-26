@@ -10,6 +10,7 @@ import asyncio
 import copy
 import json
 import threading
+import time
 from pathlib import Path
 
 import jsonschema
@@ -458,7 +459,58 @@ def test_link_recording_the_end_waits_for_missing_poses_only_so_long(run, sim_ri
     session, seen, took = run(main(), timeout=30)
     poses = [r["seq"] for r in read_table(session.dir / "pose.tsv").rows]
     assert poses == seen[:5] and len(seen) > 5
-    assert 0.3 <= took < 2.0
+    assert 0.25 <= took < 2.0  # the wait, give or take a tick of the Windows timer (15.6 ms)
     [missing] = [r for r in read_log(session.dir / "link.jsonl").records
                  if r["event"] == "poses_missing"]
     assert (missing["up_to_seq"], missing["last_pose_seq"]) == (seen[-1], seen[4])
+    assert missing["client_gone"] is False and missing["waited_s"] >= 0.25
+
+
+def test_link_recording_the_wait_for_poses_ends_when_the_worker_goes(run, sim_rig_path,
+                                                                     tmp_path):
+    """The motion worker closes its connection while the end waits for the pose of the last
+    sample: the wait ends with the connection, not after pose_wait_s."""
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path, pose_wait_s=5.0)
+        await asyncio.to_thread(session.arm)
+        ws, _, _ = await join(server.url, motion_hello(session.session_id))
+        worker = asyncio.create_task(late_worker(ws, 0.0, stop_after=5))
+        await asyncio.to_thread(session.start)
+        await asyncio.sleep(0.6)
+        stopping = asyncio.create_task(asyncio.to_thread(session.stop))
+        while server._pose_wanted is None:   # the end waits for the last pose
+            await asyncio.sleep(0.01)
+        loop = asyncio.get_running_loop()
+        t0 = loop.time()
+        await ws.close()                     # the worker goes
+        await asyncio.wait_for(server.finished.wait(), 10)
+        took = loop.time() - t0
+        await asyncio.wait_for(stopping, 10)
+        seen = await asyncio.wait_for(worker, 10)
+        await server.close()
+        return session, seen, took
+
+    session, seen, took = run(main(), timeout=30)
+    assert took < 2.0 and len(seen) > 5, took
+    [missing] = [r for r in read_log(session.dir / "link.jsonl").records
+                 if r["event"] == "poses_missing"]
+    assert missing["client_gone"] is True and missing["waited_s"] < 2.0
+    assert record_of(session)["status"] == "complete"
+
+
+def test_link_recording_no_wait_for_the_link_once_its_event_loop_has_stopped(run, sim_rig_path,
+                                                                            tmp_path):
+    """A session that ends after its event loop has stopped: nothing can end it on the link any
+    more, so the session does not wait for that (END_WAIT_S) before it closes its files."""
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path)
+        await asyncio.to_thread(session.arm)
+        await server.close()
+        return session
+
+    session = run(main())
+    started = time.monotonic()
+    session.abort("the event loop has stopped")
+    assert time.monotonic() - started < 2.0
+    record = record_of(session)
+    assert record["status"] == "aborted" and record["recording"]["errors"] == []

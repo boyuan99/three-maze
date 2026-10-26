@@ -278,6 +278,9 @@ class LinkServer:
             raise ValueError("the session is not configured, or its motion device does not state"
                              " its guarantee level")
         if self.session is not None:  # nothing of the session before carries over
+            if self._early:  # it ended before it was armed: in its link log only
+                self._unrecorded(f"{len(self._early)} messages of the motion client arrived before"
+                                 " the session was armed, which it never was", self._early)
             self.link_log.close()
             self.link_log = LinkLog()
             self.finished = asyncio.Event()
@@ -288,9 +291,6 @@ class LinkServer:
             self.telemetry = Telemetry()
             self._pose_wanted = None
             self._finished_sync = threading.Event()
-            if self._early:  # an earlier session that ended before it was armed
-                self._unrecorded(f"{len(self._early)} messages of the motion client arrived before"
-                                 " the session was armed, which it never was", self._early)
         self.session, self.world, self.epoch = session, world, 0
         self.motion_device = session.rig.bindings["motion"]
         limit = self._backlog or backlog_limit(device.get("period_us"))
@@ -318,6 +318,9 @@ class LinkServer:
         end could then never come."""
         if session is not self.session or self.finished is None:
             return
+        loop = getattr(session, "loop", None)
+        if loop is None or loop.is_closed() or not loop.is_running():
+            return  # nothing would end the session on the link
         try:
             asyncio.get_running_loop()
             return  # on an event loop's thread: waiting here would hold the end up
@@ -373,7 +376,7 @@ class LinkServer:
                 stream.abandon("the session ended without a motion client")
         if self.motion is not None and not self.motion.cut and stream is not None \
                 and stream.last_sent_seq is not None and self._last_pose_seq is not None:
-            await self._poses_up_to(stream.last_sent_seq)
+            await self._poses_up_to(stream.last_sent_seq, self.motion)
         self._ended = True
         frame = self._encode(self._state_message())
         motion = self.motion
@@ -398,23 +401,32 @@ class LinkServer:
             self.finished.set()
         self._finished_sync.set()
 
-    async def _poses_up_to(self, seq: int) -> bool:
-        """P1 at the end: wait at most pose_wait_s for the pose of sample seq, the last one sent."""
+    async def _poses_up_to(self, seq: int, client: _Client) -> bool:
+        """P1 at the end: wait at most pose_wait_s for the pose of sample seq, the last one sent,
+        unless the motion client goes first."""
         if self._last_pose_seq == seq:
             return True
         arrived = asyncio.Event()
         self._pose_wanted = (seq, arrived)
+        waits = [asyncio.ensure_future(arrived.wait()), asyncio.ensure_future(client.gone.wait())]
+        loop = asyncio.get_running_loop()
+        began = loop.time()
         try:
-            await asyncio.wait_for(arrived.wait(), self.pose_wait_s)
-            return True
-        except asyncio.TimeoutError:
-            self.link_log.write(self.clock.now_ns(), "poses_missing", up_to_seq=seq,
-                                last_pose_seq=self._last_pose_seq, waited_s=self.pose_wait_s)
-            log.warning("link: no pose of sample %d within %g s of the session's end (last pose:"
-                        " sample %s)", seq, self.pose_wait_s, self._last_pose_seq)
-            return False
+            await asyncio.wait(waits, timeout=self.pose_wait_s,
+                               return_when=asyncio.FIRST_COMPLETED)
         finally:
+            for wait in waits:
+                wait.cancel()
             self._pose_wanted = None
+        if arrived.is_set():
+            return True
+        self.link_log.write(self.clock.now_ns(), "poses_missing", up_to_seq=seq,
+                            last_pose_seq=self._last_pose_seq,
+                            waited_s=round(loop.time() - began, 3),
+                            client_gone=client.gone.is_set())
+        log.warning("link: no pose of sample %d at the session's end (last pose: sample %s)", seq,
+                    self._last_pose_seq)
+        return False
 
     def device_entry(self) -> dict[str, Any] | None:
         return self.session.motion_link_device() if self.session is not None else None
