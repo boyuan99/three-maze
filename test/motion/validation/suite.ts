@@ -7,15 +7,16 @@ import type { MotionDriver } from './driver.ts'
 import type { Outcome, Stream, Totals } from './run.ts'
 
 /**
- * The mover the suite runs. MOT-05a: the vendored reference (driver.ts referenceDriver). MOT-05b
- * switches the default to coreDriver, the TypeScript mover through the motion core. The
- * environment variable MOTION_VALIDATION_DRIVER=core|reference picks one for a local run.
+ * The mover the suite runs: the shipped configuration, coreDriver (the TypeScript mover through
+ * the motion core), since plan item MOT-05b; MOT-05a ran the suite on the vendored reference
+ * (driver.ts referenceDriver). The environment variable MOTION_VALIDATION_DRIVER=core|reference
+ * picks one for a local run; CI sets none.
  */
 export const DRIVER: MotionDriver = (() => {
   const name = process.env.MOTION_VALIDATION_DRIVER
-  if (name === undefined || name === '' || name === 'reference') return referenceDriver
-  if (name === 'core') return coreDriver
-  throw new Error(`MOTION_VALIDATION_DRIVER=${name}: expected 'reference' or 'core'`)
+  if (name === undefined || name === '' || name === 'core') return coreDriver
+  if (name === 'reference') return referenceDriver
+  throw new Error(`MOTION_VALIDATION_DRIVER=${name}: expected 'core' or 'reference'`)
 })()
 
 export const STREAMS: Stream[] = ['archived', 'rotating']
