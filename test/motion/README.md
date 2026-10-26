@@ -515,11 +515,36 @@ The thin walls' archived stream spends most of its time in the 7,187 undos of th
 1,200-unit wall, outside R5.2. The time per sample is the reference's; the TypeScript mover's was
 within 1 % of it in the cost table above.
 
+With MOT-05b and the balls and cylinders (owner decision DEC-052), 2026-10-26, same PC and Node,
+each file alone with one worker in a window of its own under both bench locks
+(`tools/timing/bench-run.mjs`). Other work kept the machine busy throughout (CPU load 70-100 %
+before, during and after most windows), so every file took longer than on 2026-10-22, also the
+files these items do not change: `xanalytic` 105.5 s (1.80 times its time then), `t3_walls`
+120.3 s (1.29), `mover.walls` 157.6 s (1.40), `mover.rooms` 86.3 s (1.34). The Validation files
+took 1.33-1.54 times: `validation.walls` 127.6 s, `validation.floors` 76.7 s, `validation.inclined`
+174.2 s, and the soaks (archived / rotating) inclined room 180.6 / 179.9 s, proxy room 111.2 /
+112.9 s, cuboid room 89.1 / 90.8 s, trimesh room 69.3 / 69.0 s. The 21 files took 1,833.8 s
+(30.6 min) in all, `npm run test:motion` 267.0 s (CPU load 55 % on average): numbers that say
+more about the load than about the suite. Two comparisons separate the changes from the load:
+
+- The driver switch (MOT-05b) leaves the runtime as it was: `validation.walls` alone, in one
+  window, alternately on both drivers (CPU load 47 % on average): reference 160.7 s, core 159.7 s
+  and 159.6 s, reference 195.5 s (a load peak during the last run: its seams group took 63.2 s,
+  47.0 s before).
+- The balls and cylinders add one file, `validation.round`, 42.7 s in the window set above, and
+  121 runs to the fast tier's `mover.equivalence` (0.7 s). In a quieter window later that day
+  (CPU load 8.8 % on average, 20 % at the 95th percentile, as on 2026-10-22), in which
+  `validation.floors` took 51.4 s and `validation.inclined` 115.8 s (51.0 and 113.0 s on
+  2026-10-22), `validation.round` took 31.2 s and 30.6 s. The one-worker sum is then about
+  21.3 min (1,242.8 s + 31.2 s + 1 s), and three times that plus 5 minutes 68.8 min: the job's
+  70-minute timeout holds, with little to spare (section "CI job `motion-suite`").
+
 GitHub-hosted runner: not measured yet. The owner relays the motion-suite job's time from the
 first runs (plan item OA-17); it is informational. A runner runs as many files at a time as it has
 logical CPUs (`vitest.config.mjs`), so with 4 CPUs it needs at least a quarter of the one-worker
-sum at the development PC's speed per CPU (311 s), with 2 CPUs half (621 s); how much slower a
-hosted runner's CPU is has not been measured.
+sum at the development PC's speed per CPU (311 s on 2026-10-22, about 319 s with the round
+shapes), with 2 CPUs half (621 s, about 638 s); how much slower a hosted runner's CPU is has not
+been measured.
 
 ## CI job `motion-suite`
 
@@ -541,8 +566,9 @@ and blocks the merge, so this way `motion-suite` can be made a required check of
 item OA-04).
 
 Timeout: 70 minutes, by the rule this job started with: three times the one-worker runtime above
-(20.7 min with the Validation cases, so 62 min) plus about 5 minutes for checkout, Node setup and
-`npm ci` (estimate), rounded up to 5 minutes. It was 15 minutes at first and 22 after the mover
+(20.7 min with the Validation cases, so 62 min; 21.3 min with the balls and cylinders on
+2026-10-26, so 64 min) plus about 5 minutes for checkout, Node setup and `npm ci`
+(estimate), rounded up to 5 minutes. It was 15 minutes at first and 22 after the mover
 comparisons (MOT-03). Revisit it when the hosted-runner times arrive. If the owner finds the job
 too long for every motion change, the phase-1 plan's alternative is to run the soaks nightly,
 which needs the owner's agreement and an amendment to ADR-0001 (Validation: the suite runs on
