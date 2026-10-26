@@ -62,6 +62,12 @@ watch(allScenes, () => {
   loadSavedOrder()
 }, { deep: true })
 
+// Thumbnails left undrawn while a scene window was open are drawn once it has closed (plan item REN-7)
+watch(() => scenesStore.sceneWindowOpen, async (open) => {
+  if (open || !scenesStore.previewsPaused) return
+  previews.value = { ...previews.value, ...(await scenesStore.generatePreviews()) }
+})
+
 onMounted(async () => {
   try {
     // Load saved order
@@ -99,7 +105,7 @@ const handleLoadScene = async () => {
       const customScene = await scenesStore.loadCustomScene(file, 'physics_custom_', fileData.basePath)
       console.log('PhysicsMazesScene: Custom scene loaded:', customScene)
 
-      previews.value[customScene.id] = await customScene.previewGenerator()
+      previews.value[customScene.id] = await scenesStore.previewOf(customScene)
 
       await new Promise(resolve => setTimeout(resolve, 100))
 
@@ -131,7 +137,7 @@ const handleFileSelect = async (event) => {
     console.log('PhysicsMazesScene: Custom scene loaded:', customScene)
 
     // Generate preview
-    previews.value[customScene.id] = await customScene.previewGenerator()
+    previews.value[customScene.id] = await scenesStore.previewOf(customScene)
 
     // Clear file input
     event.target.value = null
@@ -238,7 +244,7 @@ const handleSceneSelect = (sceneId) => {
             >
               <div class="scene-preview">
                 <div v-if="!previewsLoaded || !previews[scene.id]" class="preview-loading">
-                  Loading preview...
+                  {{ !previewsLoaded ? 'Loading preview...' : scenesStore.previewsPaused ? 'Preview after the scene window closes' : 'No preview' }}
                 </div>
                 <img
                     v-else

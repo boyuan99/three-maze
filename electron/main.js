@@ -22,6 +22,7 @@ const userDataPath = app.getPath('userData')
 const customScenesPath = path.join(userDataPath, 'customScenes.json')
 const controlFilesPath = path.join(userDataPath, 'controlFiles.json')
 const displayPreferencePath = path.join(userDataPath, 'displayPreference.json')
+const thumbnailsPath = path.join(userDataPath, 'thumbnails')
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -35,6 +36,7 @@ let quitPromptOpen = false  // The ESC quit confirmation is showing
 let detectedWsPort = null  // Dynamically detected WebSocket port
 let preferredDisplayId = null
 let rigRenderer = null  // rig mode: the built renderer being served (startRigRenderer)
+let sceneWindowsOpening = 0  // scene windows being created, not yet in sceneWindows
 
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -186,6 +188,7 @@ async function createSceneWindow(sceneName) {
   }
 
   sceneWindows.set(sceneName, sceneWindow)
+  notifySceneWindows()
 
   // Keep the displays awake while a scene is shown: if the OS turns a monitor off,
   // the stimulus goes dark and Chromium falls back to a ~56.5 Hz timer-driven frame clock
@@ -198,15 +201,28 @@ async function createSceneWindow(sceneName) {
     }
     sceneWindows.delete(sceneName)
     sceneConfigs.delete(sceneName)
+    notifySceneWindows()
   })
 
   sceneWindow.on('close', () => {
     console.log(`Scene window for ${sceneName} is closing`)
     sceneWindows.delete(sceneName)
     sceneConfigs.delete(sceneName)
+    notifySceneWindows()
   })
 
   return sceneWindow
+}
+
+// Whether a scene window is open or being created: the control window draws no thumbnail meanwhile
+// (src/thumbnails.ts, plan item REN-7; ADR-0003 1b)
+function sceneWindowOpen() {
+  return sceneWindowsOpening > 0 || [...sceneWindows.values()].some(window => window && !window.isDestroyed())
+}
+
+// Tells the control window when that changes, so that it draws its missing thumbnails afterwards
+function notifySceneWindows() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('scene-windows-changed', sceneWindowOpen())
 }
 
 function loadStoredScenes() {
@@ -400,7 +416,16 @@ ipcMain.on('open-scene', async (event, sceneName, sceneData) => {
     }
   }
 
-  await createSceneWindow(sceneName)
+  // Until it is registered or has failed, the window being created counts as open: no thumbnail is
+  // drawn meanwhile (sceneWindowOpen, plan item REN-7)
+  sceneWindowsOpening++
+  notifySceneWindows()
+  try {
+    await createSceneWindow(sceneName)
+  } finally {
+    sceneWindowsOpening--
+    notifySceneWindows()
+  }
 })
 
 // Expose WebSocket port to renderer
@@ -700,6 +725,45 @@ ipcMain.on('set-preferred-display', (event, displayId) => {
 ipcMain.handle('get-preferred-display', () => {
   return preferredDisplayId
 })
+
+// Scene-list thumbnails (src/thumbnails.ts, plan item REN-7): one PNG file per thumbnail in the
+// user-data folder, named by its key (a SHA-256 the control window computes from the scene)
+const THUMBNAIL_KEY = /^[0-9a-f]{64}$/
+const PNG_DATA_URL = 'data:image/png;base64,'
+const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
+
+ipcMain.handle('get-thumbnails', async (event, keys) => {
+  const found = {}
+  for (const key of Array.isArray(keys) ? keys : []) {
+    if (typeof key !== 'string' || !THUMBNAIL_KEY.test(key)) continue
+    try {
+      const png = await fs.promises.readFile(path.join(thumbnailsPath, `${key}.png`))
+      found[key] = PNG_DATA_URL + png.toString('base64')
+    } catch {
+      // not kept yet
+    }
+  }
+  return found
+})
+
+ipcMain.handle('store-thumbnail', async (event, key, dataUrl) => {
+  if (typeof key !== 'string' || !THUMBNAIL_KEY.test(key)) return false
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_DATA_URL)) return false
+  const png = Buffer.from(dataUrl.slice(PNG_DATA_URL.length), 'base64')
+  if (!png.length || png.length > MAX_THUMBNAIL_BYTES) return false
+  try {
+    await fs.promises.mkdir(thumbnailsPath, { recursive: true })
+    const file = path.join(thumbnailsPath, `${key}.png`)
+    await fs.promises.writeFile(`${file}.tmp`, png)
+    await fs.promises.rename(`${file}.tmp`, file)
+    return true
+  } catch (error) {
+    console.error('Error storing thumbnail:', error)
+    return false
+  }
+})
+
+ipcMain.handle('get-scene-window-state', () => ({ open: sceneWindowOpen() }))
 
 // File dialog handlers with default paths
 // A source checkout (development and rig mode) takes the working directory as its project root and

@@ -89,6 +89,15 @@ contextBridge.exposeInMainWorld('electron', {
   getWindowDisplayInfo: () => ipcRenderer.invoke('get-window-display-info'),
   onDisplayChanged: (callback) => {
     ipcRenderer.on('display-changed', (_, displayId) => callback(displayId))
+  },
+
+  // Scene-list thumbnails kept in the user-data folder, and whether a scene window is open (no
+  // thumbnail is drawn meanwhile; src/thumbnails.ts, plan item REN-7)
+  getThumbnails: (keys) => ipcRenderer.invoke('get-thumbnails', keys),
+  storeThumbnail: (key, dataUrl) => ipcRenderer.invoke('store-thumbnail', key, dataUrl),
+  getSceneWindowState: () => ipcRenderer.invoke('get-scene-window-state'),
+  onSceneWindowsChanged: (callback) => {
+    ipcRenderer.on('scene-windows-changed', (_, open) => callback(open))
   }
 })
 

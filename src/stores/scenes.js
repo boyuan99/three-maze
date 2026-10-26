@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { createApp } from 'vue'
 import { storageService } from '@/storage.js'
+import { generatePreviews as thumbnailBatch, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH } from '@/thumbnails.ts'
 
 // World classes
 import { DemoWorld01 } from '@/worlds/DemoWorld01.js'
@@ -26,10 +27,10 @@ const predefinedGalleryScenes = [
     description: 'A simple scene with basic physics interactions attached to certain objects',
     component: Scene1,
     worldClass: DemoWorld01,
-    previewGenerator: async () => {
+    previewGenerator: async (renderer) => {
       const world = new DemoWorld01(null)
       await world.init()
-      const preview = world.getPreviewRender()
+      const preview = world.getPreviewRender(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, renderer)
       world.dispose()
       return preview
     }
@@ -41,10 +42,10 @@ const predefinedGalleryScenes = [
     description: 'More complex physics and interactions',
     component: Scene2,
     worldClass: DemoWorld02,
-    previewGenerator: async () => {
+    previewGenerator: async (renderer) => {
       const world = new DemoWorld02(null)
       await world.init()
-      const preview = world.getPreviewRender()
+      const preview = world.getPreviewRender(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, renderer)
       world.dispose()
       return preview
     }
@@ -56,10 +57,10 @@ const predefinedGalleryScenes = [
     description: 'First-person maze exploration with physics',
     component: HallwayScene,
     worldClass: HallwayWorld,
-    previewGenerator: async () => {
+    previewGenerator: async (renderer) => {
       const world = new HallwayWorld(null)
       await world.init()
-      const preview = world.getPreviewRender()
+      const preview = world.getPreviewRender(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, renderer)
       world.dispose()
       return preview
     }
@@ -151,7 +152,12 @@ export const useScenesStore = defineStore('scenes', {
     customPhysicsMazeScenes: [],
     customSerialControlScenes: [],
     // Initialization flag
-    initialized: false
+    initialized: false,
+    // Thumbnails (src/thumbnails.ts, plan item REN-7): whether the last batch left some undrawn
+    // because a scene window was open, and whether one is open now (the main process says)
+    previewsPaused: false,
+    sceneWindowOpen: false,
+    watchingSceneWindows: false
   }),
 
   getters: {
@@ -244,10 +250,10 @@ export const useScenesStore = defineStore('scenes', {
         component: componentPath,
         worldClass: worldClass,
         config: storedScene.config,
-        previewGenerator: async () => {
+        previewGenerator: async (renderer) => {
           const world = new worldClass(null, storedScene.config)
           await world.init()
-          const preview = world.getPreviewRender()
+          const preview = await world.getPreviewRender(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, renderer)
           world.dispose()
           return preview
         }
@@ -300,10 +306,10 @@ export const useScenesStore = defineStore('scenes', {
           component: componentPath,
           worldClass: worldClass,
           config: sceneConfig,
-          previewGenerator: async () => {
+          previewGenerator: async (renderer) => {
             const world = new worldClass(null, sceneConfig)
             await world.init()
-            const preview = world.getPreviewRender()
+            const preview = await world.getPreviewRender(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, renderer)
             world.dispose()
             return preview
           }
@@ -359,20 +365,39 @@ export const useScenesStore = defineStore('scenes', {
       return removed
     },
 
-    // Generate previews for all scenes
-    async generatePreviews() {
-      const previews = {}
-      const allScenes = this.allScenes
-
-      for (const scene of allScenes) {
-        try {
-          previews[scene.id] = await scene.previewGenerator()
-        } catch (error) {
-          console.error(`Error generating preview for ${scene.id}:`, error)
-        }
+    // The thumbnails of the scenes (all by default), by scene id: the kept ones, and the missing ones
+    // drawn with one renderer, never while a scene window is open (src/thumbnails.ts, plan item
+    // REN-7). A scene without one shows a placeholder.
+    async generatePreviews(scenes = this.allScenes) {
+      this.watchSceneWindows()
+      const batch = await thumbnailBatch(scenes, storageService)
+      this.previewsPaused = batch.skipped.length > 0
+      if (batch.generated.length || batch.skipped.length) {
+        console.log(`Thumbnails: ${batch.cached.length} kept, ${batch.generated.length} drawn, ${batch.skipped.length} left until no scene window is open`)
       }
+      return batch.previews
+    },
 
-      return previews
+    // The thumbnail of one scene (a scene just loaded from a file), or null. It can only add to what
+    // is left undrawn: the other scenes' thumbnails are no business of this batch
+    async previewOf(scene) {
+      this.watchSceneWindows()
+      const batch = await thumbnailBatch([scene], storageService)
+      if (batch.skipped.length) this.previewsPaused = true
+      return batch.previews[scene.id] ?? null
+    },
+
+    // Follows the main process's scene-window state once: the list pages draw their missing
+    // thumbnails when the last scene window has closed. The state is asked for once as well, after
+    // the listener is set up: a scene window may already be open (the control window reloaded
+    // during a session), and its closing must still change sceneWindowOpen from true to false.
+    // The answer and the notifications arrive in the order the main process sends them, so a
+    // notification that arrives after the answer is the newer state
+    watchSceneWindows() {
+      if (this.watchingSceneWindows) return
+      this.watchingSceneWindows = true
+      storageService.onSceneWindowsChanged(open => { this.sceneWindowOpen = open === true })
+      storageService.isSceneWindowOpen().then(open => { this.sceneWindowOpen = open === true }, () => {})
     }
   }
 })
