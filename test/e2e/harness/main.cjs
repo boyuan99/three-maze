@@ -1,9 +1,11 @@
 'use strict'
 // three-maze offscreen e2e harness (Electron main process). Started by test/e2e/run.mjs.
 //
-// Runs this repository's real renderer scene (a vite build served at APP_URL) and its real Python
-// backend, with no visible window. The code that decides behaviour is taken at run time, by source
-// text, from electron/main.js and evaluated here (see mainjs.cjs): getPythonConfig,
+// Runs this repository's real renderer scene (a vite build, served in rig mode as electron/main.js
+// serves it, or at APP_URL) and its real Python backend, with no visible window. The code that
+// decides behaviour is taken at run time, by source text, from electron/main.js and evaluated here
+// (see mainjs.cjs): startRigRenderer (rig mode, plan item REN-26), startGateMode (gate mode, plan
+// item REN-14), getPythonConfig,
 // getBackendLaunch, startPythonBackend, stopPythonBackend, the before-quit and window-all-closed
 // handlers, and the read-only ipcMain handlers. The other ipcMain handlers (they write the app's
 // user-data files or open dialogs) are registered as logged stubs. The scene window is built like
@@ -11,7 +13,17 @@
 // that ran is saved to OUT_DIR/main-js.extracted.js.
 //
 // Parameters (environment):
-//   APP_URL                 base URL serving the built renderer (required)
+//   RENDERER_DIR            a vite build of the renderer, served in rig mode: main.js's
+//                           startRigRenderer reads it into memory, hashes it and serves it on
+//                           127.0.0.1 from this (Electron's main) process, on rig mode's port, as
+//                           `npm run rig` does with the checkout's dist/ (summary.build: kind,
+//                           sha256, files, url, port_taken)
+//   APP_URL                 instead of RENDERER_DIR: a base URL serving the renderer, for example a
+//                           dev server (summary.build.kind 'url'); one of the two is required
+//   GATE_DIR                gate mode (plan item REN-14): main.js's startGateMode records the gate
+//                           bundle into this folder (electron/gateMode.cjs: a Chromium trace of the
+//                           scene window from its load to the end, process events, GPU information,
+//                           the rig information); summary.gate is the bundle's gate.json
 //   OUT_DIR                 output folder (required)
 //   THREEMAZE_APPDATA_DIR   folder with customScenes.json, read like the app's user-data folder
 //                           (required; run.mjs writes a fixture, the owner's profile is never read)
@@ -35,12 +47,15 @@
 // network.log, ipc.log, ws.jsonl (the page's WebSocket frames), shot-*.png, electron.pid,
 // backend.pid, main-js.extracted.js, electron-userdata/ (this run's own Chromium profile).
 
-const { app, BrowserWindow, ipcMain: realIpcMain, screen, dialog, powerSaveBlocker } = require('electron')
+const { app, BrowserWindow, contentTracing, ipcMain: realIpcMain, screen, dialog, powerSaveBlocker } = require('electron')
 const childProcess = require('child_process')
 const fs = require('fs')
 const path = require('path')
 const util = require('util')
 const mainJs = require('./mainjs.cjs')
+// main.js imports these by name; startRigRenderer and startGateMode, evaluated below, find them here
+const { loadRendererDir, rigRendererPort, serveRendererDir } = require('../../../electron/rigRenderer.cjs')
+const { createGateRecorder, gateOptions } = require('../../../electron/gateMode.cjs')
 
 const T0 = Date.now()
 const ms = () => Date.now() - T0
@@ -60,11 +75,18 @@ function required (name) {
   if (!E[name]) earlyError(`${name} is required`)
   return E[name]
 }
-const APP_URL = required('APP_URL').replace(/\/+$/, '')
+const RENDERER_DIR = E.RENDERER_DIR ? path.resolve(E.RENDERER_DIR) : null
+// Rig mode: the URL of the served build, known once startRigRenderer has run (app ready)
+let APP_URL = RENDERER_DIR ? null : required('APP_URL').replace(/\/+$/, '')
 const OUT_DIR = path.resolve(required('OUT_DIR'))
+const GATE_DIR = E.GATE_DIR ? path.resolve(E.GATE_DIR) : null
 const APPDATA_DIR = path.resolve(required('THREEMAZE_APPDATA_DIR'))
 const SCENE_ID = required('SCENE_ID')
 const DURATION_S = Number(E.DURATION_S || '20')
+// Gate mode holds the quit until the trace is on disk. Writing it takes seconds on a quiet machine,
+// minutes on a loaded one (README.md, Gate mode), and grows with the session: the quit may take
+// 300 s and 1 s more per second of scene then
+const QUIT_DEADLINE_S = GATE_DIR ? 300 + DURATION_S : 30
 const MIN_REWARDS = Number(E.MIN_REWARDS || '0')
 const MAX_DURATION_S = Math.max(DURATION_S, Number(E.MAX_DURATION_S || '0'))
 const EXPERIMENT_FILE = E.EXPERIMENT_FILE === undefined ? 'hallway04_experiment.py' : E.EXPERIMENT_FILE
@@ -127,11 +149,14 @@ const summary = {
     software_gl: SOFTWARE_GL, monitor_ready_ms: null
   },
   params: {
-    REPO_ROOT, APP_URL, OUT_DIR, DURATION_S, MIN_REWARDS, MAX_DURATION_S, SCENE_ID, SCENE_WINDOW_ID, EXPERIMENT_FILE, BACKEND_EXTRA_ENV,
+    REPO_ROOT, RENDERER_DIR, APP_URL, OUT_DIR, GATE_DIR, DURATION_S, MIN_REWARDS, MAX_DURATION_S, SCENE_ID, SCENE_WINDOW_ID, EXPERIMENT_FILE, BACKEND_EXTRA_ENV,
     QUIT_PATH, APPDATA_DIR, WAIT_FOR_FILE
   },
   main_js: {},
-  ports: { app_url: Number(new URL(APP_URL).port) || null, ws: null },
+  // How the renderer was served (plan item REN-26): rig (RENDERER_DIR, by main.js's startRigRenderer:
+  // its dist hash, file count and the requests it served) or url (APP_URL)
+  build: RENDERER_DIR ? { kind: 'rig', dir: RENDERER_DIR, sha256: null, files: null, bytes: null, url: null, port_taken: null, requests: null, error: null } : { kind: 'url', url: APP_URL },
+  ports: { app_url: APP_URL ? Number(new URL(APP_URL).port) || null : null, ws: null },
   backend: {
     spawn: null, launcher_pid: null, ready: false, ready_ms: null, start_error: null, exit: null,
     stdout_lines: 0, stderr_lines: 0, renderer_status_lines: 0, renderer_status: [], markers: {}, rewards: 0
@@ -307,6 +332,8 @@ function evalMainJsCode (__mainJsSrc) { return eval(__mainJsSrc) }
 function loadMainJsCode () {
   const src = mainJs.readMainJs(REPO_ROOT)
   const parts = {
+    startRigRenderer: mainJs.grab(src, 'async function startRigRenderer('),
+    startGateMode: mainJs.grab(src, 'async function startGateMode('),
     loadStoredScenes: mainJs.grab(src, 'function loadStoredScenes('),
     loadStoredControlFiles: mainJs.grab(src, 'function loadStoredControlFiles('),
     loadDisplayPreference: mainJs.grab(src, 'function loadDisplayPreference('),
@@ -319,6 +346,8 @@ function loadMainJsCode () {
   }
   const createSceneWindowSrc = mainJs.grab(src, 'async function createSceneWindow(')
   const openSceneSrc = mainJs.grab(src, "ipcMain.on('open-scene',")
+  const runModeSrc = mainJs.grab(src, 'const runMode = ')
+  const whenReadySrc = mainJs.grab(src, 'app.whenReady()')
 
   const ipc = mainJs.ipcBlocks(src)
   const realIpc = ipc.filter(b => READ_ONLY_IPC.has(b.channel) && !/writeFileSync|save[A-Z]\w*\(|dialog\./.test(b.code))
@@ -331,8 +360,8 @@ function loadMainJsCode () {
 ${body}
 
 return {
-  loadStoredScenes, loadStoredControlFiles, loadDisplayPreference, getPythonConfig, startPythonBackend,
-  getBackendLaunch, stopPythonBackend
+  startRigRenderer, startGateMode, loadStoredScenes, loadStoredControlFiles, loadDisplayPreference, getPythonConfig,
+  startPythonBackend, getBackendLaunch, stopPythonBackend
 }
 })`
   fs.writeFileSync(path.join(OUT_DIR, 'main-js.extracted.js'), factorySrc)
@@ -376,8 +405,27 @@ return {
       custom_route_matches: createSceneWindowSrc.includes('`scene/custom/${sceneName}`') &&
         ['gallery_custom_', 'physics_custom_', 'serial_custom_'].every(p => createSceneWindowSrc.includes(`sceneName.startsWith('${p}')`)),
       dev_url_matches: createSceneWindowSrc.includes('`${VITE_DEV_SERVER_URL}/#/${scenePath}`'),
+      rig_url_matches: createSceneWindowSrc.includes('`${rigRenderer.url}/#/${scenePath}`'),
       registers_after_load: loadAt >= 0 && registerAt >= 0 && loadAt < registerAt,
       open_scene_stores_data: openSceneSrc.includes('sceneConfigs.set(sceneName, sceneData)')
+    },
+    // Rig mode as main.js runs it (plan item REN-26): an unpackaged checkout without NODE_ENV=development
+    // serves the checkout's dist/ through startRigRenderer (run here on RENDERER_DIR) before the backend starts
+    rig_mode: {
+      run_mode_matches: runModeSrc.includes("isDevelopment ? 'development' : app.isPackaged ? 'packaged' : 'rig'"),
+      serves_checkout_dist: whenReadySrc.includes("rigRenderer = await startRigRenderer(join(__dirname, '..', 'dist'))"),
+      before_backend: whenReadySrc.indexOf('startRigRenderer(') >= 0 &&
+        whenReadySrc.indexOf('startRigRenderer(') < whenReadySrc.indexOf('await startPythonBackend()'),
+      main_window_matches: mainJs.grab(src, 'async function createMainWindow(').includes('await mainWindow.loadURL(`${rigRenderer.url}/`)')
+    },
+    // Gate mode as main.js runs it (plan item REN-14): startGateMode (run here on GATE_DIR) after the
+    // rig renderer and before the backend, and the scene window watched (its trace) as openScene does
+    gate_mode: {
+      started_before_backend: whenReadySrc.includes('gate = await startGateMode(gateMode)') &&
+        whenReadySrc.indexOf('startGateMode(') > whenReadySrc.indexOf('startRigRenderer(') &&
+        whenReadySrc.indexOf('startGateMode(') < whenReadySrc.indexOf('await startPythonBackend()'),
+      scene_window_watched: createSceneWindowSrc.includes("if (gate) gate.watchWindow(sceneWindow, 'scene')") &&
+        createSceneWindowSrc.indexOf("gate.watchWindow(sceneWindow, 'scene')") < loadAt
     }
   }
   return M
@@ -476,6 +524,7 @@ function startWsCapture (wc) {
 
 // ---------------------------------------------------------------- scene window (createSceneWindow, offscreen)
 let sceneWindow = null
+let gate = null // gate mode's recorder (GATE_DIR)
 let sceneOpenMs = null
 let lastPaint = null
 const paintsPerSecond = []
@@ -540,6 +589,8 @@ async function openScene (sceneName, sceneData) {
     titleBarStyle: 'default'
   })
   sceneWindow = win
+  // createSceneWindow: gate mode watches the scene window (its trace starts when the page has loaded)
+  if (gate) gate.watchWindow(win, 'scene')
   win.setMenuBarVisibility(false)
   // Chromium fits a new window into the display's work area; setting the size afterwards gives the
   // page the full 1440x900
@@ -750,11 +801,11 @@ function finishAndQuit () {
   // Hard stop if the quit path never finishes
   setTimeout(() => {
     summary.result.harness_timeout = true
-    log('quit did not finish within 30 s; exiting')
+    log(`quit did not finish within ${QUIT_DEADLINE_S} s; exiting`)
     flushAll()
     writeSummary()
     app.exit(3)
-  }, 30000).unref()
+  }, QUIT_DEADLINE_S * 1000).unref()
 }
 
 async function waitForFile (file, timeoutMs) {
@@ -782,7 +833,7 @@ app.whenReady().then(async () => {
     flushAll()
     writeSummary()
     app.exit(3)
-  }, (MAX_DURATION_S + 90) * 1000).unref()
+  }, (MAX_DURATION_S + 60 + QUIT_DEADLINE_S) * 1000).unref()
 
   if (WAIT_FOR_FILE) {
     const ok = await waitForFile(WAIT_FOR_FILE, 15000)
@@ -790,9 +841,37 @@ app.whenReady().then(async () => {
     log(ok ? `found ${WAIT_FOR_FILE}` : `WARNING: ${WAIT_FOR_FILE} did not appear within 15 s; starting anyway`)
   }
 
-  // main.js: app.whenReady -> loadDisplayPreference(); await startPythonBackend(); createMainWindow()
+  // main.js: app.whenReady -> loadDisplayPreference(); rig mode: startRigRenderer(dist);
+  // await startPythonBackend(); createMainWindow()
   M.loadDisplayPreference()
-  Object.assign(process.env, { NODE_ENV: 'development', VITE_DEV_SERVER_PORT: String(summary.ports.app_url || '') })
+  if (RENDERER_DIR) {
+    try {
+      const rig = await M.startRigRenderer(RENDERER_DIR)
+      APP_URL = rig.url
+      Object.assign(summary.build, {
+        sha256: rig.sha256, files: rig.files, bytes: rig.bytes, url: rig.url, port_taken: rig.port_taken, requests: rig.requests
+      })
+      summary.params.APP_URL = APP_URL
+      summary.ports.app_url = Number(new URL(APP_URL).port)
+      log(`rig mode: ${RENDERER_DIR} served at ${APP_URL} (sha256 ${rig.sha256}, ${rig.files} files)`)
+    } catch (e) {
+      // main.js shows an error box and quits here
+      summary.build.error = e.message
+      summary.result.fatal = `rig mode: ${e.message}`
+      log(summary.result.fatal)
+      writeSummary()
+      app.quit()
+      return
+    }
+  } else {
+    Object.assign(process.env, { NODE_ENV: 'development', VITE_DEV_SERVER_PORT: String(summary.ports.app_url || '') })
+  }
+  if (GATE_DIR) {
+    // As main.js reads them, with GATE_DIR as the bundle's folder (the trace's options from the environment)
+    gate = await M.startGateMode(gateOptions(['--gate'], { ...process.env, THREEMAZE_GATE_DIR: GATE_DIR }, REPO_ROOT))
+    summary.gate = gate.summary
+    log(`gate mode: recording into ${GATE_DIR}`)
+  }
   Object.assign(process.env, BACKEND_EXTRA_ENV) // reaches the backend through main.js's {...process.env}
   try {
     await M.startPythonBackend()

@@ -26,6 +26,7 @@ node test/e2e/run.mjs --list
 | `close` | no | S1, quit by closing the scene window (`window-all-closed`) | as S1, at least 1 trial |
 | `crash` | no | S1, Electron's main process killed at 18 s (like `taskkill /F` without `/T`) | the backend exits by itself within 3 s; pulses end at 0 V, DAQ and serial port closed, data file complete with one row per sample (the five data-row checks), all from the rig's own logs |
 | `t35` | no | Opening COM3 blocks 35 s, so registration outlasts the renderer's 30 s timeout | timeout overlay; the late registration is stopped (`experiment_stop`), serial, DAQ and data file released before the quit; no pulse |
+| `gate` | no | S1 in gate mode (plan item REN-14): `main.js`'s `startGateMode` records the gate bundle into `<scenario>/gate/` (`electron/gateMode.cjs`, README.md, Gate mode) | S1's checks, and: the trace is written, parses (read event by event, so a trace too large for one string, from a few minutes of scene on, is read too), and its buffer was not full (`gate_trace_written`); it holds the scene renderer's main-thread tasks (`gate_trace_has_renderer_main_thread_tasks`: on the thread `CrRendererMain` of the scene window's renderer process, at least 10 tasks and 10 animation frames per second of the scene, over at least 80 % of it); the process events in order, without a crashed or unresponsive renderer (`gate_process_events`); the rig information (`three-maze/rig-info@1`), the GPU feature status at the start and when the trace stopped, and the build kind `rig` (`gate_rig_and_gpu_info`) |
 
 Every session and lifecycle run also checks: no visible window of the process tree, no new console
 window (a monitor polls all top-level windows; a probe lists console windows before and during the
@@ -33,10 +34,20 @@ run), and nothing left running; every lifecycle case also checks `port_released`
 over, nothing listens on its port 8795 any more. Every session also checks
 `harness_matches_main_js`: the harness opens the scene window with its own copy of
 `createSceneWindow` (route, display choice, web preferences, load order), and records whether
-`electron/main.js` still does each of these (`summary.json`, `main_js.scene_window`). Every flag
-must be true, so a change to `createSceneWindow` fails the bench until `harness/main.cjs` is updated
-to match. At the end, `no_process_left_by_this_run` checks every process the run started or saw in
-its trees, by PID and creation time.
+`electron/main.js` still does each of these (`summary.json`, `main_js.scene_window`), and whether
+its rig mode still works as the harness's (`main_js.rig_mode`: the run mode, `startRigRenderer` on
+the checkout's `dist/` before the backend starts, both windows loading the served build), and
+whether gate mode still starts after the renderer is served and before the backend and watches the
+scene window before it loads (`main_js.gate_mode`). Every flag must be true, so a change to
+`createSceneWindow`, to rig mode or to gate mode fails the bench until `harness/main.cjs` is updated
+to match.
+Every session also checks `rig_mode_built_renderer` (plan item REN-26): the build was served in rig
+mode (`summary.json`, `build`: the dist hash and the requests served), every request of the scene
+window went to the served build and found its file, none went to a `localhost` URL or to a
+dev-server path (the HMR client `/@vite/client`, `/@id/`, `/@fs/`, `node_modules`), and the
+page's only WebSocket was the backend's. At the end,
+`no_process_left_by_this_run` checks every process the run started or saw in its trees, by PID and
+creation time.
 
 Data rows (S1, `close`, `crash`): every data row carries the Teensy timestamp of the sample it was
 logged with (the simulated Teensy sets it to sample number x period), so each row names its sample.
@@ -163,7 +174,7 @@ Expect a CI runner without a GPU to be slower still.
 | Option | Meaning |
 |---|---|
 | `--only a,b` | scenarios to run (`default`, `all`, or names from `--list`) |
-| `--duration S` | minimum S1 scene time in seconds (default 20) |
+| `--duration S` | minimum S1 scene time in seconds, also for the `gate` scenario (default 20, at most 600; in gate mode the harness allows 300 s plus 1 s per second of scene for the trace to be written at the quit) |
 | `--out DIR` | output folder (default: a new `three-maze-e2e-*` folder in the system temp folder). Not on `D:` (refused before anything is created). It must be new, empty, or the output folder of an earlier run (marked by a `.three-maze-e2e` file); anything else is refused with exit code 2. When an earlier run's folder is reused, each scenario's folder `<DIR>/<scenario>` is deleted before that scenario runs, so the simulated rig's appended logs never mix two runs; folders of scenarios not run this time are left as they were, and `results.json` covers only this run |
 | `--renderer DIR` | reuse a vite build instead of building one |
 | `--software-gl` | render with SwiftShader (`app.disableHardwareAcceleration()`) |
@@ -270,10 +281,14 @@ folder is `data/lifecycle/` (docs/data-format-v1.md).
   and fault injection (`sim/threemaze_sim/devicecfg.py`, `device_v1.py`). Neither variable is set by
   the default scenarios. `sim/threemaze_sim/conformance.py` checks a captured v1 exchange against
   the protocol's rules (`python conformance.py <capture>`), for the simulated device or any other.
-- `harness/main.cjs`: the Electron main process of a session. It evaluates the backend and quit
-  code of `electron/main.js` by source text (`harness/mainjs.cjs`; it stops with an error naming
-  the block if `main.js` is restructured), spawns the backend through it (so the backend gets the
-  app's own spawn options and the rig's environment), and opens the scene window like
+- `harness/main.cjs`: the Electron main process of a session. It evaluates the rig-mode, backend
+  and quit code of `electron/main.js` by source text (`harness/mainjs.cjs`; it stops with an error
+  naming the block if `main.js` is restructured), serves the renderer build in rig mode through
+  `main.js`'s `startRigRenderer` (plan item REN-26: read into memory, hashed and served on
+  `127.0.0.1` from Electron's main process, as `npm run rig` serves `dist/`; README.md, Rig mode),
+  in the `gate` scenario starts gate mode through `main.js`'s `startGateMode` (plan item REN-14),
+  spawns the backend through it (so the backend gets the app's own spawn options and the rig's
+  environment, the build kind and dist hash included), and opens the scene window like
   `createSceneWindow`, but hidden and offscreen, with a fixture scene (`public/mazes/Hallway04`
   as the Serial Control tab stores it) in its own user-data folder. The owner's profile is never
   read or written.
@@ -284,8 +299,9 @@ folder is `data/lifecycle/` (docs/data-format-v1.md).
   with a fake experiment) and `child_runtime.py` (the v1 rig runtime's process on the simulated
   rig, plan item DPR-06c).
 - `lib/`: the renderer build (vite with the repository's `vite.config.js`, into the output folder,
-  cache included; `dist/` and `node_modules/.vite` are not touched), a static server for it inside
-  the runner's process, process helpers and the checks.
+  cache included; `dist/` and `node_modules/.vite` are not touched; the same files as `vite build`,
+  checked by `test/frontend/rigRenderer.test.ts`), process helpers and the checks.
+  `lib/static-server.mjs`, a static server, is left for `test/render`.
 - Python bytecode of every child goes to `<out>/pycache` (`PYTHONPYCACHEPREFIX`), not into the
   repository.
 

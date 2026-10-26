@@ -106,17 +106,19 @@ export class NodeEXRLoader extends EXRLoader {
 }
 
 /**
- * A fetch that serves public/ at ORIGIN, for three's FileLoader. The response has no body stream,
- * so FileLoader reads it with arrayBuffer() and skips its progress events (Node has no ProgressEvent).
+ * A fetch that serves public/ at ORIGIN, for three's FileLoader (a Request) and the render host's
+ * loaders (a URL). The response has no body stream, so FileLoader reads it with arrayBuffer() and
+ * skips its progress events (Node has no ProgressEvent).
  */
-export async function fetchFromPublic(request: Request) {
-  const url = new URL(request.url)
+export async function fetchFromPublic(request: Request | string) {
+  const href = typeof request === 'string' ? request : request.url
+  const url = new URL(href)
   const file = url.origin === ORIGIN ? publicFile(url.pathname) : null
-  if (!file) return { status: 404, statusText: 'Not Found', url: request.url }
+  if (!file) return { status: 404, statusText: 'Not Found', url: href }
   const bytes = readFileSync(file)
   return {
     status: 200,
-    url: request.url,
+    url: href,
     body: undefined,
     arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   }

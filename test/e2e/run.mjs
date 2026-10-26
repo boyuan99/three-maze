@@ -8,12 +8,14 @@
 //
 // Options:
 //   --only a,b,...     scenarios to run (see --list); "default" and "all" are accepted too
-//   --duration S       seconds the S1 scene runs at least (default 20; it runs on, up to 90 s,
-//                      until two rewards have been given, as trials are slower with slow frames)
+//   --duration S       seconds the S1 scene, and the gate scenario's, runs at least (default 20; it
+//                      runs on, up to 90 s, until two rewards have been given, as trials are slower
+//                      with slow frames)
 //   --out DIR          output folder (default: a new folder under the system temp folder; not on D:).
 //                      It must be new, empty, or the output folder of an earlier run: then each
 //                      scenario's folder <DIR>/<scenario> is deleted before the scenario runs
-//   --renderer DIR     use this vite build of the renderer instead of building one
+//   --renderer DIR     use this vite build of the renderer instead of building one. Either is served
+//                      in rig mode, as `npm run rig` serves dist/ (electron/main.js startRigRenderer)
 //   --software-gl      render with SwiftShader (no GPU), as on a CI runner without a GPU
 //   --ci               for shared CI runners: the sim self-test reports its tight timing
 //                      tolerances instead of asserting them
@@ -37,12 +39,11 @@ import {
   E2E_DIR, REPO_ROOT, PYTHON, PYTHONW, MONITOR, childEnv, electronPath, started, startLogged, runToEnd,
   isRunning, stopTree, stopAll, sleep, waitExit, aliveInfo, liveDescendants, probeConsole
 } from './lib/proc.mjs'
-import { serveDir } from './lib/static-server.mjs'
 import { portTaken } from './lib/ports.mjs'
 import { acquireBenchLock, BenchBusyError } from './lib/benchLock.mjs'
 import { machineLoad, describeLoad, startCpuSampler } from '../../tools/timing/machine-load.mjs'
 import {
-  readJson, analyzeSession, checkSessionOk, checkSessionMissingTeensy, checkSessionCrash,
+  readJson, analyzeSession, checkSessionOk, checkSessionGate, checkSessionMissingTeensy, checkSessionCrash,
   checkSessionRegisterTimeout, sessionFacts, analyzeLifecycle, checkLifecycle, lifecycleFacts
 } from './lib/checks.mjs'
 
@@ -64,6 +65,7 @@ const SCENARIOS = {
   lifecycle_v1: { kind: 'lifecycle', runtime: 'v1', default: true, about: 'the five lifecycle cases against the v1 rig runtime (threemaze/runtime/process.py) running a session on the simulated rig' },
   close: { kind: 'session', default: false, duration: 16, minRewards: 1, maxDuration: 60, quitPath: 'close-window', check: checkSessionOk, about: 'S1, but quit by closing the scene window (window-all-closed)' },
   crash: { kind: 'session', default: false, duration: 30, crashAtS: 18, check: checkSessionCrash, about: 'Electron killed mid-session: the detached backend zeroes the valve and closes its files by itself' },
+  gate: { kind: 'session', default: false, duration: 20, minRewards: 2, maxDuration: 90, gate: true, check: checkSessionGate, about: 'S1 in gate mode (REN-14): the gate bundle (trace, process events, GPU and rig information) is written and the trace holds the scene renderer\'s main-thread tasks' },
   t35: { kind: 'session', default: false, duration: 48, simEnv: { THREEMAZE_SIM_OPEN_DELAY_S: '35' }, check: checkSessionRegisterTimeout, about: 'registration outlasts the 30 s timeout: overlay, and the late experiment is stopped' }
 }
 const LIFECYCLE_CASES = [
@@ -120,7 +122,7 @@ if (args.only) {
     }
   }
 }
-if (args.duration !== null) SCENARIOS.s1.duration = args.duration
+if (args.duration !== null) SCENARIOS.s1.duration = SCENARIOS.gate.duration = args.duration
 
 // ---------------------------------------------------------------- prerequisites
 function fail (message) {
@@ -266,6 +268,9 @@ async function runSession (name, spec, ctx) {
   fs.mkdirSync(dir, { recursive: true })
   const duration = spec.duration
   const maxDuration = Math.max(duration, spec.maxDuration || 0)
+  // Gate mode: the harness waits up to 300 s and 1 s per second of scene, instead of 30 s, for the
+  // trace to be written at the quit (harness/main.cjs, QUIT_DEADLINE_S)
+  const quitAllowanceS = spec.gate ? 270 + duration : 0
   const runner = { scenario: name, duration_s: duration, max_duration_s: maxDuration, started: new Date().toISOString() }
   const readyFile = path.join(dir, 'monitor.ready')
   const backendEnv = {
@@ -276,7 +281,7 @@ async function runSession (name, spec, ctx) {
     ...(spec.simEnv || {})
   }
   const env = childEnv({
-    APP_URL: ctx.appUrl,
+    RENDERER_DIR: ctx.rendererDir,
     OUT_DIR: dir,
     THREEMAZE_APPDATA_DIR: ctx.appdata,
     SCENE_ID,
@@ -286,6 +291,7 @@ async function runSession (name, spec, ctx) {
     EXPERIMENT_FILE: 'hallway04_experiment.py',
     BACKEND_EXTRA_ENV: JSON.stringify(backendEnv),
     QUIT_PATH: spec.quitPath || 'app-quit',
+    ...(spec.gate ? { GATE_DIR: path.join(dir, 'gate') } : {}),
     WAIT_FOR_FILE: readyFile,
     ...(args.softwareGl ? { E2E_SOFTWARE_GL: '1' } : {})
   })
@@ -296,12 +302,12 @@ async function runSession (name, spec, ctx) {
   runner.electron_pid = electron.pid
   const grace = 15
   const monitor = startLogged(`monitor ${name}`, PYTHONW, [MONITOR, 'watch', '--root-pid', String(electron.pid), '--out', dir,
-    '--deadline-s', String(maxDuration + 150), '--grace-s', String(grace), '--kill-leftovers', '--ready-file', readyFile],
+    '--deadline-s', String(maxDuration + 150 + quitAllowanceS), '--grace-s', String(grace), '--kill-leftovers', '--ready-file', readyFile],
   { logFile: path.join(dir, 'monitor.log'), env: childEnv() })
   runner.monitor_pid = monitor.pid
 
   const t0 = Date.now()
-  const deadline = t0 + (maxDuration + 120) * 1000
+  const deadline = t0 + (maxDuration + 120 + quitAllowanceS) * 1000
   let probed = false
   while (isRunning(electron)) {
     const elapsed = (Date.now() - t0) / 1000
@@ -413,16 +419,14 @@ function finalLeftoverCheck () {
 
 // ---------------------------------------------------------------- main
 const results = []
-let server = null
 let exitCode = 0
 try {
   const needsSession = selected.some(n => SCENARIOS[n].kind === 'session')
   if (needsSession || selected.includes('sim')) await checkPythonPackages()
   const ctx = {}
   if (needsSession) {
-    const rendererDir = await buildRenderer()
-    server = await serveDir(rendererDir)
-    ctx.appUrl = server.url
+    // Each session's harness serves the build itself, in rig mode (plan item REN-26)
+    ctx.rendererDir = await buildRenderer()
     ctx.appdata = writeFixture()
   }
   for (const name of selected) {
@@ -457,7 +461,6 @@ try {
   console.error(`\ne2e: ${e.stack || e}`)
   exitCode = 2
 } finally {
-  if (server) await server.close()
   stopAll() // nothing should be running any more; this only acts on processes this run started
   await sleep(500)
 }

@@ -73,7 +73,7 @@ describe('render host without the DOM', () => {
   it('covers src/render and the modules it imports', () => {
     const names = files.map(relative)
     for (const expected of ['src/render/RenderHost.ts', 'src/render/renderer.ts', 'src/render/loaders.ts',
-      'src/render/content.ts', 'src/render/v0Content.ts', 'src/render/index.ts', 'src/compat/v0/scene.ts',
+      'src/render/content.ts', 'src/render/v0Content.ts', 'src/render/warmup.ts', 'src/render/index.ts', 'src/compat/v0/scene.ts',
       'src/motion/core.ts', 'src/utils/resolveAssetPath.js']) {
       expect(names).toContain(expected)
     }
@@ -95,7 +95,8 @@ describe('render host without the DOM', () => {
   it('imports only three, its EXR loader and DOM-free modules (no Vue, no app modules)', () => {
     const allowedPackages = ['three', 'three/examples/jsm/loaders/EXRLoader.js']
     const allowedFolders = ['src/render/', 'src/compat/v0/']
-    const allowedFiles = ['src/motion/core.ts', 'src/utils/resolveAssetPath.js']
+    // linkTypes.ts: the link protocol's generated types (type imports only; the render reports' shapes)
+    const allowedFiles = ['src/motion/core.ts', 'src/utils/resolveAssetPath.js', 'src/protocol/linkTypes.ts']
     const found: string[] = []
     for (const file of files.filter(name => relative(name).startsWith('src/render/'))) {
       for (const { fileName: specifier } of ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles) {

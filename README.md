@@ -59,6 +59,91 @@ For Electron development:
 npm run electron:dev
 ```
 
+`electron:dev` loads the renderer from the Vite dev server, with Vue's development build, the
+hot-module-replacement (HMR) client and a file watcher running in every window.
+
+## Rig mode
+
+Sessions on the rig run the built renderer instead (plan item REN-26):
+
+```bash
+npm run rig
+```
+
+It builds the renderer into `dist/` (`vite build`: production Vue, no HMR client, no file
+watcher) and starts Electron from the checkout. An Electron that is not a packaged app and has no
+`NODE_ENV=development` runs in rig mode (`electron/main.js`, `runMode`): before any window opens
+it reads `dist/` into memory, hashes it and serves it on `127.0.0.1` from Electron's main process
+(`electron/rigRenderer.cjs`). The windows request no `localhost` URL, and a rebuild during a
+session changes nothing under them; a maze added to `public/` is served from the next
+`npm run rig` on, which builds again. Without a build it says so and quits. The port is fixed,
+8785 (`THREEMAZE_RIG_PORT` sets another), so that the windows' origin and what the pages keep in
+`localStorage` (the list pages' scene order) stay the same from one start to the next; if it is
+taken, the app serves on a free port and logs a warning. The end-to-end bench builds the same
+commit and serves it with the same code (`test/e2e/README.md`), so the bench and the rig run the
+same artefact. Arguments after `npm run rig --` go to Electron.
+
+The dist hash is the SHA-256 of a manifest with one line `<SHA-256 of the file>  <path>` per file
+(the format of `sha256sum`), with the paths relative to `dist/`, `/`-separated and sorted: it
+depends on the files' paths and bytes only. `vite build` and the bench's build of one checkout
+give the same hash (`test/frontend/rigRenderer.test.ts`). Electron starts the backend with
+`THREEMAZE_BUILD_KIND` (`rig`, `dev-server` or `packaged`) and, in rig mode,
+`THREEMAZE_DIST_SHA256` in its environment, and the v1 runtime writes them into `session.json`
+(`build`; [docs/data-format-v1.md](docs/data-format-v1.md)).
+
+### Gate mode
+
+The week-6 gate's sessions (ADR-0003 Decision 2; plan item REN-14) also record what attributes a
+late frame to its cause:
+
+```bash
+npm run rig -- --gate                         # bundle in out/gate/gate-<date>-<time>/
+npm run rig -- --gate-dir=D:/gate/session-1   # or THREEMAZE_GATE=1 and THREEMAZE_GATE_DIR
+```
+
+`electron/gateMode.cjs` writes the bundle: `trace.json`, a Chromium trace (Electron's
+`contentTracing`) of the scene window's renderer process and the GPU process, categories
+`toplevel` (every task of every thread, with its duration), `devtools.timeline` (animation frames,
+script, style, layout, paint, garbage collection) and `v8`, from the scene window's page load to the
+end of the session (the scene window closing, or the app quitting, which waits until the trace is on
+disk), recorded until full into a 1 GiB buffer; `process-events.jsonl` (gate start and end, trace
+start and stop, windows, `child-process-gone`, `render-process-gone`, unresponsive windows, GPU
+information updates, each with the wall time and the main process's monotonic clock); `gpu.json`
+(GPU feature status and `app.getGPUInfo('basic')`); `rig-info.json` (the `npm run rig:info` probe,
+run by gate mode in a child Electron before the backend and the windows start, and ended if it has
+not exited 5 s after writing the file, so that a second Electron never runs into the session); and
+`gate.json` (the options, the trace's size, buffer use and stop time, and errors). A folder that
+already holds a bundle is refused (the app says so and quits), so no session's bundle is
+overwritten. Normal sessions record none of this. `THREEMAZE_GATE_TRACE_CATEGORIES`,
+`THREEMAZE_GATE_TRACE_PROCESSES` (`scene`, `scene-gpu` or `all`) and
+`THREEMAZE_GATE_TRACE_BUFFER_KB` change what is traced.
+
+The plan proposed the `gpu` category too. In 20 s of the e2e bench's S1 traced with it, in every
+process, the trace was 59.9 MB, of which `gpu` events made a third; work in the GPU process still
+shows as its threads' tasks (`toplevel`). Measured on the development PC (2026-10-26, offscreen
+window at 60 Hz, `test/perf/stall`, `--stalls 0 --modes main --trace both`, 60 s per run, 3,601
+frames each): three untraced runs and two traced runs (one with `gpu` and every process, one with
+the defaults) all had 0 late intervals and 0 missed frames on rAF timestamps and callback entries,
+no long task, a mean callback time of 0.085 to 0.093 ms and a longest callback-entry interval of
+18.7 to 19.1 ms untraced and 21.2 and 19.2 ms traced. The default trace of that loop's 60 s was
+75.7 MB of JSON (1.4 % of the buffer) and took 3.4 s to write; in the e2e bench's `gate` scenario
+(S1, 20 s of scene) it was 34.8 MB (0.7 % of the buffer, renderer and GPU process only) and took
+2.1 s. Writing it is slow when the computer is busy: once, while other test suites loaded the
+development PC, a 60 s trace was not written within 6 min, and the 20 s S1 trace with `gpu` took
+about 90 s. In that 20 s trace, the tasks of the two processes' I/O threads (`Chrome_ChildIOThread`)
+made 27 % of the bytes and the renderer's compositor thread 21 %.
+
+A 10-minute session of the bench's `gate` scenario (`npm run test:e2e -- --only gate --duration 600`,
+2026-10-26, same window) gave a trace of 1.10 GB (4,787,966 events, 23.4 % of the buffer), written
+in 27.3 s at the quit, with 257,011 tasks and 35,956 animation frames of the scene renderer's main
+thread over 600 s. That is twice the longest string V8 holds (2^29 - 24 characters), so a trace of
+more than about 5 minutes cannot be read with one `JSON.parse`; the bench's check reads it event
+by event, in 7.0 s for this one (`test/e2e/lib/checks.mjs`, `forEachTraceEvent`), which REN-15 can
+use too. At that rate a 30-minute session gives about 3.3 GB and fills about 70 % of the buffer; if
+`gpu` added as much as in the 20 s trace of every process (a third of the bytes), the buffer would
+be full before the end. The overhead on the rig and the size of 30-minute traces are REN-20's to
+measure and settle.
+
 ## Building
 
 Build for web:

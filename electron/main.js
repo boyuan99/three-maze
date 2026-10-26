@@ -1,11 +1,21 @@
-import { app, BrowserWindow, ipcMain, screen, dialog, powerSaveBlocker } from 'electron'
+import { app, BrowserWindow, contentTracing, ipcMain, screen, dialog, powerSaveBlocker } from 'electron'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import fs from 'fs'
 import path from 'path'
 import { spawn } from 'child_process'
+import { loadRendererDir, rigRendererPort, serveRendererDir } from './rigRenderer.cjs'
+import { createGateRecorder, gateOptions } from './gateMode.cjs'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
+// Where the windows load the renderer from (plan item REN-26):
+//   development  NODE_ENV=development (npm run electron:dev): the Vite dev server, with Vue's
+//                development build, the HMR client and a file watcher
+//   rig          a source checkout without NODE_ENV=development (npm run rig): the checkout's built
+//                dist/, served on 127.0.0.1 by this process, as the e2e bench serves it. Evidence
+//                sessions (the gate, its re-check, v1.0-rc sessions) run in this mode
+//   packaged     an app built by electron-builder: its own dist/ (not used in phase 1)
+const runMode = isDevelopment ? 'development' : app.isPackaged ? 'packaged' : 'rig'
 // Read Vite port from environment variable (set by start script)
 const VITE_DEV_SERVER_PORT = process.env.VITE_DEV_SERVER_PORT || '5173'
 const VITE_DEV_SERVER_URL = `http://localhost:${VITE_DEV_SERVER_PORT}`
@@ -13,9 +23,15 @@ const userDataPath = app.getPath('userData')
 const customScenesPath = path.join(userDataPath, 'customScenes.json')
 const controlFilesPath = path.join(userDataPath, 'controlFiles.json')
 const displayPreferencePath = path.join(userDataPath, 'displayPreference.json')
+const thumbnailsPath = path.join(userDataPath, 'thumbnails')
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
+
+// Gate mode (plan item REN-14; electron/gateMode.cjs): --gate on the command line or THREEMAZE_GATE=1
+// records the gate bundle (a Chromium trace of the scene window, process events, GPU and rig
+// information) into --gate-dir=DIR, THREEMAZE_GATE_DIR or out/gate/gate-<date-time>/. Off by default
+const gateMode = gateOptions(process.argv, process.env, path.join(__dirname, '..'))
 
 let mainWindow = null
 const sceneWindows = new Map()
@@ -25,6 +41,9 @@ let backendStopping = null  // Promise while a graceful backend shutdown is in p
 let quitPromptOpen = false  // The ESC quit confirmation is showing
 let detectedWsPort = null  // Dynamically detected WebSocket port
 let preferredDisplayId = null
+let rigRenderer = null  // rig mode: the built renderer being served (startRigRenderer)
+let sceneWindowsOpening = 0  // scene windows being created, not yet in sceneWindows
+let gate = null  // gate mode's recorder (startGateMode)
 
 async function createMainWindow() {
   mainWindow = new BrowserWindow({
@@ -41,6 +60,7 @@ async function createMainWindow() {
   })
 
   mainWindow.setMenuBarVisibility(false)
+  if (gate) gate.watchWindow(mainWindow, 'control')
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show()
@@ -50,6 +70,8 @@ async function createMainWindow() {
     if (isDevelopment) {
       console.log('Loading dev server URL:', VITE_DEV_SERVER_URL)
       await mainWindow.loadURL(VITE_DEV_SERVER_URL)
+    } else if (runMode === 'rig') {
+      await mainWindow.loadURL(`${rigRenderer.url}/`)
     } else {
       const indexHtml = join(process.resourcesPath, 'app', 'dist', 'index.html')
       console.log('Loading production file:', indexHtml)
@@ -145,6 +167,8 @@ async function createSceneWindow(sceneName) {
   windowOptions.height = targetDisplay.bounds.height
 
   const sceneWindow = new BrowserWindow(windowOptions)
+  // Gate mode: the trace starts when its page has loaded and stops when it closes
+  if (gate) gate.watchWindow(sceneWindow, 'scene')
 
   sceneWindow.setMenuBarVisibility(false)
 
@@ -162,7 +186,9 @@ async function createSceneWindow(sceneName) {
 
     const url = isDevelopment
       ? `${VITE_DEV_SERVER_URL}/#/${scenePath}`
-      : `file://${join(__dirname, '../dist/index.html')}#/${scenePath}`
+      : runMode === 'rig'
+        ? `${rigRenderer.url}/#/${scenePath}`
+        : `file://${join(__dirname, '../dist/index.html')}#/${scenePath}`
 
     await sceneWindow.loadURL(url)
   } catch (e) {
@@ -172,6 +198,7 @@ async function createSceneWindow(sceneName) {
   }
 
   sceneWindows.set(sceneName, sceneWindow)
+  notifySceneWindows()
 
   // Keep the displays awake while a scene is shown: if the OS turns a monitor off,
   // the stimulus goes dark and Chromium falls back to a ~56.5 Hz timer-driven frame clock
@@ -184,15 +211,28 @@ async function createSceneWindow(sceneName) {
     }
     sceneWindows.delete(sceneName)
     sceneConfigs.delete(sceneName)
+    notifySceneWindows()
   })
 
   sceneWindow.on('close', () => {
     console.log(`Scene window for ${sceneName} is closing`)
     sceneWindows.delete(sceneName)
     sceneConfigs.delete(sceneName)
+    notifySceneWindows()
   })
 
   return sceneWindow
+}
+
+// Whether a scene window is open or being created: the control window draws no thumbnail meanwhile
+// (src/thumbnails.ts, plan item REN-7; ADR-0003 1b)
+function sceneWindowOpen() {
+  return sceneWindowsOpening > 0 || [...sceneWindows.values()].some(window => window && !window.isDestroyed())
+}
+
+// Tells the control window when that changes, so that it draws its missing thumbnails afterwards
+function notifySceneWindows() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('scene-windows-changed', sceneWindowOpen())
 }
 
 function loadStoredScenes() {
@@ -256,10 +296,74 @@ function saveDisplayPreference(displayId) {
   }
 }
 
+// Rig mode (plan item REN-26): read the checkout's built renderer into memory, hash it and serve it
+// on 127.0.0.1 before any window opens, on a fixed port so that the windows' origin, and what the
+// pages keep in localStorage, stay the same from one start to the next (electron/rigRenderer.cjs).
+// The build kind and the dist hash go into this process's environment, which the backend inherits
+// (startPythonBackend), so that the v1 runtime records them in session.json (`build`;
+// threemaze/record/session.py). The e2e harness runs this function too
+async function startRigRenderer(distDir) {
+  const renderer = await loadRendererDir(distDir)
+  const served = await serveRendererDir(renderer, { port: rigRendererPort(process.env), anyPortIfTaken: true })
+  process.env.THREEMAZE_BUILD_KIND = 'rig'
+  process.env.THREEMAZE_DIST_SHA256 = renderer.sha256
+  if (served.portTaken) {
+    console.warn(`Rig mode: port ${served.portTaken.port} is not free (${served.portTaken.code}): serving on ` +
+      `${served.port} instead, so the pages do not see what they kept in localStorage at earlier starts ` +
+      '(another three-maze running? THREEMAZE_RIG_PORT sets the port)')
+  }
+  console.log(`Rig mode: serving ${renderer.root} (${renderer.files} files, ${renderer.bytes} bytes, ` +
+    `sha256 ${renderer.sha256}) at ${served.url}`)
+  return {
+    kind: 'rig', root: renderer.root, sha256: renderer.sha256, files: renderer.files, bytes: renderer.bytes,
+    url: served.url, port_taken: served.portTaken, requests: served.requests, close: served.close
+  }
+}
+
+// Gate mode (plan item REN-14): the bundle's recorder, started after the renderer is served and before
+// the backend and the windows; it holds the app's quit until the trace is on disk. The e2e harness
+// runs this function too
+async function startGateMode(options) {
+  const recorder = createGateRecorder({ app, contentTracing }, options, { log: message => console.log(message) })
+  recorder.watchApp()
+  recorder.holdQuit()
+  recorder.summary.build = { kind: process.env.THREEMAZE_BUILD_KIND || null, dist_sha256: process.env.THREEMAZE_DIST_SHA256 || null }
+  await recorder.writeGpu()
+  await recorder.writeRigInfo(process.execPath, path.join(__dirname, '..'))
+  console.log(`Gate mode: recording into ${recorder.dir}`)
+  return recorder
+}
+
 // App initialization
 app.whenReady().then(async () => {
   try {
     loadDisplayPreference()
+
+    if (runMode === 'rig') {
+      try {
+        rigRenderer = await startRigRenderer(join(__dirname, '..', 'dist'))
+      } catch (e) {
+        console.error('Rig mode: cannot serve the built renderer:', e)
+        dialog.showErrorBox('three-maze cannot start', e.message)
+        app.quit()
+        return
+      }
+    } else {
+      process.env.THREEMAZE_BUILD_KIND = isDevelopment ? 'dev-server' : 'packaged'
+      delete process.env.THREEMAZE_DIST_SHA256
+    }
+
+    if (gateMode) {
+      try {
+        gate = await startGateMode(gateMode)
+      } catch (e) {
+        // For example a folder that already holds a gate bundle, which must not be overwritten
+        console.error('Gate mode: cannot record the gate bundle:', e)
+        dialog.showErrorBox('three-maze cannot start in gate mode', e.message)
+        app.quit()
+        return
+      }
+    }
 
     // Start Python backend in both dev and production modes
     console.log('Starting Python WebSocket backend...')
@@ -348,7 +452,16 @@ ipcMain.on('open-scene', async (event, sceneName, sceneData) => {
     }
   }
 
-  await createSceneWindow(sceneName)
+  // Until it is registered or has failed, the window being created counts as open: no thumbnail is
+  // drawn meanwhile (sceneWindowOpen, plan item REN-7)
+  sceneWindowsOpening++
+  notifySceneWindows()
+  try {
+    await createSceneWindow(sceneName)
+  } finally {
+    sceneWindowsOpening--
+    notifySceneWindows()
+  }
 })
 
 // Expose WebSocket port to renderer
@@ -649,10 +762,52 @@ ipcMain.handle('get-preferred-display', () => {
   return preferredDisplayId
 })
 
+// Scene-list thumbnails (src/thumbnails.ts, plan item REN-7): one PNG file per thumbnail in the
+// user-data folder, named by its key (a SHA-256 the control window computes from the scene)
+const THUMBNAIL_KEY = /^[0-9a-f]{64}$/
+const PNG_DATA_URL = 'data:image/png;base64,'
+const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
+
+ipcMain.handle('get-thumbnails', async (event, keys) => {
+  const found = {}
+  for (const key of Array.isArray(keys) ? keys : []) {
+    if (typeof key !== 'string' || !THUMBNAIL_KEY.test(key)) continue
+    try {
+      const png = await fs.promises.readFile(path.join(thumbnailsPath, `${key}.png`))
+      found[key] = PNG_DATA_URL + png.toString('base64')
+    } catch {
+      // not kept yet
+    }
+  }
+  return found
+})
+
+ipcMain.handle('store-thumbnail', async (event, key, dataUrl) => {
+  if (typeof key !== 'string' || !THUMBNAIL_KEY.test(key)) return false
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_DATA_URL)) return false
+  const png = Buffer.from(dataUrl.slice(PNG_DATA_URL.length), 'base64')
+  if (!png.length || png.length > MAX_THUMBNAIL_BYTES) return false
+  try {
+    await fs.promises.mkdir(thumbnailsPath, { recursive: true })
+    const file = path.join(thumbnailsPath, `${key}.png`)
+    await fs.promises.writeFile(`${file}.tmp`, png)
+    await fs.promises.rename(`${file}.tmp`, file)
+    return true
+  } catch (error) {
+    console.error('Error storing thumbnail:', error)
+    return false
+  }
+})
+
+ipcMain.handle('get-scene-window-state', () => ({ open: sceneWindowOpen() }))
+
 // File dialog handlers with default paths
+// A source checkout (development and rig mode) takes the working directory as its project root and
+// serves public/ (rig mode: its copy in dist/); a packaged app serves its own folder
 ipcMain.handle('select-maze-file', async () => {
-  const projectRoot = isDevelopment ? process.cwd() : path.join(process.resourcesPath, 'app')
-  const defaultPath = isDevelopment
+  const fromCheckout = runMode !== 'packaged'
+  const projectRoot = fromCheckout ? process.cwd() : path.join(process.resourcesPath, 'app')
+  const defaultPath = fromCheckout
     ? path.join(projectRoot, 'public', 'mazes')
     : path.join(projectRoot, 'mazes')
 
@@ -674,7 +829,7 @@ ipcMain.handle('select-maze-file', async () => {
   const content = fs.readFileSync(filePath, 'utf8')
 
   // Derive basePath relative to the served root so relative asset paths resolve correctly
-  const servedRoot = isDevelopment
+  const servedRoot = fromCheckout
     ? path.join(projectRoot, 'public')
     : projectRoot
   const mazeDir = path.dirname(filePath)
@@ -690,7 +845,7 @@ ipcMain.handle('select-maze-file', async () => {
 })
 
 ipcMain.handle('select-experiment-file', async () => {
-  const projectRoot = isDevelopment ? process.cwd() : path.join(process.resourcesPath, 'app')
+  const projectRoot = runMode !== 'packaged' ? process.cwd() : path.join(process.resourcesPath, 'app')
   const defaultPath = path.join(projectRoot, 'experiments')
 
   const result = await dialog.showOpenDialog({

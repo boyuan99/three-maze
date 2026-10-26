@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
-import { BaseWorld } from './BaseWorld'
+import { BaseWorld, createPreviewRenderer, releasePreviewRenderer } from './BaseWorld'
 import { RapierDebugRenderer } from '@/utils/RapierDebugRenderer'
 import { FixedCam } from '@/utils/FixedCam'
 import { KeyboardController } from '@/utils/KeyboardController'
@@ -234,18 +234,10 @@ export class PhysicsCustomWorld extends CustomWorld {
     super.dispose()
   }
 
-  async generateBetterPreview(width = 300, height = 200) {
-    // Create a temporary canvas if needed
-    const previewCanvas = document.createElement('canvas')
-    previewCanvas.width = width
-    previewCanvas.height = height
-
-    // Create a temporary renderer
-    const previewRenderer = new THREE.WebGLRenderer({
-      canvas: previewCanvas,
-      antialias: true
-    })
-    previewRenderer.setSize(width, height)
+  // `renderer`: the thumbnail batch's (BaseWorld.getPreviewRender); without one, a temporary one
+  async generateBetterPreview(width = 300, height = 200, renderer = null) {
+    const previewRenderer = renderer || createPreviewRenderer(width, height)
+    previewRenderer.setSize(width, height, false)
 
     // Save current camera state
     const originalCameraPosition = this.camera ? this.camera.position.clone() : null
@@ -264,7 +256,7 @@ export class PhysicsCustomWorld extends CustomWorld {
     }
 
     // Capture image
-    const dataURL = previewCanvas.toDataURL('image/png')
+    const dataURL = previewRenderer.domElement.toDataURL('image/png')
 
     // Restore camera state if needed
     if (this.camera && originalCameraPosition && originalCameraRotation) {
@@ -274,19 +266,19 @@ export class PhysicsCustomWorld extends CustomWorld {
     }
 
     // Cleanup
-    previewRenderer.dispose()
+    if (!renderer) releasePreviewRenderer(previewRenderer)
 
     return dataURL
   }
 
   // Override the getPreviewRender method from BaseWorld
-  getPreviewRender(width = 300, height = 200) {
+  getPreviewRender(width = 300, height = 200, renderer = null) {
     // If we're already initialized, use the enhanced method
     if (this.scene && this.camera) {
-      return this.generateBetterPreview(width, height)
+      return this.generateBetterPreview(width, height, renderer)
     }
 
     // Otherwise fall back to the parent implementation
-    return super.getPreviewRender(width, height)
+    return super.getPreviewRender(width, height, renderer)
   }
 } 

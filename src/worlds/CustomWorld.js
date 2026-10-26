@@ -1,4 +1,4 @@
-import { BaseWorld } from './BaseWorld'
+import { BaseWorld, createPreviewRenderer, releasePreviewRenderer } from './BaseWorld'
 import * as THREE from 'three'
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js'
 import { resolveAssetPath } from '@/utils/resolveAssetPath.js'
@@ -198,16 +198,10 @@ export class CustomWorld extends BaseWorld {
     }
   }
 
-  getPreviewRender(width = 300, height = 200) {
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-
-    const previewRenderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true
-    })
-    previewRenderer.setSize(width, height)
+  // `renderer`: the thumbnail batch's (BaseWorld.getPreviewRender)
+  getPreviewRender(width = 300, height = 200, renderer = null) {
+    const previewRenderer = renderer || createPreviewRenderer(width, height)
+    previewRenderer.setSize(width, height, false)
 
     // Create a camera positioned to look forward horizontally
     const previewCamera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000)
@@ -221,8 +215,8 @@ export class CustomWorld extends BaseWorld {
     previewRenderer.render(this.scene, previewCamera)
     this.restoreMainState()
 
-    const dataURL = canvas.toDataURL('image/png')
-    previewRenderer.dispose()
+    const dataURL = previewRenderer.domElement.toDataURL('image/png')
+    if (!renderer) releasePreviewRenderer(previewRenderer)
 
     return dataURL
   }

@@ -1,12 +1,15 @@
-// The render host (src/render, plan item REN-9) on a stand-in renderer: its settings, its camera,
-// what each frame draws, its inputs as calls and messages, and its frame loop. What the GPU draws
-// is checked in Electron (test/render/).
+// The render host (src/render, plan items REN-9 and REN-8) on a stand-in renderer: its settings, its
+// camera, the warm-up before ready and the post-ready monitor, what each frame draws, its inputs as
+// calls and messages, and its frame loop. What the GPU draws is checked in Electron (test/render/).
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { eyePose } from '../../../src/motion/core.ts'
 import type { PoseRecord } from '../../../src/motion/core.ts'
-import { createRenderHost, DEFAULT_EYE_HEIGHT, DEFAULT_STIMULUS_SETTINGS } from '../../../src/render/index.ts'
-import type { FrameScheduler, HostPose, RenderContent, RenderHostOptions } from '../../../src/render/index.ts'
+import { linkErrors } from '../../../src/protocol/validate.js'
+import {
+  AssetLoadError, createRenderHost, DEFAULT_EYE_HEIGHT, DEFAULT_STIMULUS_SETTINGS
+} from '../../../src/render/index.ts'
+import type { FrameScheduler, HostPose, RenderAsset, RenderContent, RenderHost, RenderHostOptions } from '../../../src/render/index.ts'
 import { fakeRendererClass } from './fakeRenderer.ts'
 
 const canvas = () => ({ width: 300, height: 150 }) as unknown as OffscreenCanvas
@@ -20,6 +23,17 @@ function host(options: Partial<RenderHostOptions> = {}, renderer: Parameters<typ
 function content(scene = new THREE.Scene(), projection = { fov: 75, near: 0.1, far: 1000 }): RenderContent {
   return { scene, projection, start: { x: 0, feetY: 0, z: 0, yaw: 0 }, assets: [], diagnostics: [], source: 'test' }
 }
+
+/** Gives the host content and warms it up: the scene is drawn from then on */
+async function ready(h: RenderHost, c: RenderContent = content()) {
+  h.setContent(c)
+  return h.warmUp()
+}
+
+const asset = (overrides: Partial<RenderAsset> = {}): RenderAsset => ({
+  kind: 'texture', url: '/mazes/Hallway04/assets/Chess_Pattern.jpg', pointer: '/objects/0/material/map', loaded: true,
+  status: 'loaded', sha256: 'ab'.repeat(32), error: null, ...overrides
+})
 
 const pose = (overrides: Partial<HostPose> = {}): HostPose =>
   ({ seq: 1, epoch: 0, t_dev_us: 50_000, x: 0, feetY: 0, z: 0, yaw: 0, ...overrides })
@@ -133,10 +147,10 @@ describe('camera', () => {
     { seq: 4, epoch: 1, t_dev_us: 200_000, x: 3, feetY: -4, z: 1, yaw: 40, contact: false, airborne: true }
   ]
 
-  it('stands at the pose feet plus the eye height, turned by the yaw, with no other offset (eyePose)', () => {
+  it('stands at the pose feet plus the eye height, turned by the yaw, with no other offset (eyePose)', async () => {
     for (const eyeHeight of [DEFAULT_EYE_HEIGHT, 2.5]) {
       const { host: h } = host({ eyeHeight })
-      h.setContent(content())
+      await ready(h)
       for (const record of records) {
         h.setPose(record)
         h.renderFrame()
@@ -170,7 +184,7 @@ describe('camera', () => {
 })
 
 describe('frames', () => {
-  it('draws black until it has content and a pose, then the scene; blanking draws black again', () => {
+  it('draws black until it has warmed-up content and a pose, then the scene; blanking draws black again', async () => {
     const { host: h, fake } = host()
     const scene = new THREE.Scene()
     const outcomes: string[] = []
@@ -180,21 +194,27 @@ describe('frames', () => {
       outcomes.push(frame.outcome)
       return fake.calls.slice(before)
     }
-    expect(draw()).toEqual([['setClearColor', 0, 1], ['clear', true, true, true]])
+    const black = [['setClearColor', 0, 1], ['clear', true, true, true]]
+    expect(draw()).toEqual(black)
     h.setContent(content(scene))
-    expect(draw()).toEqual([['setClearColor', 0, 1], ['clear', true, true, true]])
     h.setPose(pose())
+    expect(draw()).toEqual(black)
+    await h.warmUp()
     expect(draw()).toEqual([['render', scene, h.camera]])
     h.setRenderState({ seq: 1, epoch: 0, display: 'blank' })
-    expect(draw()).toEqual([['setClearColor', 0, 1], ['clear', true, true, true]])
+    expect(draw()).toEqual(black)
     h.setRenderState({ seq: 2, epoch: 0, display: 'on' })
     expect(draw()).toEqual([['render', scene, h.camera]])
-    expect(outcomes).toEqual(['no_content', 'no_pose', 'scene', 'blank', 'scene'])
+    // New content is not ready until it is warmed up in its turn
+    h.setContent(content())
+    expect(h.ready).toBe(false)
+    expect(draw()).toEqual(black)
+    expect(outcomes).toEqual(['no_content', 'not_ready', 'scene', 'blank', 'scene', 'not_ready'])
   })
 
-  it('numbers its frames and stamps each with the pose drawn and the blank and freeze flags', () => {
+  it('numbers its frames and stamps each with the pose drawn and the blank and freeze flags', async () => {
     const { host: h } = host()
-    h.setContent(content())
+    await ready(h)
     const frames = []
     frames.push({ ...h.renderFrame(16.7) })
     h.setPose(pose({ seq: 7, epoch: 2, t_dev_us: 350_000 }))
@@ -214,9 +234,9 @@ describe('frames', () => {
     expect(h.info().frames).toBe(4)
   })
 
-  it('draws the newest pose it was given', () => {
+  it('draws the newest pose it was given', async () => {
     const { host: h } = host()
-    h.setContent(content())
+    await ready(h)
     h.setPose(pose({ seq: 1, z: -1 }))
     h.setPose(pose({ seq: 2, z: -2 }))
     expect(h.renderFrame().seq).toBe(2)
@@ -224,10 +244,156 @@ describe('frames', () => {
   })
 })
 
-describe('inputs', () => {
-  it('takes poses, render-state changes and sizes as messages', () => {
+describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
+  function cueScene() {
+    const scene = new THREE.Scene()
+    const wallMap = new THREE.Texture()
+    const cueMap = new THREE.Texture()
+    const sky = new THREE.DataTexture()
+    scene.background = sky
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: wallMap }))
+    const cue = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map: cueMap, color: 0xff0000 }))
+    cue.visible = false
+    scene.add(wall, cue)
+    return { scene, wall, cue, textures: [sky, wallMap, cueMap] }
+  }
+
+  it('uploads every texture, compiles every program, draws one 1 x 1 frame with the cues visible, then black', async () => {
+    const { host: h, fake } = host()
+    const s = cueScene()
+    h.setContent({ ...content(s.scene), cues: [s.cue] })
+    const seen: Array<{ cueVisible: boolean, culled: boolean[], viewport: number[], scissor: number[], scissorTest: boolean }> = []
+    fake.onRender = (scene) => {
+      const culled: boolean[] = []
+      scene.traverse(object => culled.push(object.frustumCulled))
+      seen.push({
+        cueVisible: s.cue.visible, culled, viewport: fake.getViewport(new THREE.Vector4()).toArray(),
+        scissor: fake.getScissor(new THREE.Vector4()).toArray(), scissorTest: fake.getScissorTest()
+      })
+    }
+    const before = fake.calls.length
+    await h.warmUp()
+    const calls = fake.calls.slice(before)
+    expect(calls.filter(call => call[0] === 'initTexture').map(call => call[1])).toEqual(expect.arrayContaining(s.textures))
+    expect(calls.filter(call => call[0] === 'initTexture')).toHaveLength(3)
+    expect(calls.map(call => call[0])).toEqual([
+      'initTexture', 'initTexture', 'initTexture', 'compileAsync', 'setViewport', 'setScissor', 'setScissorTest', 'render',
+      'setViewport', 'setScissor', 'setScissorTest', 'setClearColor', 'clear'
+    ])
+    // The warm-up frame: the cue visible, frustum culling off, a 1 x 1 scissored viewport
+    expect(seen).toEqual([{ cueVisible: true, culled: [false, false, false], viewport: [0, 0, 1, 1], scissor: [0, 0, 1, 1], scissorTest: true }])
+    // ... and everything put back afterwards
+    expect(s.cue.visible).toBe(false)
+    expect([s.scene, s.wall, s.cue].every(object => object.frustumCulled)).toBe(true)
+    expect(fake.getViewport(new THREE.Vector4()).toArray()).toEqual([0, 0, 800, 600])
+    expect(fake.getScissorTest()).toBe(false)
+    expect(calls.slice(-2)).toEqual([['setClearColor', 0, 1], ['clear', true, true, true]])
+    expect(h.ready).toBe(true)
+  })
+
+  it('reports ready with the counts, the canvas, the settings and each asset hash once: a valid render.report', async () => {
+    const { host: h } = host({ width: 960, height: 540, pixelRatio: 2 })
+    const s = cueScene()
+    const assets = [
+      asset(),
+      asset({ pointer: '/objects/1/material/map' }), // the same file again: listed once
+      asset({ kind: 'skybox', url: '/mazes/Hallway02/assets/evening_road_01_puresky_1k.exr', pointer: '/skybox', sha256: 'cd'.repeat(32) }),
+      asset({ url: '/mazes/other/Chess_Pattern.jpg', pointer: '/objects/2/material/map', sha256: 'ef'.repeat(32) }),
+      asset({ url: '/mazes/x/1 wall.png', pointer: '/objects/3/material/map', sha256: '01'.repeat(32) })
+    ]
+    h.setContent({ ...content(s.scene), assets, cues: [s.cue] })
+    const t0 = performance.now() - 250
+    const report = await h.warmUp({ refreshHz: 60, loadStartedMs: t0 })
+    expect(report).toMatchObject({
+      kind: 'ready', host: 'main', programs: 2, textures: 3, geometries: 0, canvas_width: 1920, canvas_height: 1080, pixel_ratio: 2,
+      refresh_hz: 60,
+      assets: [
+        { id: 'Chess_Pattern', sha256: 'ab'.repeat(32) },
+        { id: 'evening_road_01_puresky_1k', sha256: 'cd'.repeat(32) },
+        { id: 'Chess_Pattern:2', sha256: 'ef'.repeat(32) },
+        { id: 'a_1_wall', sha256: '01'.repeat(32) }
+      ]
+    })
+    expect(report.warmup_us).toBeGreaterThanOrEqual(250_000)
+    expect(report.time_origin_us).toBe(Math.round(performance.timeOrigin * 1000))
+    expect(report.settings).toEqual(h.info().settings)
+    expect('fallback_reason' in report).toBe(false)
+    expect(linkErrors({ type: 'render.report', t: 1, data: report })).toEqual([])
+    const worker = await (async () => { const w = host().host; w.setContent(content()); return w.warmUp({ host: 'worker', fallbackReason: 'probe' }) })()
+    expect([worker.host, worker.fallback_reason]).toEqual(['worker', 'probe'])
+  })
+
+  it('refuses content with an asset that did not load or timed out, naming each by its pointer', async () => {
+    const { host: h, fake } = host()
+    const assets = [
+      asset(),
+      asset({ url: '/mazes/missing.jpg', pointer: '/objects/4/material/map', loaded: false, status: 'failed', sha256: null, error: 'HTTP 404 Not Found' }),
+      asset({ kind: 'skybox', url: '/sky.exr', pointer: '/skybox', loaded: false, status: 'timeout', sha256: null, error: 'no answer within 10000 ms' })
+    ]
+    h.setContent({ ...content(), assets })
+    const error = await h.warmUp().catch(e => e)
+    expect(error).toBeInstanceOf(AssetLoadError)
+    expect(error.message).toBe('2 assets did not load: texture /mazes/missing.jpg (/objects/4/material/map): failed, HTTP 404 Not Found; ' +
+      'skybox /sky.exr (/skybox): timeout, no answer within 10000 ms')
+    expect((error as AssetLoadError).assets.map(a => a.pointer)).toEqual(['/objects/4/material/map', '/skybox'])
+    expect(fake.callsOf('compileAsync')).toEqual([])
+    expect(h.ready).toBe(false)
+    h.setPose(pose())
+    expect(h.renderFrame().outcome).toBe('not_ready')
+  })
+
+  it('gives an error, not a hang, when the compile never finishes', async () => {
+    const { host: h } = host({}, { compileHangs: true })
+    h.setContent(content())
+    await expect(h.warmUp({ compileTimeoutMs: 30 })).rejects.toThrow('shader compile: no answer within 30 ms')
+    expect(h.ready).toBe(false)
+  })
+
+  it('is not ready when the content changes during the warm-up', async () => {
     const { host: h } = host()
     h.setContent(content())
+    const warming = h.warmUp()
+    h.setContent(content())
+    await expect(warming).rejects.toThrow(/content changed during the warm-up/)
+    expect(h.ready).toBe(false)
+    await expect(createRenderHost({ canvas: canvas(), width: 1, height: 1, pixelRatio: 1, WebGLRenderer: fakeRendererClass().FakeWebGLRenderer }).warmUp())
+      .rejects.toThrow(/needs content/)
+  })
+
+  it('flags each frame after ready whose program or texture count rose, and counts them', async () => {
+    const { host: h, fake } = host()
+    const s = cueScene()
+    await ready(h, { ...content(s.scene), cues: [s.cue] })
+    h.setPose(pose())
+    const flags = () => {
+      const frame = h.renderFrame()
+      return frame.postReadyRise
+    }
+    expect([flags(), flags()]).toEqual([false, false])
+    // A cue shown after ready was warmed up: nothing new to compile or upload
+    s.cue.visible = true
+    expect(flags()).toBe(false)
+    // A mesh with a material and a texture the warm-up never saw: compiled and uploaded at its first draw
+    s.scene.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ map: new THREE.Texture() })))
+    expect([flags(), flags()]).toEqual([true, false])
+    // A texture uploaded by something else, without a new program
+    fake.initTexture(new THREE.Texture())
+    expect(flags()).toBe(true)
+    // While blanked too: the count is compared every frame
+    h.setRenderState({ display: 'blank' })
+    fake.initTexture(new THREE.Texture())
+    expect(flags()).toBe(true)
+    expect(h.info()).toMatchObject({
+      ready: true, postReadyRises: 3,
+      rises: [{ frame: 3, programs: 3, textures: 4 }, { frame: 5, programs: 3, textures: 5 }, { frame: 6, programs: 3, textures: 6 }]
+    })
+  })
+})
+
+describe('inputs', () => {
+  it('takes poses, render-state changes and sizes as messages', async () => {
+    const { host: h } = host()
+    await ready(h)
     h.handleMessage({ type: 'pose', pose: pose({ seq: 9, x: 4 }) })
     h.handleMessage({ type: 'render_state', change: { seq: 9, epoch: 0, freeze: true } })
     h.handleMessage({ type: 'resize', width: 400, height: 200, pixelRatio: 2 })
@@ -251,9 +417,9 @@ describe('inputs', () => {
     expect(() => h.setRenderState({ freeze: 1 as unknown as boolean })).toThrow(/freeze/)
   })
 
-  it('keeps a copy of the pose it checked, whatever the caller does with its object later', () => {
+  it('keeps a copy of the pose it checked, whatever the caller does with its object later', async () => {
     const { host: h } = host()
-    h.setContent(content())
+    await ready(h)
     const reused = pose({ seq: 3, t_dev_us: 150_000, x: 2, z: -5 })
     h.setPose(reused)
     Object.assign(reused, { seq: 4, t_dev_us: Number.NaN, x: Number.NaN, z: Number.POSITIVE_INFINITY })
@@ -280,9 +446,9 @@ describe('frame loop', () => {
     return { s, tick, queue, cancelled }
   }
 
-  it('draws one frame per callback of the scheduler it is given, until stopped', () => {
+  it('draws one frame per callback of the scheduler it is given, until stopped', async () => {
     const { host: h } = host()
-    h.setContent(content())
+    await ready(h)
     h.setPose(pose())
     const { s, tick, queue, cancelled } = scheduler()
     h.start(s)
@@ -299,9 +465,9 @@ describe('frame loop', () => {
     expect(h.info().frames).toBe(3)
   })
 
-  it('stops when a frame throws, and reports the error', () => {
+  it('stops when a frame throws, and reports the error', async () => {
     const { host: h, fake } = host()
-    h.setContent(content())
+    await ready(h)
     h.setPose(pose())
     fake.render = () => { throw new Error('context lost') }
     const { s, tick, queue } = scheduler()

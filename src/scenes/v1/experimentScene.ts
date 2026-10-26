@@ -133,6 +133,7 @@ async function defaultFetchJson(url: string): Promise<unknown> {
  */
 export async function startExperimentScene(options: StartOptions): Promise<ExperimentScene> {
   const { config } = options
+  const loadStartedMs = performance.now()
   const maze = await loadMaze(config.maze, options.fetchJson ?? defaultFetchJson)
   // The compiler loads no Rapier, so it names the build: the pinned one (ADR-0001 R8), which the
   // worker checks against the build it runs
@@ -145,6 +146,15 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
     eyeHeight: config.eyeHeight, WebGLRenderer: options.WebGLRenderer
   })
   host.setContent(content)
+  // The host draws the scene only once its content is warmed up (REN-8): every texture uploaded and
+  // every program compiled before the first frame that shows it; an asset that did not load is an
+  // error for the scene's screen (AssetLoadError)
+  try {
+    await host.warmUp({ loadStartedMs })
+  } catch (error) {
+    host.dispose()
+    throw error
+  }
 
   // The render port: the host's end stays here, the worker's end goes with the init message
   const channel = new MessageChannel()

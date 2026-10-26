@@ -26,8 +26,12 @@ const TYPES = {
   '.md': 'text/markdown; charset=utf-8'
 }
 
-/** Serve root on 127.0.0.1 (a free port). Returns { url, close() }. */
-export async function serveDir (root) {
+/**
+ * Serve root on 127.0.0.1 (a free port). Returns { url, close() }. With hangPrefix, a request whose
+ * path starts with it is never answered (until close()): a stand-in for a server that hangs, for the
+ * render smoke's asset-timeout case (test/render/hostPage.ts, ASSET_FAILURE_CASES).
+ */
+export async function serveDir (root, { hangPrefix = null } = {}) {
   root = path.resolve(root)
   const server = http.createServer((req, res) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -41,6 +45,7 @@ export async function serveDir (root) {
       res.writeHead(400).end()
       return
     }
+    if (hangPrefix && rel.startsWith(hangPrefix)) return
     if (rel.endsWith('/')) rel += 'index.html'
     const file = path.resolve(root, '.' + rel)
     if (file !== root && !file.startsWith(root + path.sep)) {

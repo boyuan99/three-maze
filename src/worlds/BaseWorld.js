@@ -360,16 +360,12 @@ export class BaseWorld {
     this.renderer.render(this.scene, this.camera)
   }
 
-  getPreviewRender(width = 300, height = 200) {
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-
-    const previewRenderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true
-    })
-    previewRenderer.setSize(width, height)
+  // A thumbnail as a PNG data URL. `renderer` is the thumbnail batch's, reused for every scene of a
+  // list (src/thumbnails.ts, plan item REN-7); without one, a renderer of its own is made and its
+  // WebGL context released at once (createPreviewRenderer, releasePreviewRenderer)
+  getPreviewRender(width = 300, height = 200, renderer = null) {
+    const previewRenderer = renderer || createPreviewRenderer(width, height)
+    previewRenderer.setSize(width, height, false)
 
     const previewCamera = this.camera.clone()
     previewCamera.aspect = width / height
@@ -379,8 +375,8 @@ export class BaseWorld {
     previewRenderer.render(this.scene, previewCamera)
     this.restoreMainState()
 
-    const dataURL = canvas.toDataURL('image/png')
-    previewRenderer.dispose()
+    const dataURL = previewRenderer.domElement.toDataURL('image/png')
+    if (!renderer) releasePreviewRenderer(previewRenderer)
 
     return dataURL
   }
@@ -472,6 +468,24 @@ export class BaseWorld {
       this.objects.delete(name)
     }
   }
+}
+
+// A renderer for one thumbnail, on a canvas of its own (when no batch renderer is given)
+export function createPreviewRenderer(width, height) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return new THREE.WebGLRenderer({
+    canvas,
+    antialias: true
+  })
+}
+
+// Frees a thumbnail renderer and releases its WebGL context now, not when it is collected: Chromium
+// keeps a limited number of contexts, in the GPU process the stimulus window shares (ADR-0003 1b)
+export function releasePreviewRenderer(renderer) {
+  renderer.dispose()
+  renderer.forceContextLoss()
 }
 
 function isObject(item) {
