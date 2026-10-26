@@ -161,7 +161,8 @@ describe('Validation suite mover interface (test/motion/validation/driver.ts)', 
     expect(compared).toBe(13448)
     // the drop's airborne sub-steps reached the reference's sweeps of length 0 (one KCC call each)
     expect(zeroSweeps).toBeGreaterThan(0)
-  })
+    // 3.7 s alone, 5.3 s on a loaded PC (2026-10-26): too close to Vitest's default timeout, 5 s
+  }, 60_000)
 
   it('counts a sub-step that the reference splits again (deviation resplit)', () => {
     // a body-frame sample of exactly one sub-step (length 0.25, the core makes one sub-step) whose
