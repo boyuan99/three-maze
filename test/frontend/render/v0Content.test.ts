@@ -21,7 +21,10 @@ const mazes = shippedMazes()
 function hostFor() {
   const { FakeWebGLRenderer } = fakeRendererClass()
   const canvas = { width: 300, height: 150 } as unknown as OffscreenCanvas
-  return createRenderHost({ canvas, width: 1920, height: 1080, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer })
+  return createRenderHost({
+    canvas, width: 1920, height: 1080, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer,
+    presentation: { mode: 'latest', samplePeriodUs: 50_000 }
+  })
 }
 
 it('covers the six shipped mazes', () => {

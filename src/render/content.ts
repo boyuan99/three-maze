@@ -23,6 +23,12 @@ export interface RenderContent {
   diagnostics: string[]
   /** The description the content was built from, for reports: 'v0' (a v0 maze JSON) for now. */
   source: string
+  /**
+   * Cue objects by id: parts of the scene graph that render-state changes show and hide (plan item
+   * REN-10; the gate schedule's cue toggles, TS-30). A cue holds no light: a light switched after
+   * ready recompiles every lit material (ADR-0005 F7; reconciliation R23).
+   */
+  cues?: ReadonlyMap<string, THREE.Object3D>
 }
 
 export function checkProjection(projection: RenderContent['projection']): void {
@@ -30,6 +36,19 @@ export function checkProjection(projection: RenderContent['projection']): void {
   if (!(Number.isFinite(fov) && fov > 0 && fov < 180)) throw new TypeError(`render content: fov must be in (0, 180) degrees (got ${fov})`)
   if (!(Number.isFinite(near) && near > 0 && Number.isFinite(far) && far > near)) {
     throw new TypeError(`render content: need 0 < near < far (got near ${near}, far ${far})`)
+  }
+}
+
+/** Checks that every cue is an object of the content's scene graph with no light in it. */
+export function checkCues(content: RenderContent): void {
+  for (const [id, object] of content.cues ?? []) {
+    if (!(object as THREE.Object3D | null)?.isObject3D) throw new TypeError(`render content: cue ${id} is not an object of the scene graph`)
+    let root: THREE.Object3D = object
+    while (root.parent) root = root.parent
+    if (root !== content.scene) throw new TypeError(`render content: cue ${id} is not in the content's scene graph`)
+    let light: THREE.Object3D | null = null
+    object.traverse(part => { if ((part as THREE.Light).isLight) light ??= part })
+    if (light) throw new TypeError(`render content: cue ${id} holds a light; lights never change during a session (ADR-0005 F7)`)
   }
 }
 

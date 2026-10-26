@@ -13,7 +13,11 @@ const canvas = () => ({ width: 300, height: 150 }) as unknown as OffscreenCanvas
 
 function host(options: Partial<RenderHostOptions> = {}, renderer: Parameters<typeof fakeRendererClass>[0] = {}) {
   const { FakeWebGLRenderer, instances } = fakeRendererClass(renderer)
-  const h = createRenderHost({ canvas: canvas(), width: 800, height: 600, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer, ...options })
+  // The newest pose each frame (REN-10's 'latest' mode), at the v0.3 device's 20 samples/s
+  const h = createRenderHost({
+    canvas: canvas(), width: 800, height: 600, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer,
+    presentation: { mode: 'latest', samplePeriodUs: 50_000 }, ...options
+  })
   return { host: h, fake: instances[0]! }
 }
 
@@ -187,12 +191,15 @@ describe('frames', () => {
     expect(draw()).toEqual([['render', scene, h.camera]])
     h.setRenderState({ seq: 1, epoch: 0, display: 'blank' })
     expect(draw()).toEqual([['setClearColor', 0, 1], ['clear', true, true, true]])
+    // A change stamped with a later sample waits for that sample's pose (REN-10)
     h.setRenderState({ seq: 2, epoch: 0, display: 'on' })
+    expect(draw()).toEqual([['setClearColor', 0, 1], ['clear', true, true, true]])
+    h.setPose(pose({ seq: 2, t_dev_us: 100_000 }))
     expect(draw()).toEqual([['render', scene, h.camera]])
-    expect(outcomes).toEqual(['no_content', 'no_pose', 'scene', 'blank', 'scene'])
+    expect(outcomes).toEqual(['no_content', 'no_pose', 'scene', 'blank', 'blank', 'scene'])
   })
 
-  it('numbers its frames and stamps each with the pose drawn and the blank and freeze flags', () => {
+  it('numbers its frames and stamps each with the pose presented and the blank and freeze flags', () => {
     const { host: h } = host()
     h.setContent(content())
     const frames = []
@@ -203,12 +210,13 @@ describe('frames', () => {
     frames.push({ ...h.renderFrame() })
     h.setRenderState({ display: 'blank' })
     frames.push({ ...h.renderFrame() })
-    expect(frames.map(({ frame, tRafMs, outcome, seq, epoch, tDevUs, blank, frozen }) =>
-      ({ frame, tRafMs, outcome, seq, epoch, tDevUs, blank, frozen }))).toEqual([
-      { frame: 0, tRafMs: 16.7, outcome: 'no_pose', seq: null, epoch: null, tDevUs: null, blank: false, frozen: false },
-      { frame: 1, tRafMs: 33.4, outcome: 'scene', seq: 7, epoch: 2, tDevUs: 350_000, blank: false, frozen: false },
-      { frame: 2, tRafMs: null, outcome: 'scene', seq: 7, epoch: 2, tDevUs: 350_000, blank: false, frozen: true },
-      { frame: 3, tRafMs: null, outcome: 'blank', seq: null, epoch: null, tDevUs: null, blank: true, frozen: true }
+    expect(frames.map(({ frame, tRafMs, outcome, seq, seqNext, epoch, tDevUs, blank, frozen, changes }) =>
+      ({ frame, tRafMs, outcome, seq, seqNext, epoch, tDevUs, blank, frozen, changes }))).toEqual([
+      { frame: 0, tRafMs: 16.7, outcome: 'no_pose', seq: null, seqNext: null, epoch: 0, tDevUs: null, blank: false, frozen: false, changes: 0 },
+      { frame: 1, tRafMs: 33.4, outcome: 'scene', seq: 7, seqNext: null, epoch: 2, tDevUs: 350_000, blank: false, frozen: false, changes: 0 },
+      { frame: 2, tRafMs: null, outcome: 'scene', seq: 7, seqNext: null, epoch: 2, tDevUs: 350_000, blank: false, frozen: true, changes: 1 },
+      // While blanked nothing is drawn; the frame keeps the stamp of the pose presented
+      { frame: 3, tRafMs: null, outcome: 'blank', seq: 7, seqNext: null, epoch: 2, tDevUs: 350_000, blank: true, frozen: true, changes: 1 }
     ])
     for (const frame of frames) expect(frame.tEndMs).toBeGreaterThanOrEqual(frame.tStartMs)
     expect(h.info().frames).toBe(4)
@@ -249,6 +257,7 @@ describe('inputs', () => {
     expect(() => h.setPose({ ...pose(), t_dev_us: undefined } as unknown as HostPose)).toThrow(/pose t_dev_us/)
     expect(() => h.setRenderState({ display: 'grey' as 'on' })).toThrow(/display/)
     expect(() => h.setRenderState({ freeze: 1 as unknown as boolean })).toThrow(/freeze/)
+    expect(() => h.setRenderState({ seq: 3, display: 'on' })).toThrow(/carries its epoch too/)
   })
 
   it('keeps a copy of the pose it checked, whatever the caller does with its object later', () => {

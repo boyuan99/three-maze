@@ -9,9 +9,11 @@
 //   ?mode=smoke       draw the canonical poses once, then run the frame loop for 1 s, and resolve
 //                     window.renderHostSmoke with what was drawn (test/render/smoke.mjs)
 //   ?dpr=1            the pixel ratio given to the host (default: the display's)
+//   ?present=smooth   how the host presents the poses (REN-10): smooth (default; interpolated with
+//                     a delay of one feed period plus 1 ms) or latest; smoke mode always uses latest
 import type { V0SceneConfig } from '../../src/compat/v0/index.ts'
 import { createRenderHost, hostV0Loaders, loadV0Content } from '../../src/render/index.ts'
-import type { FrameScheduler, HostPose, RenderContent } from '../../src/render/index.ts'
+import type { DisplayMode, FrameScheduler, HostPose, PresentationOptions, RenderContent } from '../../src/render/index.ts'
 
 declare global {
   interface Window {
@@ -64,6 +66,11 @@ const params = new URLSearchParams(location.search)
 const mazeName = params.get('maze') ?? 'Hallway04'
 const mode = params.get('mode') ?? 'walk'
 const pixelRatio = Number(params.get('dpr') ?? window.devicePixelRatio)
+/** The page feeds a pose every FEED_MS, as the motion worker sends them about every 20 ms */
+const FEED_MS = 20
+const presentation: PresentationOptions = {
+  mode: (params.get('present') ?? 'smooth') as DisplayMode, samplePeriodUs: FEED_MS * 1000
+}
 const canvas = document.getElementById('stimulus') as HTMLCanvasElement
 const rafScheduler: FrameScheduler = {
   request: callback => requestAnimationFrame(callback),
@@ -105,7 +112,7 @@ function walkPose(start: RenderContent['start'], seq: number, tMs: number): Host
 async function run(still: boolean) {
   const content = await loadMaze(mazeName)
   const [width, height] = canvasSize()
-  const host = createRenderHost({ canvas, width, height, pixelRatio })
+  const host = createRenderHost({ canvas, width, height, pixelRatio, presentation })
   host.setContent(content)
   const t0 = performance.now()
   let seq = 0
@@ -115,7 +122,7 @@ async function run(still: boolean) {
     host.handleMessage({ type: 'pose', pose: still ? poseAt(content.start, seq, CANONICAL_POSES[0]!) : walkPose(content.start, seq, performance.now() - t0) })
   }
   feed()
-  setInterval(feed, 20)
+  setInterval(feed, FEED_MS)
   new ResizeObserver(() => {
     const [w, h] = canvasSize()
     host.handleMessage({ type: 'resize', width: w, height: h, pixelRatio })
@@ -152,7 +159,8 @@ async function smoke(): Promise<SmokeResult> {
   const content = await loadMaze(mazeName)
   const loadMs = performance.now() - t0
   const [width, height] = canvasSize()
-  const host = createRenderHost({ canvas, width, height, pixelRatio })
+  // Each canonical pose is drawn by the next frame: the newest pose, whatever its device time
+  const host = createRenderHost({ canvas, width, height, pixelRatio, presentation: { mode: 'latest', samplePeriodUs: 50_000 } })
   const policy = host.setContent(content)
   const gl = host.renderer.getContext()
   const [bufferWidth, bufferHeight] = host.info().drawingBuffer

@@ -19,6 +19,7 @@ npm run dev
 | `maze` | `Example01`, `Hallway01`, `Hallway02`, `Hallway04` (default), `HallwaySerialMigrated`, `Hallway_fog` |
 | `mode` | `walk` (default): along the corridor and back, from the start to 50 units ahead, through the start to 50 units behind and back to it every 20 s, looking up to 0.6 rad left and right every 8 s; `still`: stand at the start; `smoke`: used by the smoke test |
 | `dpr` | the pixel ratio given to the host (default: the display's) |
+| `present` | how the host presents the poses (REN-10): `smooth` (default; interpolated with a delay of one feed period, 20 ms, plus 1 ms) or `latest` (the newest pose); the smoke mode always uses `latest` |
 
 The page is not part of the app's build (`vite build` builds `index.html` only).
 

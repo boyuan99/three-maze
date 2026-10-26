@@ -17,10 +17,13 @@ happens when it becomes a shell around the host (REN-5).
 ```ts
 import { createRenderHost, hostV0Loaders, loadV0Content } from './index.ts'
 
-const host = createRenderHost({ canvas, width, height, pixelRatio })      // eyeHeight, settings optional
+const host = createRenderHost({
+  canvas, width, height, pixelRatio,                                       // eyeHeight, settings optional
+  presentation: { mode: 'smooth', samplePeriodUs: 50_000 }                 // required: no default mode (D17)
+})
 host.setContent(await loadV0Content(config, hostV0Loaders()))
 host.start({ request: cb => requestAnimationFrame(cb), cancel: h => cancelAnimationFrame(h) })
-host.handleMessage({ type: 'pose', pose })                                 // or host.setPose(pose)
+host.handleMessage({ type: 'poses', poses })                               // or 'pose', or host.setPose(pose)
 host.handleMessage({ type: 'render_state', change: { seq, epoch, display: 'blank' } })
 host.handleMessage({ type: 'resize', width, height, pixelRatio })
 ```
@@ -28,37 +31,84 @@ host.handleMessage({ type: 'resize', width, height, pixelRatio })
 | Part | File | What it does |
 |---|---|---|
 | `createRenderHost(options)` | `RenderHost.ts` | the host: renderer, camera, content, inputs, frames, loop |
+| `createPresentation`, `checkRenderStateChange` | `presentation.ts` | which pose a frame shows and which render-state changes it applies (REN-10, below) |
 | `createStimulusRenderer`, `applyStimulusPolicy`, `describeRenderer` | `renderer.ts` | the renderer settings and the stimulus policy (below); the effective settings by name |
-| `RenderContent`, `sceneTextures`, `disposeContent` | `content.ts` | what the host draws: a scene graph without a camera, its projection, start, assets |
+| `RenderContent`, `checkCues`, `sceneTextures`, `disposeContent` | `content.ts` | what the host draws: a scene graph without a camera, its projection, start, assets, cue objects |
 | `createColorTextureLoader`, `createSkyLoader`, `hostV0Loaders` | `loaders.ts` | asset loaders without the DOM |
 | `loadV0Content(config, loaders)` | `v0Content.ts` | content from a v0 maze JSON |
 
 - **Size and pixel ratio** are explicit: the drawing buffer is `width × pixelRatio` by
   `height × pixelRatio`. The host never reads the window's ratio, and `setSize` never writes the
   canvas's style: sizing the element on the page is the scene window's job.
-- **Camera.** The camera stands on the newest pose record: at the feet plus the eye height, turned
-  by the yaw, with no other offset (ADR-0001 R1 and R3; the same rule as `eyePose` in
+- **Camera.** The camera stands on the pose the presentation shows (below): at the feet plus the eye
+  height, turned by the yaw, with no other offset (ADR-0001 R1 and R3; the same rule as `eyePose` in
   `src/motion/core.ts`). The eye height comes from the rig file; without one it is 3.7, the only
   validated height. The projection (field of view, near and far planes) comes with the content; the
   aspect ratio is the drawing area's. For a v0 maze the host shows what v0.3 showed for the same
   player body: v0.3's eye was also 3.7 above the feet (v0 quirk 7).
 - **Poses** are motion-core pose records (`PoseRecord`; `seq`, `epoch`, `t_dev_us`, `x`, `feetY`,
-  `z`, `yaw` are read). A pose with a coordinate that is not finite, or a `seq`, `epoch` or
-  `t_dev_us` that is not a whole number of at least 0, is refused. The host keeps a copy of the
-  fields it read, so a caller may reuse its pose object.
-- **Render-state changes** carry the stamp of their sample. `display: 'blank'` draws black,
-  `display: 'on'` the world; `freeze` only marks the frames, because the motion core stops the agent
-  (experiment-file actions `display` and `freeze`, ADR-0005 F5).
+  `z`, `yaw` are read), one per sample, in seq order, with the local time they arrived
+  (`setPose(pose, tLocalMs)`, default `performance.now()`; a `poses` message gives its whole batch
+  the time it arrived). A pose with a coordinate that is not finite, or a `seq`, `epoch` or
+  `t_dev_us` that is not a whole number of at least 0, is refused, and so is a record before the
+  last one (device time or epoch going back). The pose history keeps a copy of the fields it read,
+  so a caller may reuse its pose object.
+- **Render-state changes** carry the stamp of their sample (`seq` with its `epoch`; a change made
+  before the first sample has no `seq` and applies at the next frame).
+  `display: 'blank'` draws black, `display: 'on'` the world; `freeze` only marks the frames, because
+  the motion core stops the agent (experiment-file actions `display` and `freeze`, ADR-0005 F5);
+  `cues: { id: true | false }` shows or hides cue objects of the content (the gate schedule's cue
+  toggles, TS-30; the experiment file's `setCue` is phase 2). A change naming a cue the content does
+  not have is refused.
 - **Frames.** `renderFrame()` draws one frame and returns its record: index, rAF timestamp, start and
-  end times (`performance.now()`), what was drawn, the stamp of the pose drawn, and the blank and
-  freeze flags. Until there is content and a pose, and while the display is blanked, the frame is
+  end times (`performance.now()`), what was drawn, the pose presented, drawn or blanked (`seq`, the
+  newest record at or before the device time shown; `seqNext`, the later record when the frame
+  interpolated; `tDevUs`, the device time shown; `epoch`), the blank and freeze flags, and how many
+  changes it applied. Until there is content and a pose, and while the display is blanked, the frame is
   cleared to black (the colour before ready and while blanked, D14 a) and still counted.
 - **Frame loop.** `start(scheduler)` draws a frame on every callback of the scheduler it is given:
   the `requestAnimationFrame` of the realm the host runs in, passed in by whoever runs it. A frame
   that throws stops the loop. `stop()` cancels the next callback.
-- **Messages.** `handleMessage` takes `{ type: 'pose' | 'render_state' | 'resize', ... }`, so a
+- **Messages.** `handleMessage` takes `{ type: 'pose' | 'poses' | 'render_state' | 'resize', ... }`, so a
   worker can pass its `MessagePort` messages straight through. Content is not a message (three.js
   objects do not cross a `postMessage`): a worker builds it from the description itself.
+
+## Presentation (REN-10)
+
+`presentation.ts` decides, for each frame, which pose the host draws and which render-state changes
+take effect (ADR-0003 1a and 1d; reconciliation R2 of the phase-1 plan: the ring of pose records
+and the interpolation are MOT-13's, `src/motion/poseHistory.ts`; their per-frame use is here).
+
+- **Mode.** `'latest'` draws the newest record; `'smooth'` draws the records interpolated at the
+  frame time minus the local-to-device offset (a leaky lower envelope) minus a delay D, by default
+  one sample period plus 1 ms. The host's `presentation` option names the mode and the device's
+  sample period, and may set D (the rig file's `motion.displayMode` and `motion.displayDelayUs`,
+  `docs/rig-file-v1.md`). There is no default mode: the mode for paper data is the owner's decision
+  D17, still open. `info().presentation` gives the mode, the sample period and D for the session
+  record.
+- **The frame's time** is its rAF timestamp in the loop (`performance.now()` at the start of a frame
+  drawn outside it), on the same clock as the arrival times of the poses.
+- **Epochs.** No frame interpolates between two epochs: across a teleport the frames show the old
+  epoch's poses, then the new epoch's first record exactly (MOT-13). The pose shown never moves back
+  along the device time and is never extrapolated past the newest record.
+- **Render-state changes** apply at the first frame that shows their sample or a later one: a
+  frame showing epoch E and sample S has reached a stamp (e, s) when E > e, or E = e and S >= s.
+  So a blank, a freeze flag or a cue appears with the pose of the sample whose event caused it,
+  in either mode, when the change arrives in time (late changes, below); in the blank inter-trial
+  interval of ADR-0005 (blank, freeze, teleport at one sample) the frame that would first show the
+  teleport is already black. An unstamped change applies at the next frame. Changes apply in the order they arrived, so one whose sample is not
+  shown yet holds those behind it.
+- **While blanked** the presentation goes on, so later changes still apply at their sample and
+  every frame is counted; a blanked frame draws nothing and keeps the stamp (epoch, seq, device
+  time) of the pose presented, so the frame log shows at which sample a blank began and ended.
+- **Late changes.** A stamped change that arrives after a frame already showed its sample applies at
+  the next frame and is counted (`info().presentation.late`). The motion worker posts a change
+  right after the pose of the sample it is stamped with (`src/motion/port.ts` on the motion
+  worker's branch: a change made after sample S carries seq S), in the same task. In the latest
+  mode a frame that falls between the two messages shows sample S without the change, which then
+  applies one frame later and is counted late; posting the change before that pose, or in one
+  message with it, would avoid this, and the MOT-12 integration settles the order. In the smooth
+  mode a frame shows a sample about D after it arrived, so its changes are there in time.
 
 ## Renderer settings and stimulus policy
 
@@ -120,6 +170,10 @@ EXR) loads through three's `EXRLoader`, which fetches and decodes in JavaScript.
 
 - `test/frontend/render/renderHost.test.ts`: settings, policy, camera, frames, inputs, loop and
   dispose, on a stand-in renderer (`fakeRenderer.ts`), since Node has no WebGL.
+- `test/frontend/render/presentation.test.ts`: the presentation on a 60 Hz frame clock with jittered
+  arrivals: no frame between epochs across a teleport (both modes; 20, 100 and 250 Hz), the smooth
+  mode never steps back, blank, freeze and cues at the frame of their sample, the order and the
+  late count of changes, and the device time and bracketing seqs of each frame drawn.
 - `test/frontend/render/v0Content.test.ts`: the six shipped mazes as v0.3 builds them, without its
   camera rig; colours and lights kept; the policy applied; the host's view equal to v0.3's for the
   same player body.
@@ -130,8 +184,6 @@ EXR) loads through three's `EXRLoader`, which fetches and decodes in JavaScript.
 
 ## Built on this host later
 
-Warm-up before ready, load timeouts and the post-ready compile monitor (REN-8); the presentation of
-stamped poses (newest or delay-interpolated) and of render-state changes at the frame of their
-sample (REN-10: until then the newest pose is drawn and a change applies at the next frame); the
-frame log (REN-11); the frame-clock check (REN-4); the scene window as a shell around the host
+Warm-up before ready, load timeouts and the post-ready compile monitor (REN-8); the frame log
+(REN-11); the frame-clock check (REN-4); the scene window as a shell around the host
 (REN-5); the same host in a worker on an `OffscreenCanvas` (REN-19).
