@@ -125,12 +125,24 @@ window at 60 Hz, `test/perf/stall`, `--stalls 0 --modes main --trace both`, 60 s
 frames each): three untraced runs and two traced runs (one with `gpu` and every process, one with
 the defaults) all had 0 late intervals and 0 missed frames on rAF timestamps and callback entries,
 no long task, a mean callback time of 0.085 to 0.093 ms and a longest callback-entry interval of
-18.7 to 19.1 ms untraced and 21.2 and 19.2 ms traced. The default trace of 60 s was 75.7 MB of JSON
-(1.4 % of the buffer) and took 3.4 s to write. Writing it is slow when the computer is busy: once,
-while other test suites loaded the development PC, a 60 s trace was not written within 6 min, and
-the 20 s S1 trace above took about 90 s. A 30-minute session's trace is therefore in the gigabytes,
-too large to read as one JSON string: its size, the overhead on the rig and how REN-15 reads it are
-REN-20's to measure and settle.
+18.7 to 19.1 ms untraced and 21.2 and 19.2 ms traced. The default trace of that loop's 60 s was
+75.7 MB of JSON (1.4 % of the buffer) and took 3.4 s to write; in the e2e bench's `gate` scenario
+(S1, 20 s of scene) it was 34.8 MB (0.7 % of the buffer, renderer and GPU process only) and took
+2.1 s. Writing it is slow when the computer is busy: once, while other test suites loaded the
+development PC, a 60 s trace was not written within 6 min, and the 20 s S1 trace with `gpu` took
+about 90 s. In that 20 s trace, the tasks of the two processes' I/O threads (`Chrome_ChildIOThread`)
+made 27 % of the bytes and the renderer's compositor thread 21 %.
+
+A 10-minute session of the bench's `gate` scenario (`npm run test:e2e -- --only gate --duration 600`,
+2026-10-26, same window) gave a trace of 1.10 GB (4,787,966 events, 23.4 % of the buffer), written
+in 27.3 s at the quit, with 257,011 tasks and 35,956 animation frames of the scene renderer's main
+thread over 600 s. That is twice the longest string V8 holds (2^29 - 24 characters), so a trace of
+more than about 5 minutes cannot be read with one `JSON.parse`; the bench's check reads it event
+by event, in 7.0 s for this one (`test/e2e/lib/checks.mjs`, `forEachTraceEvent`), which REN-15 can
+use too. At that rate a 30-minute session gives about 3.3 GB and fills about 70 % of the buffer; if
+`gpu` added as much as in the 20 s trace of every process (a third of the bytes), the buffer would
+be full before the end. The overhead on the rig and the size of 30-minute traces are REN-20's to
+measure and settle.
 
 ## Building
 
