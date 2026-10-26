@@ -94,6 +94,10 @@ describe('instantiate', () => {
       const e = entries[i], isZone = 'zone' in e
       expect(record.shape).toBe(e.shape.kind)
       if (e.shape.kind === 'cuboid') expect(record.values).toEqual(f(e.shape.halfExtents))
+      if (e.shape.kind === 'ball') expect(record.values).toEqual(f([e.shape.radius]))
+      if (e.shape.kind === 'cylinder') {
+        expect(record.values).toEqual(f([e.shape.halfHeight, e.shape.radius]))
+      }
       if (e.shape.kind === 'trimesh') {
         expect(record.values).toEqual(f(e.shape.vertices))
         expect(record.indices).toEqual(e.shape.indices)
@@ -125,6 +129,17 @@ describe('instantiate', () => {
     near(node.rays.ramp, 'ramp', 10 - rampY(25))
     near(node.rays.rampCorner, 'ramp', 10 - rampY(22))
     near(node.rays.post, 'post', 20 - POST_APOTHEM)
+    // the ball of radius 3 at (12, 3, 40): from above, and 1 off its centre from the side
+    near(node.rays.boulder, 'boulder', 4)
+    near(node.rays.boulderSide, 'boulder', 8 - Math.sqrt(8))
+    // the cylinder of radius 1.5, 12 long, lying along x at (-15, 1.5, 40): its top 0.5 off its
+    // axis, its side, its end at x = -21
+    near(node.rays.log, 'log', 10 - 1.5 - Math.sqrt(1.5 ** 2 - 0.5 ** 2))
+    near(node.rays.logSide, 'log', 8.5)
+    near(node.rays.logEnd, 'log', 9)
+    // the upright cylinder of radius 2, 8 high, at (25, 4, 25): its side and its top
+    near(node.rays.pillar, 'pillar', 8)
+    near(node.rays.pillarTop, 'pillar', 12)
   })
 
   it('enables and disables colliders at run time without a world step', () => {
@@ -199,9 +214,21 @@ describe('rejected manifests', () => {
     for (const [change, path, message] of cases) rejects(broken(change), `manifest.${path}`, message)
   }
 
-  it('rejects unknown shapes, including a trimesh zone', () => each([
-    [(m) => { m.colliders[0].shape = { kind: 'ball', radius: 3 } }, 'colliders[0].shape.kind', /unknown shape 'ball'/],
+  it('rejects unknown shapes, including a trimesh, ball or cylinder zone', () => each([
+    [(m) => { m.colliders[0].shape = { kind: 'cone', halfHeight: 3, radius: 3 } }, 'colliders[0].shape.kind', /unknown shape 'cone'/],
     [(m) => { m.zones[0].shape = m.colliders[4].shape }, 'zones[0].shape.kind', /unknown shape 'trimesh'/],
+    [(m) => { m.zones[0].shape = m.colliders[7].shape }, 'zones[0].shape.kind', /unknown shape 'ball'/],
+    [(m) => { m.zones[0].shape = m.colliders[8].shape }, 'zones[0].shape.kind', /unknown shape 'cylinder'/],
+  ]))
+
+  it('rejects balls and cylinders without a positive size, or with other fields', () => each([
+    [(m) => { m.colliders[7].shape.radius = 0 }, 'colliders[7].shape.radius', /greater than 0/],
+    [(m) => { m.colliders[7].shape.radius = -1 }, 'colliders[7].shape.radius', /greater than 0/],
+    [(m) => { m.colliders[7].shape.radius = '3' }, 'colliders[7].shape.radius', /finite number/],
+    [(m) => { delete m.colliders[8].shape.halfHeight }, 'colliders[8].shape', /'halfHeight' is missing/],
+    [(m) => { m.colliders[8].shape.radius = Infinity }, 'colliders[8].shape.radius', /finite number/],
+    [(m) => { m.colliders[9].shape.height = 8 }, 'colliders[9].shape', /unknown field 'height'/],
+    [(m) => { m.colliders[7].shape.halfExtents = [1, 1, 1] }, 'colliders[7].shape', /unknown field 'halfExtents'/],
   ]))
 
   it('rejects bodies that are not fixed', () => each([

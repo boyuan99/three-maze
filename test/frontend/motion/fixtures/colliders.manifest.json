@@ -91,6 +91,40 @@
       "enabled": false,
       "sources": ["gate"],
       "why": "extraColliders"
+    },
+    {
+      "id": "boulder",
+      "body": "fixed",
+      "layer": "world",
+      "shape": { "kind": "ball", "radius": 3 },
+      "translation": [12, 3, 40],
+      "rotation": [0, 0, 0, 1],
+      "enabled": true,
+      "sources": ["boulder"],
+      "why": "ball"
+    },
+    {
+      "id": "log",
+      "body": "fixed",
+      "layer": "world",
+      "shape": { "kind": "cylinder", "halfHeight": 6, "radius": 1.5 },
+      "translation": [-15, 1.5, 40],
+      "rotation": [0, 0, 0.7071067811865475, 0.7071067811865476],
+      "enabled": true,
+      "sources": ["log"],
+      "why": "cylinder lying along x",
+      "notes": ["turned 90 degrees about +Z"]
+    },
+    {
+      "id": "pillar",
+      "body": "fixed",
+      "layer": "world",
+      "shape": { "kind": "cylinder", "halfHeight": 4, "radius": 2 },
+      "translation": [25, 4, 25],
+      "rotation": [0, 0, 0, 1],
+      "enabled": true,
+      "sources": ["pillar"],
+      "why": "upright cylinder"
     }
   ],
   "zones": [

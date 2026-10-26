@@ -1,10 +1,11 @@
-// Collider partitioner, box subset (ADR-0001 R5; plan item MOT-08): turns the scene's boxes, as
-// world-space solids, into the colliders of a collider manifest (src/motion/manifest.ts), which
-// instantiate() (src/motion/instantiate.ts) builds in Rapier. No Rapier, no DOM and no three.js:
-// it runs wherever the compiler runs.
+// Collider partitioner for boxes, balls and cylinders (ADR-0001 R5; plan item MOT-08, owner
+// decision DEC-052): turns the scene's solids, in world space, into the colliders of a collider
+// manifest (src/motion/manifest.ts), which instantiate() (src/motion/instantiate.ts) builds in
+// Rapier. No Rapier, no DOM and no three.js: it runs wherever the compiler runs.
 //
-// The rules, from ADR-0001 R5 as amended on 2026-10-09 and the owner's decision D12 (a) that
-// paper scenes are built from boxes only:
+// The rules, from ADR-0001 R5 as amended on 2026-10-09, the owner's decision D12 (a) that paper
+// scenes are built from boxes only (no walkable ramps, convex hulls or cones in v1.0-rc) and the
+// owner's decision DEC-052 that v1.0-rc supports balls and cylinders as R5.2 allows them:
 //
 // - Each box keeps its full world rotation. v0.3 drops it (src/scenes/serial/
 //   PythonCustomScene.vue:464-468, quirk 1 of src/compat/v0/README.md).
@@ -20,23 +21,35 @@
 // - A box tilted so that a face is walkable but not horizontal is a walkable ramp: rejected, as
 //   walkable ramps are phase 2 (D12 a, R5.3). A box tilted further has no walkable face, all its
 //   faces are walls (R4), so it is sweepable and capped.
+// - Balls and cylinders (R5.2; DEC-052) are one collider each and are never split: a ball's
+//   radius is at most 60 (MAX_BALL_RADIUS, the largest ball tested in ADR-0001 Validation 5), a
+//   cylinder is at most 40 units across and 40 high (MAX_EXTENT, "other primitives over 40 are
+//   lint errors"). A larger one is an error, as is a cylinder turned so that a face is walkable
+//   but not level, which is a walkable ramp (D12 a): a cap tilted by 30 degrees or less, or the
+//   top of its side on a cylinder lying at 30 degrees or less from level. The top of a ball and the
+//   top of a lying cylinder's side are walkable (R4) and count as regions from which the agent can
+//   reach a box's side (below).
 // - Zones pass through unchanged (R5.4).
 //
 // "Reachable from the side" is decided conservatively, without the scene's reachability (a flood
 // fill from the spawns is phase 2): a box is reachable if any other upright box whose top lies
-// lower by RISE or more is within SIDE_REACH of it horizontally, whether or not the agent can get
-// there. Not covered, as in R5.1: an airborne agent moving sideways beside an uncapped floor, for
-// example after walking off an open edge (Hallway02, Hallway_fog); the evidence lacks this case
-// and plan item MOT-09 (phase 2) adds it.
+// lower by RISE or more is within SIDE_REACH of it horizontally, or any ball or cylinder whose
+// lowest walkable point lies that much lower is within SIDE_REACH of it (its horizontal bounding
+// circle), whether or not the agent can get there. Not covered, as in R5.1: an airborne agent
+// moving sideways beside an uncapped floor, for example after walking off an open edge (Hallway02,
+// Hallway_fog); the evidence lacks this case and plan item MOT-09 (phase 2) adds it.
 import type {
-  ManifestCollider, ManifestZone, Quat, SolidLayer, Vec3,
+  BallShape, CylinderShape, ManifestCollider, ManifestZone, Quat, SolidLayer, Vec3,
 } from '../../motion/manifest.ts'
 import { SOLID_LAYERS } from '../../motion/manifest.ts'
 import { SUB_STEP } from '../../motion/core.ts'
 import { RADIUS, SKIN, STEP_HEIGHT } from '../../motion/mover.ts'
 
-/** Largest extent of a sweepable cuboid, units (ADR-0001 R2, R5.2). */
+/** Largest extent of a sweepable cuboid, and of a cylinder across and high, units (R2, R5.2). */
 export const MAX_EXTENT = 40
+
+/** Largest radius of a ball, units (ADR-0001 R2, R5.2: the largest ball tested in Validation 5). */
+export const MAX_BALL_RADIUS = 60
 
 /**
  * How far below a box's top a walkable region must lie for the agent on it to touch the box's
@@ -72,6 +85,8 @@ const EPS = 1e-6
 const AXIS_EPS = 1e-12
 /** The largest tilt from vertical of an upright box's local axis by AXIS_EPS, degrees. */
 const UPRIGHT_TILT = (Math.acos(1 - AXIS_EPS) * 180) / Math.PI
+/** A cylinder's axis this close to horizontal, |y| at most sin(UPRIGHT_TILT), lies level. */
+const LEVEL = Math.sin(Math.acos(1 - AXIS_EPS))
 /** An extent counts as over MAX_EXTENT only beyond this relative margin (rounding of 40). */
 const CAP_EPS = 1e-9
 
@@ -91,8 +106,34 @@ export interface BoxSolid {
   enabled?: boolean
 }
 
+/**
+ * A ball or a cylinder of the scene in world space (owner decision DEC-052). Never split
+ * (ADR-0001 R5.2): a ball's radius at most MAX_BALL_RADIUS, a cylinder at most MAX_EXTENT across
+ * and high.
+ */
+export interface RoundSolid {
+  /** Id of the scene object, which the manifest's `sources` name; unique among the solids. */
+  id: string
+  /** A ball, or a cylinder along its local +Y axis (src/motion/manifest.ts CylinderShape). */
+  shape: BallShape | CylinderShape
+  /** World position of its centre. */
+  translation: Vec3
+  /** World rotation, a unit quaternion [x, y, z, w]. */
+  rotation: Quat
+  /** Default 'world'. */
+  layer?: SolidLayer
+  /** Whether it is there at load time; default true. */
+  enabled?: boolean
+}
+
+/** A solid of the scene: a box (with `halfExtents`), a ball or a cylinder (with `shape`). */
+export type Solid = BoxSolid | RoundSolid
+
+/** Whether a solid is a ball or a cylinder. */
+export const isRound = (solid: Solid): solid is RoundSolid => 'shape' in solid
+
 export interface PartitionInput {
-  solids: BoxSolid[]
+  solids: Solid[]
   /** Zones, passed through unchanged (ADR-0001 R5.4). */
   zones?: ManifestZone[]
 }
@@ -123,6 +164,9 @@ export const WHY = {
     + 'from the side: exempt from the 40-unit cap (ADR-0001 R5.1)',
   swept: 'sweepable box (ADR-0001 R5.2)',
   piece: 'sweepable box over 40 units, split into equal flush pieces (ADR-0001 R5.2)',
+  ball: 'ball of radius 60 or less, never split (ADR-0001 R5.2; owner decision DEC-052)',
+  cylinder: 'cylinder at most 40 units across and high, never split (ADR-0001 R5.2; owner '
+    + 'decision DEC-052)',
 } as const
 
 type Vec2 = [number, number]
@@ -165,12 +209,15 @@ function matrix([x, y, z, w]: Quat): number[] {
 
 const column = (m: number[], i: number): Vec3 => [m[i], m[3 + i], m[6 + i]]
 
-function check(value: unknown, path: string, ids: Set<string>): BoxSolid {
+// Number formatting in messages: up to 12 significant digits
+const num = (v: number) => String(+v.toPrecision(12))
+
+function check(value: unknown, path: string, ids: Set<string>): Solid {
   const fail = (where: string, message: string): never => {
     throw new PartitionError(`${path}${where}`, message)
   }
   if (typeof value !== 'object' || value === null) fail('', 'must be an object')
-  const s = value as BoxSolid
+  const s = value as Solid
   if (typeof s.id !== 'string' || s.id === '') fail('.id', 'must be a non-empty string')
   if (ids.has(s.id)) fail('.id', `'${s.id}' is used twice`)
   ids.add(s.id)
@@ -181,9 +228,49 @@ function check(value: unknown, path: string, ids: Set<string>): BoxSolid {
     }
     return v as number[]
   }
-  numbers(s.halfExtents, 3, '.halfExtents').forEach((h, i) => {
-    if (h <= 0) fail(`.halfExtents[${i}]`, 'must be greater than 0')
-  })
+  const size = (v: unknown, where: string): number => {
+    if (typeof v !== 'number' || !Number.isFinite(v)) fail(where, 'must be a finite number')
+    if ((v as number) <= 0) fail(where, 'must be greater than 0')
+    return v as number
+  }
+  if (isRound(s)) {
+    if ('halfExtents' in s) {
+      fail('', "has both 'shape' (a ball or cylinder) and 'halfExtents' (a box)")
+    }
+    const shape = s.shape as unknown as Record<string, unknown>
+    if (typeof shape !== 'object' || shape === null) fail('.shape', 'must be an object')
+    if (shape.kind !== 'ball' && shape.kind !== 'cylinder') {
+      fail('.shape.kind', `unknown shape '${String(shape.kind)}' (supported: ball, cylinder; a box `
+        + "gives 'halfExtents' instead)")
+    }
+    // the collider gets a copy of the shape, which the manifest's validator would reject later
+    // with any other field (src/motion/manifest.ts BallShape, CylinderShape)
+    const fields = shape.kind === 'ball' ? ['kind', 'radius'] : ['kind', 'halfHeight', 'radius']
+    for (const key of Object.keys(shape)) {
+      if (!fields.includes(key)) fail('.shape', `unknown field '${key}'`)
+    }
+    if (shape.kind === 'ball') {
+      const r = size(shape.radius, '.shape.radius')
+      if (r > MAX_BALL_RADIUS * (1 + CAP_EPS)) {
+        fail('.shape.radius', `a ball of radius ${num(r)}: balls are limited to radius `
+          + `${MAX_BALL_RADIUS}, the largest tested in ADR-0001 Validation 5 (R5.2), and are never `
+          + 'split')
+      }
+    } else {
+      const h = size(shape.halfHeight, '.shape.halfHeight'), r = size(shape.radius, '.shape.radius')
+      for (const [what, extent, where] of [['across', 2 * r, '.shape.radius'],
+        ['high', 2 * h, '.shape.halfHeight']] as const) {
+        if (extent > MAX_EXTENT * (1 + CAP_EPS)) {
+          fail(where, `a cylinder ${num(extent)} ${what}: cylinders are limited to ${MAX_EXTENT} `
+            + `units across and high (ADR-0001 R5.2), and are never split`)
+        }
+      }
+    }
+  } else {
+    numbers(s.halfExtents, 3, '.halfExtents').forEach((h, i) => {
+      if (h <= 0) fail(`.halfExtents[${i}]`, 'must be greater than 0')
+    })
+  }
   numbers(s.translation, 3, '.translation')
   const q = numbers(s.rotation, 4, '.rotation')
   if (Math.abs(Math.hypot(...q) - 1) > 1e-6) fail('.rotation', 'must be a unit quaternion')
@@ -239,6 +326,75 @@ function analyse(solid: BoxSolid, index: number, path: string): Box {
   return box
 }
 
+/** A ball or cylinder: its walkable region's lowest point and its horizontal bounding circle. */
+interface Round {
+  index: number
+  solid: RoundSolid
+  /**
+   * Height of the lowest walkable point (n_y >= cos 30, taken as WALKABLE, so a little low), or
+   * null if no face is walkable.
+   */
+  stand: number | null
+  /** Centre (x, z) and radius of a circle containing its horizontal projection. */
+  c: Vec2
+  r: number
+}
+
+const degrees = (rad: number) => (rad * 180) / Math.PI
+/** An angle in degrees as the messages give it. */
+const shown = (d: number) => (d < 0.001 ? d.toPrecision(3) : d.toFixed(3))
+
+// Classifies a ball or cylinder. A ball's walkable cap reaches down to r cos 30 above its centre.
+// A cylinder (axis u, |u_y| = a, half height h, radius r) has a walkable cap if a >= cos 30, whose
+// lowest point lies h a - r sqrt(1 - a^2) above the centre, and a walkable band along the top of
+// its side if sqrt(1 - a^2) >= cos 30, whose lowest point, at the side's lower end where the
+// normal leans 30 degrees from +Y, lies r cos 30 - h a above the centre. Either face is a walkable
+// ramp unless it is level (an upright cylinder's caps, a lying cylinder's top line), as a ball's
+// top is.
+function analyseRound(solid: RoundSolid, index: number, path: string): Round {
+  const c = solid.translation
+  const centre: Vec2 = [c[0], c[2]]
+  if (solid.shape.kind === 'ball') {
+    const r = solid.shape.radius
+    return { index, solid, stand: c[1] + r * WALKABLE, c: centre, r }
+  }
+  const { halfHeight: h, radius: r } = solid.shape
+  const m = matrix(solid.rotation)
+  const a = Math.min(1, Math.abs(m[4])) // |y| of the local +Y axis
+  const level = Math.sqrt(1 - a * a)
+  // A tiny tilt is most likely a quarter turn given to a few digits (1.5708 rad): say so, as for
+  // a box
+  const fail = (tilt: number, message: string): never => {
+    const hint = tilt < 0.1
+      ? '; a cylinder counts as upright or lying only if its axis is within '
+        + `${UPRIGHT_TILT.toPrecision(2)} degrees of vertical or level, so give quarter turns `
+        + 'exactly'
+      : ''
+    throw new PartitionError(`${path}.rotation`, `${message}; walkable ramps are not supported in `
+      + `v1.0-rc (owner decision D12 a; ADR-0001 R5.3, phase 2)${hint}`)
+  }
+  const stands: number[] = []
+  if (a >= WALKABLE) {
+    if (a < 1 - AXIS_EPS) {
+      const tilt = degrees(Math.acos(a))
+      fail(tilt, `a cylinder tilted ${shown(tilt)} degrees from upright, so its top face is a `
+        + 'walkable ramp')
+    }
+    stands.push(c[1] + h * a - r * level)
+  }
+  if (level >= WALKABLE) {
+    if (a > LEVEL) {
+      const tilt = degrees(Math.asin(a))
+      fail(tilt, `a cylinder whose axis is tilted ${shown(tilt)} degrees from level, so the top `
+        + 'of its side is a walkable ramp')
+    }
+    stands.push(c[1] + r * WALKABLE - h * a)
+  }
+  return {
+    index, solid, stand: stands.length ? Math.min(...stands) : null, c: centre, r: h * level + r,
+  }
+}
+
 // ---- footprints ----
 
 const dot = (u: Vec2, v: Vec2) => u[0] * v[0] + u[1] * v[1]
@@ -266,6 +422,16 @@ function pointToSegment(p: Vec2, s0: Vec2, s1: Vec2): number {
   const t = l2 > 0
     ? Math.max(0, Math.min(1, ((p[0] - s0[0]) * d[0] + (p[1] - s0[1]) * d[1]) / l2)) : 0
   return Math.hypot(p[0] - s0[0] - t * d[0], p[1] - s0[1] - t * d[1])
+}
+
+/** Horizontal distance from a footprint to a circle, 0 if they overlap or touch. */
+function circleDistance(p: Rect, centre: Vec2, radius: number): number {
+  const d: Vec2 = [centre[0] - p.c[0], centre[1] - p.c[1]]
+  // the centre in the footprint's frame, clamped to the footprint: its nearest point
+  const u = Math.max(-p.ha, Math.min(p.ha, dot(d, p.a)))
+  const v = Math.max(-p.hb, Math.min(p.hb, dot(d, p.b)))
+  const gap = Math.hypot(d[0] - u * p.a[0] - v * p.b[0], d[1] - u * p.a[1] - v * p.b[1])
+  return Math.max(0, gap - radius)
 }
 
 /** Horizontal distance between two footprints, 0 if they overlap or touch. */
@@ -423,27 +589,33 @@ function cap(b: Box, notes: string[]): ManifestCollider[] {
 
 /**
  * Partitions the solids into manifest colliders by the rules above. The colliders come in the
- * order of the solids: a merged floor where its first box was, the pieces of a split box in piece
- * order (piece k = 1 + ix + nx (iy + ny iz) along the box's local axes), with ids `<id>.merged`
- * and `<id>.<k>` (scene ids contain no '.', ADR-0005 F4). The zones are copied. Throws a
- * PartitionError for input it cannot build.
+ * order of the solids: a merged floor where its first box was, a ball or cylinder as it is, the
+ * pieces of a split box in piece order (piece k = 1 + ix + nx (iy + ny iz) along the box's local
+ * axes), with ids `<id>.merged` and `<id>.<k>` (scene ids contain no '.', ADR-0005 F4). The zones
+ * are copied. Throws a PartitionError for input it cannot build.
  */
 export function partition(input: PartitionInput): Partition {
   if (typeof input !== 'object' || input === null || !Array.isArray(input.solids)) {
     throw new PartitionError('solids', 'must be an array')
   }
   const ids = new Set<string>()
-  const boxes = input.solids.map((solid, i) => {
+  const solids = input.solids.map((solid, i) => {
     const path = `solids[${i}]`
-    return analyse(check(solid, path, ids), i, path)
+    const checked = check(solid, path, ids)
+    return isRound(checked) ? analyseRound(checked, i, path) : analyse(checked, i, path)
   })
+  const boxes = solids.filter((s): s is Box => !isRound(s.solid))
+  const rounds = solids.filter((s): s is Round => isRound(s.solid))
   const notes: string[] = []
 
-  // Reachable from the side (R5.1): another upright box's top RISE or more lower, nearby
+  // Reachable from the side (R5.1): another upright box's top RISE or more lower, nearby, or the
+  // lowest walkable point of a ball or cylinder
   const upright = boxes.filter((b) => b.foot)
   for (const b of upright) {
     b.reachable = upright.some((w) => w !== b && b.top - w.top > RISE - EPS
       && distance(b.foot as Rect, w.foot as Rect) <= SIDE_REACH)
+      || rounds.some((o) => o.stand !== null && b.top - o.stand > RISE - EPS
+        && circleDistance(b.foot as Rect, o.c, o.r) <= SIDE_REACH)
   }
 
   // Merging (R5.1): floors exempt from the cap, in the world layer and present at load, grouped
@@ -480,7 +652,17 @@ export function partition(input: PartitionInput): Partition {
   }
 
   const colliders: ManifestCollider[] = []
-  for (const b of boxes) {
+  for (const item of solids) {
+    if (isRound(item.solid)) {
+      const s = item.solid
+      colliders.push({
+        id: s.id, body: 'fixed', layer: s.layer ?? 'world', shape: { ...s.shape },
+        translation: [...s.translation], rotation: [...s.rotation] as Quat,
+        enabled: s.enabled ?? true, sources: [s.id], why: WHY[s.shape.kind],
+      })
+      continue
+    }
+    const b = item as Box
     const s = b.solid
     if (absorbed.has(b.index)) {
       const collider = merged.get(b.index)

@@ -48,6 +48,13 @@ export const RAYS: Record<string, { origin: Point, dir: Point }> = {
   ramp: { origin: [0, 10, 25], dir: [0, -1, 0] },
   rampCorner: { origin: [-7, 10, 22], dir: [0, -1, 0] },
   post: { origin: [0, 1, 0], dir: [-1, 0, 0] },
+  boulder: { origin: [12, 10, 40], dir: [0, -1, 0] },
+  boulderSide: { origin: [20, 3, 41], dir: [-1, 0, 0] },
+  log: { origin: [-18, 10, 40.5], dir: [0, -1, 0] },
+  logSide: { origin: [-15, 1.5, 50], dir: [0, 0, -1] },
+  logEnd: { origin: [-30, 1.5, 40], dir: [1, 0, 0] },
+  pillar: { origin: [25, 1, 15], dir: [0, 0, 1] },
+  pillarTop: { origin: [26, 20, 25], dir: [0, -1, 0] },
 }
 export const GATE_RAY = { origin: [0, 1, 0] as Point, dir: [0, 0, -1] as Point }
 export const PROBES: Record<string, Point> = {

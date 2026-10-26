@@ -6,6 +6,8 @@
 // Lengths are scene units (1 unit = 1 cm), +Y is up, rotations are unit quaternions [x, y, z, w].
 // Every collider is a parentless fixed collider: its pose is baked in and nothing moves it.
 // This file has types and the validator only, so that the compiler can use it without Rapier.
+// The validator checks the format, not ADR-0001 R5's size limits: a cuboid over 40 units may be a
+// walkable floor (R5.1), and the compiler applies the limits (src/compiler/physics/partition.ts).
 
 export const MANIFEST_FORMAT = 'three-maze-collider-manifest'
 export const MANIFEST_VERSION = 1
@@ -18,6 +20,24 @@ export type Quat = [number, number, number, number]
 export interface CuboidShape {
   kind: 'cuboid'
   halfExtents: Vec3
+}
+
+/**
+ * Ball of the given radius about the collider's position (ADR-0001 R5.2; owner decision DEC-052).
+ */
+export interface BallShape {
+  kind: 'ball'
+  radius: number
+}
+
+/**
+ * Cylinder along its local +Y axis, as Rapier builds one: half height and radius (ADR-0001 R5.2;
+ * owner decision DEC-052). Turn it with the collider's rotation, for example to lie on its side.
+ */
+export interface CylinderShape {
+  kind: 'cylinder'
+  halfHeight: number
+  radius: number
 }
 
 /**
@@ -41,7 +61,7 @@ export interface ConvexHullShape {
   points: number[]
 }
 
-export type SolidShape = CuboidShape | TrimeshShape | ConvexHullShape
+export type SolidShape = CuboidShape | BallShape | CylinderShape | TrimeshShape | ConvexHullShape
 /** A zone must enclose a volume for the point query of ADR-0001 R1, so it cannot be a trimesh. */
 export type ZoneShape = CuboidShape | ConvexHullShape
 
@@ -160,6 +180,12 @@ function strings(value: unknown, path: string, minLength = 0): string[] {
   return value as string[]
 }
 
+function positive(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) fail(path, 'must be a finite number')
+  if (value <= 0) fail(path, 'must be greater than 0')
+  return value
+}
+
 function numbers(value: unknown, path: string, length?: number): number[] {
   if (!Array.isArray(value) || (length !== undefined && value.length !== length)) {
     fail(path, `must be an array of ${length === undefined ? '' : `${length} `}numbers`)
@@ -230,6 +256,13 @@ function shape(value: unknown, path: string, kinds: readonly string[]): void {
     numbers(s.halfExtents, `${path}.halfExtents`, 3).forEach((h, i) => {
       if (h <= 0) fail(`${path}.halfExtents[${i}]`, 'must be greater than 0')
     })
+  } else if (kind === 'ball') {
+    const s = object(value, path, ['kind', 'radius'])
+    positive(s.radius, `${path}.radius`)
+  } else if (kind === 'cylinder') {
+    const s = object(value, path, ['kind', 'halfHeight', 'radius'])
+    positive(s.halfHeight, `${path}.halfHeight`)
+    positive(s.radius, `${path}.radius`)
   } else if (kind === 'trimesh') {
     const s = object(value, path, ['kind', 'vertices', 'indices', 'flags'])
     const vertices = triples(s.vertices, `${path}.vertices`, 3, 'vertices')
@@ -273,12 +306,16 @@ function placed(entry: Json, path: string, ids: Set<string>): void {
 }
 
 const PLACED = ['id', 'translation', 'rotation', 'enabled', 'sources']
+const SOLID_KINDS: Array<SolidShape['kind']> =
+  ['cuboid', 'ball', 'cylinder', 'trimesh', 'convexHull']
+const ZONE_KINDS: Array<ZoneShape['kind']> = ['cuboid', 'convexHull']
 
 /**
  * Checks that `value` (for example parsed JSON) is a collider manifest and returns it typed.
  * Throws a ManifestError naming the first problem: a missing or unknown field, an unknown shape,
- * flag, layer or fall mode, a body other than 'fixed', a non-finite number, a rotation that is not
- * a unit quaternion, an id used twice, gravity that is not negative.
+ * flag, layer or fall mode, a body other than 'fixed', a non-finite number, a size (half extent,
+ * radius, half height) not greater than 0, degenerate geometry, a rotation that is not a unit
+ * quaternion, an id used twice, gravity that is not negative.
  */
 export function validateManifest(value: unknown): ColliderManifest {
   const m = object(value, 'manifest', ['format', 'version', 'colliders', 'zones'],
@@ -308,7 +345,7 @@ export function validateManifest(value: unknown): ColliderManifest {
       fail(`${path}.body`, `'${String(c.body)}' is not supported: v1.0 builds only fixed colliders`)
     }
     oneOf(c.layer, `${path}.layer`, SOLID_LAYERS, 'layer')
-    shape(c.shape, `${path}.shape`, ['cuboid', 'trimesh', 'convexHull'])
+    shape(c.shape, `${path}.shape`, SOLID_KINDS)
     if (c.why !== undefined) string(c.why, `${path}.why`)
     if (c.notes !== undefined) strings(c.notes, `${path}.notes`)
     if (c.piece !== undefined) {
@@ -324,7 +361,7 @@ export function validateManifest(value: unknown): ColliderManifest {
     placed(z, path, ids)
     string(z.zone, `${path}.zone`)
     strings(z.tags, `${path}.tags`)
-    shape(z.shape, `${path}.shape`, ['cuboid', 'convexHull'])
+    shape(z.shape, `${path}.shape`, ZONE_KINDS)
   })
   return value as ColliderManifest
 }

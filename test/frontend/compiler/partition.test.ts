@@ -1,9 +1,9 @@
 // The scene compiler's collider partitioner (src/compiler/physics/partition.ts), its manifest and
 // hash (manifest.ts) and the v0 bridge (fromV0.ts), plan item MOT-08: ADR-0001's Follow-up counts
 // on the shipped mazes, the 40-unit cap and the exemption of walkable floors, merging and where it
-// stops, rotated boxes against the meshes v0.3 draws, the union of the solids kept, rejected
-// input, and the same manifest hash in every run, in Node, in a Vite worker bundle and in
-// Electron's Node.
+// stops, rotated boxes against the meshes v0.3 draws, the union of the solids kept, balls and
+// cylinders within ADR-0001 R5.2's limits (owner decision DEC-052), rejected input, and the same
+// manifest hash in every run, in Node, in a Vite worker bundle and in Electron's Node.
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -18,9 +18,11 @@ import {
   BUILDER, buildManifest, DEFAULT_GRAVITY, manifestHash, manifestJson,
 } from '../../../src/compiler/physics/manifest.ts'
 import {
-  MAX_EXTENT, partition, PartitionError, RISE, SIDE_REACH, WHY,
+  isRound, MAX_BALL_RADIUS, MAX_EXTENT, partition, PartitionError, RISE, SIDE_REACH, WHY,
 } from '../../../src/compiler/physics/partition.ts'
-import type { BoxSolid, Partition } from '../../../src/compiler/physics/partition.ts'
+import type {
+  BoxSolid, Partition, RoundSolid, Solid,
+} from '../../../src/compiler/physics/partition.ts'
 import { GROUPS, instantiate } from '../../../src/motion/instantiate.ts'
 import { ManifestError, validateManifest } from '../../../src/motion/manifest.ts'
 import type {
@@ -29,7 +31,7 @@ import type {
 import { buildWorkerBundle } from '../motion/workerBundle.ts'
 import type { WorkerBundle } from '../motion/workerBundle.ts'
 import { readMaze, REPO_ROOT, shippedMazes } from '../v0Reference/harness.ts'
-import { buildManifests, ROTATED, TURNED } from './partitionChecks.ts'
+import { buildManifests, ROTATED, ROUND, TURNED } from './partitionChecks.ts'
 import type { ManifestResult, WorkerAnswer } from './partitionChecks.ts'
 
 const RAPIER_VERSION = '0.14.0'
@@ -50,6 +52,13 @@ const cuboidOf = (c: ManifestCollider) => {
   return c.shape.halfExtents
 }
 const ids = (p: Partition | ColliderManifest) => p.colliders.map((c) => c.id)
+/** The boxes among solids, and the cuboid colliders among colliders. */
+const boxesOf = (solids: Solid[]) => solids.filter((s): s is BoxSolid => !isRound(s))
+const cuboids = (colliders: ManifestCollider[]) =>
+  colliders.filter((c) => c.shape.kind === 'cuboid')
+/** What and where a ball or cylinder is, as a solid or a collider. */
+const placement = ({ id, shape, translation, rotation }: RoundSolid | ManifestCollider) =>
+  ({ id, shape, translation, rotation })
 /** What `run` throws (undefined if it returns). */
 const thrown = (run: () => unknown): unknown => {
   try {
@@ -150,19 +159,20 @@ const HALLWAY_FLOORS: Record<string, string[]> = {
 }
 
 /**
- * Manifest hashes of the shipped mazes and of the rotated and turned fixtures, for Rapier 0.14.0
- * and BUILDER. They change only with the builder's output: then raise BUILDER's version and
+ * Manifest hashes of the shipped mazes and of the rotated, turned and round fixtures, for Rapier
+ * 0.14.0 and BUILDER. They change only with the builder's output: then raise BUILDER's version and
  * update them.
  */
 const HASHES: Record<string, string> = {
-  Example01: '81cdea6809ff4faa27d5f820bbe54a2aba56c50b0955df74543ffa854d6b1e9e',
-  Hallway01: '5cdaf060ceb552907e927ce9dfe1843b4ad31f9b0fa194da54358daca5fea470',
-  Hallway02: '50164cefd1990d4f794ede05b6a8f916b7bdabe402abfe9703fa88c489f7ff26',
-  Hallway04: '2f94aeaf0b86b3dea43fa91afab09739eaa4cf0d8b3f8623c4d5cf637d83cd2f',
-  HallwaySerialMigrated: '42d2494bbb3c9ab09ab273393141871670ec7a7f85796daa55bf8db13c7a2c6c',
-  Hallway_fog: '50164cefd1990d4f794ede05b6a8f916b7bdabe402abfe9703fa88c489f7ff26',
-  rotated: 'fddce135cfec239f0caafd6ca0ffd898b044ba9af8d7800ba181b3a88b614abd',
-  turned: '38c533f1085d05f093d161b2df6ded15af3691bab48afa5f83c5d20f5a5a65ce',
+  Example01: '139dd0df2a2e3e4660c858aa780dc55722b7bdfb605420994859e462e139c2a3',
+  Hallway01: 'c5b2452e9f0e44c121b973f69900f92a81ac663a1c82d54fa417425455db1508',
+  Hallway02: '83a030dd520d4e4eb3fe1ac1706977d48c940203959606cf1068e5f73ecc7fe5',
+  Hallway04: '961f55c0144a884e13cb156ab6bfa524a59576051d3277a7500b9172268cb4c6',
+  HallwaySerialMigrated: '5d1a955f01d84ebc34b74c09ba493d75fefbd372912f37f00d574337a28bd097',
+  Hallway_fog: '83a030dd520d4e4eb3fe1ac1706977d48c940203959606cf1068e5f73ecc7fe5',
+  rotated: '59df677939dce2b562000a6c2a7cfa7e20bb392cceac74d6c3401cb67f5acc42',
+  turned: 'f99c28e789d52cfb812cc0604867dd335414eebbded672053e6095735efbd75b',
+  round: '83ba9aee3ea8629310b2c4d4de972ac4ae550a1561dead36022d9778cd7af23c',
 }
 
 describe('the shipped mazes (ADR-0001 Follow-up)', () => {
@@ -190,7 +200,7 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
     expect(pieces.reduce((a, b) => a + b, 0)).toBe(26)
     // every other box over 40 is a hallway floor box
     for (const m of mazes) {
-      const long = v0Solids(readMaze(m)).solids
+      const long = boxesOf(v0Solids(readMaze(m)).solids)
         .filter((s) => s.halfExtents.some((h) => 2 * h > MAX_EXTENT)).map((s) => s.id)
       const walls = Object.keys(split[m.name] ?? {})
       expect(long.filter((id) => !walls.includes(id))).toEqual(
@@ -208,7 +218,7 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
       expect(merged.sources).toEqual(floors)
       expect(merged.why).toBe(WHY.mergedFloor)
       // the union of the three boxes: the hallway's whole floor, top at y 0
-      const solids = v0Solids(readMaze(mazes.find((x) => x.name === name)!)).solids
+      const solids = boxesOf(v0Solids(readMaze(mazes.find((x) => x.name === name)!)).solids)
         .filter((s) => floors.includes(s.id))
       const extent = (i: number) => Math.max(...solids.map((s) => s.translation[i] + s.halfExtents[i]))
         - Math.min(...solids.map((s) => s.translation[i] - s.halfExtents[i]))
@@ -223,7 +233,7 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
       'leftFrontBlueWall', 'rightFrontBlueWall', 'leftBackBlueWall', 'rightBackBlueWall',
       'frontWall', 'backWall']
     expect(Object.fromEntries(mazes.map((m) => [m.name, ids(manifestOf(m.name))]))).toEqual({
-      Example01: ['floor'],
+      Example01: ['floor', 'sphere'],
       Hallway01: hallway(4),
       Hallway02: ['mainFloor.merged'],
       Hallway04: hallway(4),
@@ -236,6 +246,11 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
     const over: string[] = []
     for (const m of mazes) {
       for (const c of manifestOf(m.name).colliders) {
+        if (c.shape.kind === 'ball') {
+          expect(c.shape.radius).toBeLessThanOrEqual(MAX_BALL_RADIUS)
+          expect(c.why).toBe(WHY.ball)
+          continue
+        }
         const extents = cuboidOf(c).map((h) => 2 * h)
         if (c.why === WHY.swept || c.why === WHY.piece) {
           expect(Math.max(...extents)).toBeLessThanOrEqual(MAX_EXTENT)
@@ -255,15 +270,27 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
   it('keep the union of the solids', () => {
     for (const [i, m] of mazes.entries()) {
       const { solids } = v0Solids(readMaze(m))
-      expectSameUnion(solids, manifestOf(m.name).colliders, 20_000, 1 + i)
+      const { colliders } = manifestOf(m.name)
+      expectSameUnion(boxesOf(solids), cuboids(colliders), 20_000, 1 + i)
+      // a ball or cylinder is its own collider
+      expect(colliders.filter((c) => c.shape.kind !== 'cuboid').map(placement))
+        .toEqual(solids.filter(isRound).map(placement))
     }
   })
 
-  it("leave out Example01's dynamic sphere and say so (D11 v)", () => {
-    const { notes } = built.get('Example01')!
-    expect(notes[0]).toMatch(/^objects\[1\] \(sphere\): a dynamic ball, left out: .*\(TS-10\)/)
-    expect(ids(manifestOf('Example01'))).toEqual(['floor'])
-  })
+  it("make Example01's dynamic sphere a fixed ball where v0.3 created it, and say so (D11 v)",
+    () => {
+      const { notes } = built.get('Example01')!
+      expect(notes[0]).toBe('objects[1] (sphere): a dynamic ball, made fixed where v0.3 created '
+        + 'it, at (0, 2, 0); in v0.3 it fell under gravity -500. v1.0 builds fixed colliders only '
+        + '(ADR-0001, amendment of 2026-10-09, item 5, from plan decision D11 v), and the '
+        + 'maze migrator (TS-10) does the same')
+      expect(manifestOf('Example01').colliders[1]).toEqual({
+        id: 'sphere', body: 'fixed', layer: 'world', shape: { kind: 'ball', radius: 0.5 },
+        translation: [0, 2, 0], rotation: IDENTITY, enabled: true, sources: ['sphere'],
+        why: WHY.ball,
+      })
+    })
 
   it('write the builder, the Rapier version and the motion settings', () => {
     for (const m of mazes) {
@@ -293,6 +320,20 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
     hit([5, 10, 90], [0, -1, 0], 'mainFloor.merged', 10)
     hit([0, 1, 0], [0, 0, 1], 'frontWall', 100)
     q.world.free()
+    // Example01's sphere, radius 0.5 at (0, 2, 0): from above, from the side 0.3 off its centre,
+    // and the floor (top 0.05) beside it
+    const e = instantiate(RAPIER, manifestOf('Example01'))
+    const ray = (origin: Vec3, dir: Vec3) => {
+      const h = e.world.castRay(new RAPIER.Ray({ x: origin[0], y: origin[1], z: origin[2] },
+        { x: dir[0], y: dir[1], z: dir[2] }), 1000, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      GROUPS.agent)
+      return h && { id: e.entries.get(h.collider.handle)!.id, toi: h.timeOfImpact }
+    }
+    expect(ray([0, 10, 0], [0, -1, 0])).toEqual({ id: 'sphere', toi: expect.closeTo(7.5, 5) })
+    expect(ray([-5, 2, 0.3], [1, 0, 0]))
+      .toEqual({ id: 'sphere', toi: expect.closeTo(5 - Math.sqrt(0.25 - 0.09), 5) })
+    expect(ray([2, 10, 0], [0, -1, 0])).toEqual({ id: 'floor', toi: expect.closeTo(9.95, 5) })
+    e.world.free()
   })
 })
 
@@ -349,7 +390,7 @@ describe('rotated boxes', () => {
         && Math.abs(local.z) < g.depth! / 2
     })
     const { solids } = v0Solids(ROTATED)
-    expectSameUnion(solids, result.manifest.colliders, 40_000, 7, inMeshes)
+    expectSameUnion(boxesOf(solids), result.manifest.colliders, 40_000, 7, inMeshes)
   })
 
   it('reject a box tilted into a walkable ramp (owner decision D12 a)', () => {
@@ -542,12 +583,216 @@ describe('partition', () => {
     fails([{ ...ok, rotation: [0, 0, 0, 2] }], 'solids[0].rotation', /unit quaternion/)
     fails([{ ...ok, layer: 'prop' }], 'solids[0].layer', /unknown layer 'prop'/)
     fails([{ ...ok, id: '' }], 'solids[0].id', /non-empty/)
-    // a fixed ball or cylinder of a v0 maze: the partitioner and the manifest have boxes only
-    const ball: V0SceneConfig = { objects: [{ name: 'ball', geometry: { type: 'sphere', radius: 2 },
-      physics: { enabled: true } }] }
-    expect(() => v0Solids(ball)).toThrow(
-      /objects\[0\]: a fixed ball: the collider partitioner takes boxes only .* no ball shape$/)
   })
+})
+
+// ---- balls and cylinders ----
+
+describe('balls and cylinders (owner decision DEC-052; ADR-0001 R5.2)', () => {
+  const ball = (id: string, radius: number, at: Vec3,
+    extra: Partial<RoundSolid> = {}): RoundSolid =>
+    ({ id, shape: { kind: 'ball', radius }, translation: at, rotation: IDENTITY, ...extra })
+  const cylinder = (id: string, radius: number, height: number, at: Vec3, rotation = IDENTITY,
+    extra: Partial<RoundSolid> = {}): RoundSolid => ({
+    id, shape: { kind: 'cylinder', halfHeight: height / 2, radius }, translation: at, rotation,
+    ...extra,
+  })
+  /** Rotation by `degrees` about +X or +Z: a cylinder's axis tilts that far from upright. */
+  const tilt = (degrees: number, axis: 0 | 2 = 0): Quat => {
+    const q: Quat = [0, 0, 0, Math.cos((degrees * Math.PI) / 360)]
+    q[axis] = Math.sin((degrees * Math.PI) / 360)
+    return q
+  }
+  const fails = (solids: unknown[], at: string, message: RegExp) => {
+    const error = thrown(() => partition({ solids: solids as Solid[] }))
+    expect(error).toBeInstanceOf(PartitionError)
+    expect((error as PartitionError).path).toBe(at)
+    expect((error as Error).message).toMatch(message)
+  }
+  const messageOf = (solids: unknown[]) =>
+    (thrown(() => partition({ solids: solids as Solid[] })) as Error).message
+
+  it('are one collider each, in the order of the solids, never split', () => {
+    const solids: Solid[] = [
+      box('floor', [200, 1, 200], [0, -0.5, 0]),
+      ball('ball', MAX_BALL_RADIUS, [100, 60, 0]),
+      box('wall', [81, 10, 1], [0, 5, 50]),
+      cylinder('pillar', 20, 40, [-50, 20, 0], IDENTITY, { layer: 'agentBarrier', enabled: false }),
+    ]
+    const p = partition({ solids })
+    expect(ids(p)).toEqual(['floor', 'ball', 'wall.1', 'wall.2', 'wall.3', 'pillar'])
+    expect(p.colliders[1]).toEqual({
+      id: 'ball', body: 'fixed', layer: 'world', shape: { kind: 'ball', radius: 60 },
+      translation: [100, 60, 0], rotation: IDENTITY, enabled: true, sources: ['ball'],
+      why: WHY.ball,
+    })
+    expect(p.colliders[5]).toEqual({
+      id: 'pillar', body: 'fixed', layer: 'agentBarrier',
+      shape: { kind: 'cylinder', halfHeight: 20, radius: 20 }, translation: [-50, 20, 0],
+      rotation: IDENTITY, enabled: false, sources: ['pillar'], why: WHY.cylinder,
+    })
+    // the shapes are copies
+    expect(p.colliders[1].shape).not.toBe((solids[1] as RoundSolid).shape)
+    expect(p.notes).toEqual([
+      'floor: walkable floor 200 x 1 x 200 not reachable from the side, so not capped (R5.1)',
+      'wall: sweepable box 81 x 10 x 1 split into 3 equal flush pieces of 27 x 10 x 1 (R5.2)',
+    ])
+    const manifest = buildManifest(p, { rapierVersion: RAPIER_VERSION, motion: MOTION })
+    expect(validateManifest(JSON.parse(JSON.stringify(manifest)))).toEqual(manifest)
+  })
+
+  it('reject a ball over radius 60 and a cylinder over 40 units across or high', () => {
+    expect(ids(partition({ solids: [ball('b', 60, [0, 60, 0]),
+      cylinder('c', 20, 40, [50, 20, 0])] }))).toEqual(['b', 'c'])
+    fails([ball('b', 60.001, [0, 0, 0])], 'solids[0].shape.radius', /radius 60\.001/)
+    expect(messageOf([ball('b', 60.001, [0, 0, 0])])).toBe('solids[0].shape.radius: a ball of '
+      + 'radius 60.001: balls are limited to radius 60, the largest tested in ADR-0001 Validation '
+      + '5 (R5.2), and are never split')
+    fails([cylinder('c', 20.001, 10, [0, 0, 0])], 'solids[0].shape.radius', /40\.002 across/)
+    expect(messageOf([cylinder('c', 20.001, 10, [0, 0, 0])])).toBe('solids[0].shape.radius: a '
+      + 'cylinder 40.002 across: cylinders are limited to 40 units across and high (ADR-0001 '
+      + 'R5.2), and are never split')
+    fails([cylinder('c', 1, 40.002, [0, 0, 0])], 'solids[0].shape.halfHeight',
+      /a cylinder 40\.002 high: cylinders are limited to 40 units across and high/)
+    // in a v0 maze, the error names the object
+    const big: V0SceneConfig = { objects: [{ name: 'big', geometry: { type: 'sphere', radius: 61 },
+      physics: { enabled: true } }] }
+    const error = thrown(() => v0Manifest(big, { rapierVersion: RAPIER_VERSION }))
+    expect(error).toBeInstanceOf(PartitionError)
+    expect((error as PartitionError).path).toBe('objects[0].shape.radius')
+    expect((error as Error).message).toMatch(/a ball of radius 61: balls are limited to radius 60/)
+  })
+
+  it('reject malformed shapes, naming the value', () => {
+    const b = ball('b', 1, [0, 0, 0])
+    fails([{ ...b, shape: { kind: 'cone', radius: 1 } }], 'solids[0].shape.kind',
+      /unknown shape 'cone' \(supported: ball, cylinder; a box gives 'halfExtents' instead\)/)
+    fails([{ ...b, shape: { kind: 'ball', radius: 0 } }], 'solids[0].shape.radius',
+      /greater than 0/)
+    fails([{ ...b, shape: { kind: 'ball', radius: NaN } }], 'solids[0].shape.radius', /finite/)
+    fails([{ ...b, shape: { kind: 'cylinder', radius: 1 } }], 'solids[0].shape.halfHeight',
+      /finite/)
+    fails([{ ...b, shape: null }], 'solids[0].shape', /must be an object/)
+    // a field the manifest's shape does not have, which buildManifest would reject later
+    fails([{ ...b, shape: { kind: 'ball', radius: 1, radiusTop: 1 } }], 'solids[0].shape',
+      /unknown field 'radiusTop'/)
+    fails([{ ...b, shape: { kind: 'cylinder', halfHeight: 1, radius: 1, height: 2 } }],
+      'solids[0].shape', /unknown field 'height'/)
+    fails([{ ...b, halfExtents: [1, 1, 1] }], 'solids[0]', /has both 'shape' .* and 'halfExtents'/)
+    fails([{ ...b, rotation: [0, 0, 0, 2] }], 'solids[0].rotation', /unit quaternion/)
+    fails([b, { ...b }], 'solids[1].id', /used twice/)
+  })
+
+  it('reject a cylinder turned so that a face is a walkable ramp (owner decision D12 a)', () => {
+    const turned = (rotation: Quat) => partition({ solids: [cylinder('c', 2, 10, [0, 5, 0],
+      rotation)] }).colliders[0]
+    // upright, lying (also turned about +Y) and tilted past walkable: no walkable ramp
+    for (const q of [IDENTITY, tilt(90), tilt(90, 2), eulerXYZToQuaternion([0, 0.5, Math.PI / 2]),
+      tilt(30.1), tilt(45), tilt(59.9)]) {
+      expect(turned(q).why).toBe(WHY.cylinder)
+    }
+    // its top face tilted 30 degrees or less; the top of its side, lying 30 degrees or less from
+    // level
+    const ramp = (degrees: number) => [cylinder('c', 2, 10, [0, 5, 0], tilt(degrees))]
+    for (const [degrees, message] of [
+      [20, /tilted 20\.000 degrees from upright, so its top face is a walkable ramp/],
+      [29.9, /tilted 29\.900 degrees from upright/],
+      [0.0005, /tilted 0\.000500 degrees from upright/],
+      [80, /axis is tilted 10\.000 degrees from level, so the top of its side is a walkable ramp/],
+      [60.1, /tilted 29\.900 degrees from level/],
+      [89.9995, /tilted 0\.000500 degrees from level/],
+    ] as const) {
+      fails(ramp(degrees), 'solids[0].rotation', message)
+    }
+    // a quarter turn given in radians to 5 digits (1.5708), as for a box: the message says so
+    expect(messageOf([cylinder('c', 2, 10, [0, 5, 0], eulerXYZToQuaternion([0, 0, 1.5708]))]))
+      .toMatch(new RegExp('tilted 0\\.000210 degrees from level, .* walkable ramp; .*; a cylinder '
+        + 'counts as upright or lying only if its axis is within 0\\.000081 degrees of vertical '
+        + 'or level, so give quarter turns exactly$'))
+    expect(messageOf(ramp(20))).toBe('solids[0].rotation: a cylinder tilted 20.000 degrees from '
+      + 'upright, so its top face is a walkable ramp; walkable ramps are not supported in v1.0-rc '
+      + '(owner decision D12 a; ADR-0001 R5.3, phase 2)')
+    expect(messageOf(ramp(80))).toBe('solids[0].rotation: a cylinder whose axis is tilted 10.000 '
+      + 'degrees from level, so the top of its side is a walkable ramp; walkable ramps are not '
+      + 'supported in v1.0-rc (owner decision D12 a; ADR-0001 R5.3, phase 2)')
+  })
+
+  it("count a ball's and a cylinder's walkable top as ground from which a box's side is reached",
+    () => {
+      // a floor 100 long, top at 0, from z -10 to 10; beside it, at z > 10, a round solid
+      const high = box('high', [100, 1, 20], [0, -0.5, 0])
+      const split = ['high.1', 'high.2', 'high.3']
+      const next = (round: RoundSolid) => ids(partition({ solids: [high, round] })).slice(0, -1)
+      const cos30 = Math.cos(Math.PI / 6)
+      // an upright cylinder whose top lies 5 or 0.27 lower, touching the floor's side or 1.01 away
+      expect(next(cylinder('p', 5, 10, [0, -10, 15]))).toEqual(split)
+      expect(next(cylinder('p', 5, 10, [0, -5.27, 15]))).toEqual(['high'])
+      expect(next(cylinder('p', 5, 10, [0, -10, 16.01]))).toEqual(['high'])
+      expect(next(cylinder('p', 5, 10, [0, -10, 15.99]))).toEqual(split)
+      // a ball: its lowest walkable point, radius x cos 30 above its centre, 0.29 or 0.27 lower
+      expect(next(ball('b', 10, [0, -10 * cos30 - 0.29, 15]))).toEqual(split)
+      expect(next(ball('b', 10, [0, -10 * cos30 - 0.27, 15]))).toEqual(['high'])
+      // a lying cylinder's side: walkable from radius x cos 30 above its axis
+      expect(next(cylinder('log', 2, 10, [0, -2 * cos30 - 0.29, 12], tilt(90, 2)))).toEqual(split)
+      expect(next(cylinder('log', 2, 10, [0, -2 * cos30 - 0.27, 12], tilt(90, 2))))
+        .toEqual(['high'])
+      // a cylinder tilted 45 degrees has no walkable face
+      expect(next(cylinder('p', 2, 10, [0, -20, 14], tilt(45)))).toEqual(['high'])
+      // a cylinder 10 long lying along x beyond the floor's end (x 50): its horizontal bounding
+      // circle, of radius 5 + 2 about its centre, within 1 of the floor or not
+      const log = (x: number) => cylinder('log', 2, 10, [x, -2 * cos30 - 0.29, 0], tilt(90, 2))
+      expect(next(log(57.99))).toEqual(split)
+      expect(next(log(58.01))).toEqual(['high'])
+    })
+
+  it('bridge v0 balls and cylinders: rotated as their meshes, radiusTop, dynamic made fixed',
+    async () => {
+      const { manifest, notes } = v0Manifest(ROUND, { rapierVersion: RAPIER_VERSION })
+      expect(ids(manifest)).toEqual(['floor', 'ball', 'log', 'pillar', 'boulder'])
+      const [, ballC, log, pillar, boulder] = manifest.colliders
+      expect(ballC.shape).toEqual({ kind: 'ball', radius: 3 })
+      expect(log.shape).toEqual({ kind: 'cylinder', halfHeight: 15, radius: 2 })
+      expect(pillar.shape).toEqual({ kind: 'cylinder', halfHeight: 5, radius: 2 })
+      expect(boulder).toMatchObject({ shape: { kind: 'ball', radius: 1 }, translation: [0, 5, 20],
+        why: WHY.ball })
+      expect([ballC, pillar, boulder].map((c) => c.rotation))
+        .toEqual([IDENTITY, IDENTITY, IDENTITY])
+      // the log turned as three.js turns its mesh, exactly
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 30))
+      mesh.rotation.set(0, Math.PI / 6, Math.PI / 2)
+      const q = mesh.quaternion
+      log.rotation.forEach((v, k) => expect(Object.is(v, [q.x, q.y, q.z, q.w][k])).toBe(true))
+      expect(notes).toEqual([
+        'log: rotated as its mesh; v0.3 dropped the rotation (PythonCustomScene.vue:464-468)',
+        "pillar: a cylinder of radius 2 (radiusTop), as v0.3's collider "
+          + '(PythonCustomScene.vue:486-489); its mesh has radiusBottom 3',
+        'objects[4] (boulder): a dynamic ball, made fixed where v0.3 created it, at (0, 5, 20); in '
+          + 'v0.3 it fell under gravity -500. v1.0 builds fixed colliders only (ADR-0001, '
+          + 'amendment of 2026-10-09, item 5, from plan decision D11 v), and the maze migrator '
+          + '(TS-10) does the same',
+        "gravity -981, ADR-0001 R3's default; v0.3's ball fell under -500 "
+          + '(PythonCustomScene.vue:623)',
+        "fall 'gravity': the agent falls off open edges, as v0.3's ball did",
+        'floor: walkable floor 80 x 1 x 80 not reachable from the side, so not capped (R5.1)',
+      ])
+      // in Rapier, rays with the agent groups meet the analytic surfaces: the log's top 4 high
+      // along its axis (-cos 30, 0, sin 30) through (-10, 2, 0), the pillar's side at radius 2
+      await RAPIER.init()
+      const world = instantiate(RAPIER, manifest)
+      const ray = (origin: Vec3, dir: Vec3) => {
+        const h = world.world.castRay(new RAPIER.Ray({ x: origin[0], y: origin[1], z: origin[2] },
+          { x: dir[0], y: dir[1], z: dir[2] }), 1000, true,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUPS.agent)
+        return h && { id: world.entries.get(h.collider.handle)!.id, toi: h.timeOfImpact }
+      }
+      const along = (d: number): Vec3 => [-10 - d * Math.cos(Math.PI / 6), 10, d / 2]
+      expect(ray(along(12), [0, -1, 0])).toEqual({ id: 'log', toi: expect.closeTo(6, 4) })
+      expect(ray(along(-14), [0, -1, 0])).toEqual({ id: 'log', toi: expect.closeTo(6, 4) })
+      expect(ray(along(16), [0, -1, 0])).toEqual({ id: 'floor', toi: expect.closeTo(10, 4) })
+      expect(ray([-10, 5, -20], [1, 0, 0])).toEqual({ id: 'pillar', toi: expect.closeTo(8, 4) })
+      expect(ray([10, 20, 0], [0, -1, 0])).toEqual({ id: 'ball', toi: expect.closeTo(14, 4) })
+      world.world.free()
+    })
 })
 
 // ---- manifest and hash ----
@@ -588,6 +833,7 @@ describe('manifest hash', () => {
     ...mazes.map((m) => [m.name, readMaze(m)]),
     ['rotated', ROTATED],
     ['turned', TURNED],
+    ['round', ROUND],
   ])
   const job = { rapierVersion: RAPIER_VERSION, configs }
   let node: Record<string, ManifestResult>
