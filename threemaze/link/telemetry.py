@@ -68,7 +68,7 @@ class Telemetry:
         self._window: deque[tuple[int, int]] = deque()   # (t_host_ns, t_dev_us), last second
         self.frames = 0
         self.late_frames = 0
-        self.unjudged_frames = 0     # intervals dropped while waiting for the period (> MAX_WAITING)
+        self.unjudged_frames = 0     # intervals dropped while waiting for the period
         self._last_frame: tuple[int, int] | None = None  # (frame index, t_raf_us)
         self._waiting: list[int] = []
         self._refresh_period_us: float | None = None

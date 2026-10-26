@@ -403,7 +403,8 @@ def utf8_output() -> None:
                 reconfigure(encoding="utf-8", errors="backslashreplace", line_buffering=True)
 
 
-def main(argv: list[str] | None = None, process_class: type[RuntimeProcess] = RuntimeProcess) -> int:
+def main(argv: list[str] | None = None,
+         process_class: type[RuntimeProcess] = RuntimeProcess) -> int:
     utf8_output()
     args = parse_args(argv)
     handler = logging.StreamHandler(sys.stdout) if sys.stdout is not None else logging.NullHandler()
