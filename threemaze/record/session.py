@@ -3,16 +3,16 @@ schema/session-v1.schema.json).
 
 One JSON object, rewritten whole and atomically (a temporary file, fsync, then a rename over the
 old one) whenever it changes: when the session is armed, at each change of state, when the motion
-worker says hello, when the renderer reports ready, and a last time once the session has ended and
-the recorder has closed its files. A reader never sees half a record.
+worker says hello, when the renderer reports ready, at each session alarm, and a last time once the
+session has ended and the recorder has closed its files. A reader never sees half a record.
 
 Who waits for the disk: the first record, each change of state and the last record are written by
-the thread that makes them (the runtime's). What arrives from elsewhere (the hello and the ready
-report from the link server, the rig information and the build from the launcher) is written a
-moment later by the record's own thread, so that the link server never waits for an fsync, nor for
-a rename that Windows refuses while a virus scanner has the file open: its event loop also carries
-the samples and the heartbeats, and a stall of about 80 ms trips the motion worker's watchdog
-(link protocol, B1 and B2).
+the thread that makes them (the runtime's). What arrives from elsewhere (the hello, the ready
+report and the alarms from the link server, the rig information and the build from the launcher)
+is written a moment later by the record's own thread, so that the link server never waits for an
+fsync, nor for a rename that Windows refuses while a virus scanner has the file open: its event
+loop also carries the samples and the heartbeats, and a stall of about 80 ms trips the motion
+worker's watchdog (link protocol, B1 and B2).
 
 `status` says whether the session was closed properly:
 
@@ -38,8 +38,9 @@ device's identity, protocol profile and guarantee level (device protocol v1, sec
 motion worker's versions from its hello (link protocol, C5: Electron, Chromium, V8, three.js,
 Rapier, Ajv); the render host and its warm-up report (render.report ready); the rig-information
 probe's displays and GPU (plan item REN-1, when the launcher passes them); the build kind and
-dist hash (REN-26, idem); the free-disk check; the recorder's summary. The subject is open (owner
-decision D16): `subject` stays null until it is decided and entered (plan items DPR-08b, TS-29).
+dist hash (REN-26, idem); the free-disk check; every session alarm; the recorder's summary. The
+subject is open (owner decision D16): `subject` stays null until it is decided and entered (plan
+items DPR-08b, TS-29).
 """
 import importlib.metadata
 import json
@@ -241,6 +242,14 @@ def _anchor(anchor: ClockAnchor | None) -> dict[str, Any] | None:
     return None if anchor is None else {"perf_ns": anchor.perf_ns, "wall_utc": anchor.wall_utc}
 
 
+def alarm_entry(alarm: Mapping[str, Any]) -> dict[str, Any]:
+    """A session alarm ({t_ns, source, reason, **fields}) as session.json's alarms and the alarm
+    event of events.jsonl hold it: t_host_ns, source, reason, and the other fields as data."""
+    data = {key: value for key, value in alarm.items() if key not in ("t_ns", "source", "reason")}
+    return {"t_host_ns": alarm["t_ns"], "source": alarm["source"], "reason": alarm["reason"],
+            "data": data}
+
+
 # --- the record -----------------------------------------------------------------------------------
 
 class SessionRecord:
@@ -250,8 +259,8 @@ class SessionRecord:
         open()            take the lock, write the first record, start the record's thread
         state_changed()   a change of state, written before it returns (the runtime's thread)
         update()          new sections, also through client_hello(), render_ready(),
-                          set_rig_info() and set_build(): returns at once, and the record's thread
-                          writes the record a moment later
+                          set_alarms(), set_rig_info() and set_build(): returns at once, and the
+                          record's thread writes the record a moment later
         flush()           wait until every update made so far is on disk
         finish()          the last record, written before it returns; then the lock is released.
                           An update that arrives later is logged and not recorded.
@@ -293,6 +302,7 @@ class SessionRecord:
             "build": {"kind": None, "dist_sha256": None},
             "preflight": None,
             "crashed_sessions": [],
+            "alarms": [],
             "recording": None,
         }
         self.closed = False
@@ -395,6 +405,11 @@ class SessionRecord:
         render.setdefault("fallback_reason", None)
         render["t_host_ns"] = t_host_ns
         self.update(render=render)
+
+    def set_alarms(self, alarms: list[Mapping[str, Any]]) -> None:
+        """Every session alarm so far, as Session.raise_alarm keeps them ({t_ns, source, reason}
+        and the fields of its source): t_host_ns, source, reason and data."""
+        self.update(alarms=[alarm_entry(alarm) for alarm in alarms])
 
     def set_rig_info(self, info: Mapping[str, Any]) -> None:
         """What `npm run rig:info` (plan item REN-1) found on this computer: the displays, the

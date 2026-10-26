@@ -28,11 +28,21 @@ closed.
 The session record (plan item DPR-08a, threemaze/record/session.py) is written when the session
 folder exists, at each change of state, and a last time once the recorder is closed: status
 running until then, complete or aborted after. `record` takes what reaches the runtime later,
-from any thread and without waiting for the disk: the motion worker's hello
-(record.client_hello), the renderer's ready report (passed on by the recorder), the
-rig-information probe (record.set_rig_info) and the build (record.set_build). Before it creates
-its folder, a session looks for sessions of its data root that a runtime left running when it
-ended, marks them crashed and names them in `crashed_sessions`.
+from any thread and without waiting for the disk: the motion worker's hello (client_hello, which
+keeps a hello that comes before the session is armed until the record exists), the renderer's
+ready report (passed on by the recorder), the rig-information probe (record.set_rig_info) and the
+build (record.set_build). Before it creates its folder, a session looks for sessions of its data
+root that a runtime left running when it ended, marks them crashed and names them in
+`crashed_sessions`.
+
+Session alarms (raise_alarm, for example from the link server) go to the session record's
+`alarms` and to events.jsonl as `alarm` events, as they are raised; one raised before the session
+is armed, once the record and the recorder exist.
+
+When the session ends, its listeners may finish their own part first (before_recording_closes,
+at most END_WAIT_S in all): the link server sends the motion worker the last samples and takes
+their poses, so that these, and the alarms the end raises, are recorded before the recorder
+closes its files.
 
 An invalid rig file fails in configure(), so nothing is opened or written for it. A failure
 while arming (a device that does not open, a data root that cannot be created) aborts the
@@ -51,6 +61,7 @@ import asyncio
 import contextlib
 import logging
 import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -62,7 +73,7 @@ from ..core.clock import ClockAnchor, SessionClock
 from ..core.records import DeviceSample
 from ..core.states import InvalidTransition, SessionState, StateMachine, Transition
 from ..record.recorder import SessionRecorder, disk_preflight
-from ..record.session import SessionRecord, find_crashed_sessions, mark_crashed
+from ..record.session import SessionRecord, alarm_entry, find_crashed_sessions, mark_crashed
 from ..record.session_dir import (check_session_id, create_session_dir, default_session_id,
                                   write_rig_copy)
 
@@ -79,6 +90,9 @@ TASK_KINDS = ("declarative",)
 # How long the end of a session waits for its event loop to deliver the batches read before the
 # devices closed, so that their samples reach the recorder before it closes its files
 LOOP_WAIT_S = 5.0
+# How long, then, it waits for its listeners to finish their part of the end (the link server's:
+# the last samples to the motion worker, their poses, the final state)
+END_WAIT_S = 5.0
 # Samples the recorder refuses are each logged; this many are also named in warning events
 MAX_UNRECORDED_WARNINGS = 10
 
@@ -127,6 +141,8 @@ class Session:
         self.anchors: dict[str, ClockAnchor] = {}     # state -> clocks read at the transition
         self.failures: list[DeviceFailure] = []       # device errors while stopping or aborting
         self.alarms: list[dict[str, Any]] = []         # raise_alarm(), for the session record
+        self.client: tuple[dict, int | None] | None = None  # the motion worker's hello, t_host_ns
+        self._lock = threading.Lock()  # alarms and client against record and recorder appearing
         self.abort_reason: str | None = None
         self.recorder: SessionRecorder | None = None  # from arming until the session has ended
         self.recording: dict | None = None            # the recorder's summary, once closed
@@ -216,12 +232,44 @@ class Session:
     def raise_alarm(self, source: str, reason: str, **fields: Any) -> dict[str, Any]:
         """Record a session alarm: something that puts the session's data at risk and that the
         operator must see, such as samples the motion worker does not take as fast as they come
-        (plan item DPR-06b). The session goes on and keeps the alarm for its record (plan item
-        DPR-08a); acting on alarms is the watchdog's (plan item DPR-11)."""
+        (plan item DPR-06b). The session goes on; the alarm goes to the session record's alarms
+        and to events.jsonl (an alarm event), now if the session is armed, else once it is.
+        Acting on alarms is the watchdog's (plan item DPR-11). Any thread; never waits for the
+        disk."""
         alarm = {"t_ns": self.clock.now_ns(), "source": source, "reason": reason, **fields}
-        self.alarms.append(alarm)
+        with self._lock:
+            self.alarms.append(alarm)
+            recorder = self.recorder
+            if self.record is not None:  # under the lock: the latest list is the last update
+                self._record_alarms(self.record, self.alarms)
         log.error("session %s: alarm from %s: %s", self.session_id or "-", source, reason)
+        if recorder is not None:
+            self._record_alarm(recorder, alarm)
         return alarm
+
+    def _record_alarm(self, recorder: SessionRecorder, alarm: dict[str, Any]) -> None:
+        entry = alarm_entry(alarm)
+        try:
+            recorder.event("runtime", "alarm", t_host_ns=entry["t_host_ns"], data={
+                "source": entry["source"], "reason": entry["reason"], **entry["data"]})
+        except Exception as exc:  # noqa: BLE001 - the alarm is logged and in the record
+            log.error("session %s: an alarm event was not recorded: %r", self.session_id, exc)
+
+    def _record_alarms(self, record: SessionRecord, alarms: list[dict[str, Any]]) -> None:
+        try:
+            record.set_alarms(alarms)
+        except Exception as exc:  # noqa: BLE001
+            log.error("session %s: the alarms were not recorded in session.json: %r",
+                      self.session_id, exc)
+
+    def client_hello(self, data: dict[str, Any], t_host_ns: int | None = None) -> None:
+        """The motion worker's hello (link protocol, C5: its versions), for the session record:
+        recorded now if the record exists, else when the session is armed. Any thread."""
+        with self._lock:
+            self.client = (dict(data), t_host_ns)
+            record = self.record
+        if record is not None:
+            record.client_hello(data, t_host_ns)
 
     def motion_link_device(self) -> dict[str, Any] | None:
         """The motion device's profile and guarantee level as the link protocol's welcome gives
@@ -389,7 +437,13 @@ class Session:
                                  write=False)
         record.update(crashed_sessions=list(self.crashed_sessions), write=False)
         record.open()
-        self.record = record
+        with self._lock:  # what came before: the hello and alarms raised while configured
+            self.record = record
+            client = self.client
+            if self.alarms:  # under the lock, as in raise_alarm, so no later alarm is overtaken
+                self._record_alarms(record, self.alarms)
+        if client is not None:
+            record.client_hello(*client)
 
     def _describe_devices(self) -> dict[str, dict]:
         """Each opened device as the session record states it: its roles, then its driver's
@@ -419,13 +473,18 @@ class Session:
         else:
             log.warning("session %s: device %s states no sample period, so the free disk space"
                         " was not checked", self.session_id, name)
-        self.recorder = SessionRecorder(self.dir, n_axes=n_axes, seq_source=info.get("seq_source"),
-                                        clock=self.clock, on_ready=self.record.render_ready)
+        recorder = SessionRecorder(self.dir, n_axes=n_axes, seq_source=info.get("seq_source"),
+                                   clock=self.clock, on_ready=self.record.render_ready)
         for name in self.crashed_sessions:
-            self.recorder.event("runtime", "warning", data={
+            recorder.event("runtime", "warning", data={
                 "code": "crashed_session", "session": name,
                 "message": "a session of this data root was left running by a runtime that ended;"
                            " it is marked crashed"})
+        with self._lock:  # alarms raised before: recorded here, later ones by raise_alarm
+            self.recorder = recorder
+            earlier = list(self.alarms)
+        for alarm in earlier:
+            self._record_alarm(recorder, alarm)
 
     def _record_samples(self, records: list) -> None:
         """One samples.tsv row for each sample of a batch of the motion device, as the batch
@@ -474,11 +533,26 @@ class Session:
             log.error("session %s: the event loop did not run within %g s; device batches it still"
                       " holds are not recorded", self.session_id, LOOP_WAIT_S)
 
+    def _wait_for_listeners(self) -> None:
+        """Before the recorder closes: each listener with before_recording_closes(session,
+        timeout_s) finishes its part of the end of the session, END_WAIT_S at most in all."""
+        deadline = time.monotonic() + END_WAIT_S
+        for listener in list(self.listeners):
+            wait = getattr(listener, "before_recording_closes", None)
+            if wait is None:
+                continue
+            try:
+                wait(self, max(0.0, deadline - time.monotonic()))
+            except Exception:  # noqa: BLE001 - closing the files must go on
+                log.exception("session %s: listener %r failed before the recording closed",
+                              self.session_id, listener)
+
     def _close_recording(self) -> None:
         """Close the recorder, then write the last session record (complete or aborted) and
         release its lock; once, and never raises (a failure goes into the summary's errors)."""
         if self.recorder is not None and self.recording is None:
             self._wait_for_loop()
+            self._wait_for_listeners()
             try:
                 self.recording = self.recorder.close()
             except Exception as exc:  # noqa: BLE001 - ending the session must not fail here

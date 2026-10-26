@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Hardware-free end-to-end bench for three-maze (Windows). See test/e2e/README.md.
 //
-//   node test/e2e/run.mjs                      default: sim, s1, s2, lifecycle (about 60 s with a GPU)
+//   node test/e2e/run.mjs                      default: sim, s1, s2, lifecycle, lifecycle_v1 (about 80 s
+//                                              with a GPU)
 //   node test/e2e/run.mjs --only s1,lifecycle  pick scenarios (--only all: every scenario)
 //   node test/e2e/run.mjs --list               list the scenarios
 //
@@ -52,7 +53,7 @@ const SELFTEST = path.join(E2E_DIR, 'sim_selftest', 'selftest_sim.py')
 const SCENE_ID = 'serial_custom_e2e_hallway04'
 const OUT_MARKER = '.three-maze-e2e' // marks a folder as a bench output folder, so it may be reused
 const APP_PORT = 8765 // the session backend (backend/src/main.py main())
-const LIFECYCLE_PORT = 8795 // lifecycle/child_backend.py
+const LIFECYCLE_PORT = 8795 // lifecycle/child_backend.py and lifecycle/child_runtime.py
 const MAZE = path.join(REPO_ROOT, 'public', 'mazes', 'Hallway04', 'Hallway04.json')
 
 const SCENARIOS = {
@@ -60,6 +61,7 @@ const SCENARIOS = {
   s1: { kind: 'session', default: true, duration: 20, minRewards: 2, maxDuration: 90, check: checkSessionOk, about: 'simulated Teensy: hallway04 runs, trials and rewards, outputs at 0 V, data file closed, graceful quit' },
   s2: { kind: 'session', default: true, duration: 10, simEnv: { THREEMAZE_SIM_SERIAL: 'missing' }, check: checkSessionMissingTeensy, about: 'missing Teensy (COM3): error overlay, no experiment_start, graceful quit' },
   lifecycle: { kind: 'lifecycle', default: true, about: 'Electron quit, double quit, crash, crash with hung cleanup (watchdog), quit with hung cleanup (kill path)' },
+  lifecycle_v1: { kind: 'lifecycle', runtime: 'v1', default: true, about: 'the five lifecycle cases against the v1 rig runtime (threemaze/runtime/process.py) running a session on the simulated rig' },
   close: { kind: 'session', default: false, duration: 16, minRewards: 1, maxDuration: 60, quitPath: 'close-window', check: checkSessionOk, about: 'S1, but quit by closing the scene window (window-all-closed)' },
   crash: { kind: 'session', default: false, duration: 30, crashAtS: 18, check: checkSessionCrash, about: 'Electron killed mid-session: the detached backend zeroes the valve and closes its files by itself' },
   t35: { kind: 'session', default: false, duration: 48, simEnv: { THREEMAZE_SIM_OPEN_DELAY_S: '35' }, check: checkSessionRegisterTimeout, about: 'registration outlasts the 30 s timeout: overlay, and the late experiment is stopped' }
@@ -156,7 +158,7 @@ if (!fs.existsSync(MAZE)) fail(`maze not found: ${MAZE}`)
 {
   const needed = []
   if (selected.some(n => SCENARIOS[n].kind === 'session')) needed.push(APP_PORT)
-  if (selected.includes('lifecycle')) needed.push(LIFECYCLE_PORT)
+  if (selected.some(n => SCENARIOS[n].kind === 'lifecycle')) needed.push(LIFECYCLE_PORT)
   for (const port of needed) {
     const taken = await portTaken(port)
     if (taken) fail(`port ${port} is in use (${taken}): close three-maze first (or another e2e run), then run again`)
@@ -334,21 +336,24 @@ async function runSession (name, spec, ctx) {
   return { checks: spec.check(F, { minTrials: spec.minRewards ?? 1, softwareGl: args.softwareGl }), facts: sessionFacts(F) }
 }
 
-async function runLifecycle (name) {
+async function runLifecycle (name, spec) {
   const all = []
   const facts = []
+  const runtime = spec.runtime || 'v03'
   for (const c of LIFECYCLE_CASES) {
     const dir = path.join(runDir, name, c.name)
     fs.mkdirSync(dir, { recursive: true })
     const readyFile = path.join(dir, 'monitor.ready')
-    const runner = { case: c.name }
+    const runner = { case: c.name, runtime }
     const env = childEnv({
       MODE: c.mode,
       ...(c.hang ? { HANG: '1' } : {}),
       LOG: path.join(dir, 'lifecycle.log'),
       MARKER: path.join(dir, 'marker.txt'),
       WAIT_FOR_FILE: readyFile,
-      PYTHONPYCACHEPREFIX: PYCACHE
+      PYTHONPYCACHEPREFIX: PYCACHE,
+      // The v1 runtime records its session under DATA_DIR (lifecycle/child_runtime.py)
+      ...(runtime === 'v1' ? { RUNTIME: 'v1', DATA_DIR: path.join(dir, 'data') } : {})
     })
     const electron = startLogged(`electron lifecycle ${c.name}`, ELECTRON, [LIFECYCLE_HARNESS], { logFile: path.join(dir, 'electron.stdio.log'), env })
     if (!electron.pid) fail(`could not start Electron: ${JSON.stringify(await electron.exited)}`)
@@ -365,8 +370,10 @@ async function runLifecycle (name) {
       runner.monitor_killed_by_runner = true
       stopTree(monitor)
     }
+    // Nothing of this case may still hold the backend's port (the next case binds it again)
+    runner.port_taken_after = await portTaken(LIFECYCLE_PORT)
     fs.writeFileSync(path.join(dir, 'runner.json'), JSON.stringify(runner, null, 2))
-    const L = analyzeLifecycle(dir)
+    const L = analyzeLifecycle(dir, runtime)
     for (const ch of checkLifecycle(c.name, L)) all.push({ ...ch, name: `${c.name}: ${ch.name}` })
     facts.push(`${c.name}: ${lifecycleFacts(L)}`)
   }
@@ -425,7 +432,7 @@ try {
     fs.rmSync(path.join(runDir, name), { recursive: true, force: true }) // an earlier run's, in a reused --out
     let res
     if (spec.kind === 'selftest') res = await runSelftest(name)
-    else if (spec.kind === 'lifecycle') res = await runLifecycle(name)
+    else if (spec.kind === 'lifecycle') res = await runLifecycle(name, spec)
     else res = await runSession(name, spec, ctx)
     // A known failure (a check that fails on a known product defect where that defect is expected,
     // see checks.mjs) is reported on its own line and in results.json, but does not fail the scenario

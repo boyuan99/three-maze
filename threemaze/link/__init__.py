@@ -5,6 +5,7 @@
     server.py    the runtime's WebSocket server: handshake, heartbeats, session state, the sample
                  stream to the motion worker, poses and events received and logged (DPR-06b)
     stream.py    the ordered, lossless sample queue with its session alarm (DPR-06b)
+    telemetry.py the numbers session.state carries to the control window every 100 ms (DPR-20)
     receive.py   reading a client's frames as a tolerant receiver, with a fast path (DPR-06b)
     log.py       <session>/link.jsonl (DPR-06b)
 """

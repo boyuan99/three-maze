@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from .tables import Column, TableSpec
 
 FORMAT = "three-maze-session"
-FORMAT_VERSION = "1.0.0-draft.1"
+FORMAT_VERSION = "1.0.0-draft.2"
 
 SAMPLES = "samples.tsv"
 POSES = "pose.tsv"

@@ -207,6 +207,24 @@ looped, scripted B1-like trajectory at 20 samples per second (running bouts at 1
 twice that; the turn rate and the timing are illustrative, not measured. A recorded stream of the
 owner's device replaces it if one is captured (D6): set its trajectory to `replay`.
 
+## Running a session
+
+```sh
+.venv/Scripts/python -m threemaze.runtime.process --rig rigs/sim.json --experiment hallway04 --world hallway --start now
+```
+
+runs one session of a rig file in the rig runtime's own process (plan item DPR-06c): it configures
+the session, prints `WebSocket server ready on port <N>` once the link server listens (from 8765
+on, the port Electron's launcher looks for), arms the session, starts it when the motion worker
+connects (or at once with `--start now`) and records it under the rig file's `dataRoot`
+(`--data-root` replaces it). Started as Electron's launcher starts it, with a pipe as stdin and
+`THREEMAZE_PARENT_PIPE=1`, it ends the session when the line `shutdown` arrives on that pipe (a
+running session completes) and aborts it when the pipe breaks (the launcher exited or crashed);
+without them it reads nothing from stdin. Ctrl+C aborts the session. Once a shutdown is
+requested the process exits within 10 s however the cleanup goes.
+`threemaze/runtime/process.py` lists the options, the exit codes and the lifecycle; Electron
+starts it from plan item TS-19a on.
+
 ## Later in phase 1
 
 Plan items that extend this format: the `lick` role (DPR-25), the legacy-v0.3 profile of the

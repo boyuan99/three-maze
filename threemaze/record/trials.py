@@ -61,6 +61,10 @@ class TrialTable:
         self._rewards: dict[int, _Reward] = {}   # cmd_id -> reward request
         self.rows = 0
         self.rewards_outside_trials = 0
+        # For the control window's telemetry (threemaze/link/telemetry.py)
+        self.trials_ended = 0         # trial_end events accepted
+        self.rewards_requested = 0    # reward requests accepted
+        self.rewards_done = 0         # of them, those whose outcome is done
         self.warnings: list[str] = []
         self.warning_count = 0
 
@@ -98,6 +102,7 @@ class TrialTable:
                            " ignored")
                 return
             trial.end, trial.outcome = self._stamp(record), data["outcome"]
+            self.trials_ended += 1
             if self._open == index:
                 self._open = None
             self._last_ended = index
@@ -111,6 +116,7 @@ class TrialTable:
                 return
             index = self._owner(record.get("trial"))
             self._rewards[cmd_id] = _Reward(index, record["width_us"])
+            self.rewards_requested += 1
             if index is None:
                 self.rewards_outside_trials += 1
             else:
@@ -120,6 +126,8 @@ class TrialTable:
             if reward is None or reward.outcome is not None:
                 return  # not a reward request, or a late outcome: commands.jsonl keeps it
             reward.outcome = record["outcome"]
+            if reward.outcome == "done":
+                self.rewards_done += 1
             if reward.outcome in ("done", "truncated"):
                 reward.delivered_us = record.get("width_us")
             self._write_ready()

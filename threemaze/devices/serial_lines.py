@@ -545,6 +545,12 @@ class SerialLineSource(InputDevice, OutputDevice):
         """The motion device's entry of the link protocol's welcome, once the device is open."""
         return self.profile.link_device() if self.profile is not None else None
 
+    def counters(self) -> dict[str, int] | None:
+        """The profile's counters so far (device-v1.md section 8.3), for the control window's
+        telemetry (threemaze/link/telemetry.py); None before the device is opened. A copy, read
+        from any thread while the reader thread counts."""
+        return dict(self.profile.counters) if self.profile is not None else None
+
     # --- the Host interface the profile uses --------------------------------------------------
 
     def write(self, data: bytes) -> None:

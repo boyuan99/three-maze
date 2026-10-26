@@ -1122,15 +1122,20 @@ export function sessionFacts (F) {
 }
 
 // ---------------------------------------------------------------- lifecycle
-export function analyzeLifecycle (dir) {
+// runtime: 'v03' (lifecycle/child_backend.py, the step-0 backend) or 'v1' (lifecycle/child_runtime.py,
+// the v1 rig runtime running a session on the simulated rig, plan item DPR-06c)
+const V1_SESSION = 'lifecycle' // the session id child_runtime.py gives its session
+const V1_TABLES = ['samples.tsv', 'pose.tsv', 'events.jsonl', 'commands.jsonl', 'trials.tsv', 'frames.tsv', 'longtasks.jsonl']
+
+export function analyzeLifecycle (dir, runtime = 'v03') {
   const mon = readJson(path.join(dir, 'monitor.json'), null)
   const runner = readJson(path.join(dir, 'runner.json'), {})
   const log = readText(path.join(dir, 'lifecycle.log')).split(/\r?\n/).filter(Boolean)
   const marker = readText(path.join(dir, 'marker.txt')).split(/\r?\n/).filter(Boolean).map(l => l.replace(/^\S+ pid=\d+ /, ''))
   const at = (re) => log.findIndex(l => re.test(l))
   const msOf = (re) => { const l = log.find(x => re.test(x)); const m = l && /\+(\d+)ms\]/.exec(l); return m ? Number(m[1]) : null }
-  return {
-    dir, monitor: mon, runner, log, marker, proc: processFacts(mon),
+  const L = {
+    dir, runtime, monitor: mon, runner, log, marker, proc: processFacts(mon),
     idx: {
       launch: at(/launch pythonw\.exe detached=true/),
       quit1: at(/app\.quit\(\) #1/),
@@ -1142,10 +1147,49 @@ export function analyzeLifecycle (dir) {
     willQuitCount: log.filter(l => /will-quit/.test(l)).length,
     quit1Ms: msOf(/app\.quit\(\) #1/),
     willQuitMs: msOf(/will-quit/),
-    terminateBegin: marker.filter(l => l === 'terminate begin').length,
-    terminateEnd: marker.filter(l => l === 'terminate end').length,
-    mainReturned: marker.includes('main returned'),
     startedPythonw: marker.some(l => /^started exe=pythonw\.exe/.test(l))
+  }
+  if (runtime === 'v1') {
+    // The cleanup's begin and end: the end of the session, which closes its files (child_runtime.py)
+    L.terminateBegin = marker.filter(l => l.startsWith('shutdown begin ')).length
+    L.terminateEnd = marker.filter(l => l.startsWith('shutdown end ')).length
+    L.mainReturned = marker.some(l => l.startsWith('main returned '))
+    L.v1 = v1Session(dir, marker, log)
+  } else {
+    L.terminateBegin = marker.filter(l => l === 'terminate begin').length
+    L.terminateEnd = marker.filter(l => l === 'terminate end').length
+    L.mainReturned = marker.includes('main returned')
+  }
+  return L
+}
+
+// What the v1 runtime left: its port report, how it ended the session, and the session folder
+function v1Session (dir, marker, log) {
+  const value = (prefix) => { const l = marker.find(x => x.startsWith(prefix)); return l === undefined ? null : l.slice(prefix.length) }
+  const folder = path.join(dir, 'data', V1_SESSION)
+  const record = readJson(path.join(folder, 'session.json'), null)
+  const tables = {}
+  for (const name of V1_TABLES) {
+    const file = path.join(folder, name)
+    const text = readText(file)
+    tables[name] = { exists: fs.existsSync(file), bytes: text.length, whole_lines: text === '' || text.endsWith('\n'), lines: text.split('\n').length - 1 }
+  }
+  const portLine = log.find(l => /port report: \d+/.test(l))
+  return {
+    folder,
+    ready_port: value('ready port='),
+    reported_port: portLine ? /port report: (\d+)/.exec(portLine)[1] : null,
+    shutdown: value('shutdown begin '),
+    end_state: value('shutdown end '),
+    main_returned: value('main returned '),
+    record: record && {
+      status: record.status,
+      state: record.state,
+      abort_reason: record.abort_reason,
+      recording_closed: !!record.recording,
+      recording_errors: record.recording ? record.recording.errors : null
+    },
+    tables
   }
 }
 
@@ -1184,16 +1228,44 @@ export function checkLifecycle (name, L) {
       !!interp && !interp.terminated_by_monitor && p.interpreter_exit_after_electron_s !== null && p.interpreter_exit_after_electron_s <= 1,
     { quit_to_will_quit_ms: quitToWillQuit, marker: L.marker, backend: p.backend, log: L.log })
   }
+  if (L.runtime === 'v1') checkV1Session(name, L, check)
   const mon = L.monitor
   check('no_visible_or_console_window', !!mon && mon.visible_windows_of_tree.length === 0 && mon.new_console_windows.length === 0,
     mon ? { visible: mon.visible_windows_of_tree, new_consoles: mon.new_console_windows } : 'no monitor.json')
   check('nothing_left_running', !!mon && p.leftovers.length === 0 && p.not_exited.length === 0 && p.killed_by_monitor.length === 0 &&
     !L.runner.electron_killed_by_runner && !L.runner.monitor_killed_by_runner,
   { leftovers: p.leftovers, not_exited: p.not_exited, killed_by_monitor: p.killed_by_monitor, tracked: p.procs.length })
+  // Nothing of the case holds the backend's port once it is over (run.mjs checks after each case)
+  check('port_released', L.runner.port_taken_after === null, { port_taken_after: L.runner.port_taken_after })
   return list
+}
+
+// The v1 runtime's own checks (plan item DPR-06c): its port report, how the session ended, and the
+// session's files. After a graceful quit the session is complete, after a crash aborted; either way
+// the recorder's files and the session record are closed. When the cleanup hangs the record stays
+// running (the next session on the data root marks it crashed), and every table still ends with a
+// whole line: the writer flushes about every second, and at the self-deadline the runtime closes
+// the files itself.
+function checkV1Session (name, L, check) {
+  const v = L.v1
+  const r = v.record
+  check('port_report', v.ready_port === '8795' && v.reported_port === '8795', { ready_port: v.ready_port, reported_port: v.reported_port })
+  check('session_files_whole', Object.values(v.tables).every(t => t.exists && t.whole_lines) && v.tables['samples.tsv'].lines > 1,
+    { folder: v.folder, tables: v.tables })
+  const closed = !!r && r.recording_closed && Array.isArray(r.recording_errors) && r.recording_errors.length === 0
+  if (name === 'quit' || name === 'double') {
+    check('session_complete', v.shutdown === 'graceful' && v.end_state === 'complete' && v.main_returned === '0' &&
+      !!r && r.status === 'complete' && r.state === 'complete' && closed, { marker: L.marker, record: r })
+  } else if (name === 'crash') {
+    check('session_aborted_and_closed', v.shutdown === 'abort' && v.end_state === 'aborted' && v.main_returned === '0' &&
+      !!r && r.status === 'aborted' && /pipe to the runtime broke/.test(r.abort_reason || '') && closed, { marker: L.marker, record: r })
+  } else {
+    check('session_left_running', v.end_state === null && !!r && r.status === 'running', { marker: L.marker, record: r })
+  }
 }
 
 export function lifecycleFacts (L) {
   const b = L.proc.backend.map(x => `${x.role} exit ${x.exit_code} at ${x.exit_after_electron_s ?? '?'} s`).join(', ')
-  return `electron exit ${L.proc.electron_exit_code}; backend ${b || 'not seen'}; marker: ${L.marker.join(' | ')}`
+  const session = L.v1 ? `; session.json ${L.v1.record ? L.v1.record.status : 'missing'}, ${L.v1.tables['samples.tsv'].lines - 1} samples.tsv rows` : ''
+  return `electron exit ${L.proc.electron_exit_code}; backend ${b || 'not seen'}${session}; marker: ${L.marker.join(' | ')}`
 }

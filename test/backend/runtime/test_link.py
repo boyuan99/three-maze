@@ -54,14 +54,18 @@ def client(url, **options):
     return connect(url, proxy=None, compression=None, ping_interval=None, **options)
 
 
-async def receive(ws, *, skip=("heartbeat",), timeout=5.0, validate=True):
-    """The next message the runtime sent, not of a type in skip; strictly valid (rule E4)."""
+async def receive(ws, *, skip=("heartbeat",), timeout=5.0, validate=True, telemetry=False):
+    """The next message the runtime sent, not of a type in skip, and not a session.state with
+    telemetry (sent every 100 ms, test_telemetry.py) unless telemetry; strictly valid (E4)."""
     while True:
         message = json.loads(await asyncio.wait_for(ws.recv(), timeout))
         if validate:
             assert link_errors(message) == [], (message, link_errors(message))
-        if message["type"] not in skip:
-            return message
+        if message["type"] in skip:
+            continue
+        if not telemetry and message["type"] == "session.state" and "telemetry" in message["data"]:
+            continue
+        return message
 
 
 async def closed(ws, timeout=5.0):
@@ -418,11 +422,13 @@ def test_link_s1_the_session_end_waits_for_the_batch_being_sent(run, sim_rig_pat
         push(server, session, synthetic(0, 50))
         await asyncio.sleep(0.05)                 # the batch is taken; its send has not ended
         taken = (server.stream.backlog, server.stream.in_flight)
-        await asyncio.to_thread(session.abort, "test over")
+        # The session's end waits for the link's end (before_recording_closes), so it runs on
+        abort = asyncio.create_task(asyncio.to_thread(session.abort, "test over"))
         await asyncio.sleep(0.2)
-        waited = not server.finished.is_set()     # the end waits for the batch
+        waited = not server.finished.is_set() and not abort.done()   # both wait for the batch
         flowing.set()
         await asyncio.wait_for(server.finished.wait(), 5)
+        await asyncio.wait_for(abort, 5)
         order = []
         try:
             while True:
@@ -493,8 +499,12 @@ def test_link_s1_the_end_is_bounded_when_the_motion_client_stops_reading(run, si
     assert (stats["backlog"], stats["in_flight"]) == (0, 0)
     assert stats["samples_sent"] + stats["undelivered"] == pushed and stats["undelivered"] > 0
     reasons = [a["reason"] for a in server.alarms]
+    # What the worker did not take is reported: the samples still waiting when the drain timed
+    # out, and the batch in flight when it was cut off. Its socket's buffers can grow after
+    # stall() and take the whole backlog into that batch; then only the batch is reported
     assert any("never sent (the motion client did not take the last samples within 0.3 s" in r
-               for r in reasons)
+               or re.fullmatch(r"\d+ samples not delivered \(motion-\d+ was dropped while a batch"
+                               r" was being sent\)", r) for r in reasons), reasons
     assert any(re.fullmatch(r"motion-\d+ took no message within 0.3 s \(the final state\): cut off",
                             r) for r in reasons)
     records = link_log(session)
