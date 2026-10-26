@@ -12,6 +12,7 @@ compiler or Rapier" (`docs/adr/0001-player-mover.md:81`). Roadmap phase 1 builds
 | MOT-04 | `fast/zones.test.ts`: ADR-0001 Validation 6 (zones and gates) with the TypeScript mover through the motion core |
 | MOT-05a | `validation/`, `full/validation.*.test.ts`, `fast/validation.driver.test.ts`, `fast/validation.measures.test.ts`: ADR-0001 Validation 1-5 cases behind a mover interface, run on the reference on the archived streams and on rotating ones |
 | MOT-05b | the same cases on the TypeScript mover through the motion core, the shipped configuration: the suite's driver switched (`validation/suite.ts`) |
+| Balls and cylinders (owner decision DEC-052) | `validation/instantiated.ts`, `validation/round.ts`, `full/validation.round.test.ts` and the round group of `fast/mover.equivalence.test.ts`: the mover in worlds whose balls and cylinders come from a collider manifest |
 
 The collider tests of `src/motion/instantiate.ts` (MOT-07), the tests of the motion core
 `src/motion/core.ts` with movers that have no collisions (MOT-02), the hover mover's own tests
@@ -35,7 +36,9 @@ its manifest and its hash (`src/compiler/physics/`, MOT-08) in `test/frontend/co
 - `validation/`: ADR-0001 Validation 1-5 (MOT-05a, MOT-05b): the mover interface and its two drivers
   (`driver.ts`), the device-sample streams (`streams.ts`), the cases (`walls.ts`, `inclined.ts`,
   `soaks.ts`), their measures (`measures.ts`, `camera.ts`) and what the test files share
-  (`run.ts`, `suite.ts`, `soakSuite.ts`). See "ADR-0001 Validation 1-5" below.
+  (`run.ts`, `suite.ts`, `soakSuite.ts`). See "ADR-0001 Validation 1-5" below. Also the worlds
+  built by `instantiate()` from a case's colliders (`instantiated.ts`) and the head-on runs at
+  upright cylinders (`round.ts`): see "Balls and cylinders" below.
 - `fast/`: the fast tier. `npm test` runs it with the unit tests (CI job `javascript`).
 - `full/`: the long runs of the full tier.
 - `vitest.config.mjs`: the full tier's configuration. `npm run test:motion` runs `fast/` and
@@ -114,7 +117,11 @@ one piece, goes through the recovery of R6 six times.
 phases (the runs that show a query refresh, below), on 10 s per rate in both soak rooms, on
 directed runs at inclined faces, balls, cones, steps, a drop and falls, and on long walls, the
 T-junction, the corner and the wedges in worlds built by `instantiate()`: 163 runs, 61,335
-samples, all identical, no guard undo.
+samples, all identical, no guard undo. Since owner decision DEC-052 also in worlds built by
+`instantiate()` from manifests with balls and cylinders (`equivalence.ts` roundRuns): t2's balls
+of radius 3 and 10 and its dome, the fall onto t5's ball of radius 4, balls of radius 25 and 60,
+X1's cylinder lying on the floor (side and end), and upright cylinders of radius 0.5, 3, 10 and
+20 run into head-on: 121 runs, 4,799 samples, all identical.
 
 `fast/zones.test.ts` (about 2.5 s) is ADR-0001 Validation 6 on Hallway04 as the scene compiler
 partitions it (MOT-08), with zones and an invisible gate added, through the motion core with the
@@ -169,7 +176,8 @@ It also compares the TypeScript mover with the reference on more inputs:
 And it runs ADR-0001 Validation 1-5 on the TypeScript mover through the motion core (section
 "ADR-0001 Validation 1-5"): `validation.walls`, `validation.inclined`, `validation.floors` and the
 eight soak files `validation.soak-<room>-<stream>`, one room and one stream per file so that the
-soaks spread over the workers.
+soaks spread over the workers; and `validation.round` runs balls and cylinders in worlds built by
+`instantiate()` (section "Balls and cylinders").
 
 On 2026-10-09 both tiers reproduced the archive exactly on Rapier 0.14.0. The archive was written
 with Node 22.16.0 (V8 12.4). Run with Electron 44.7.0's Node 24.21.0 (V8 15.2,
@@ -356,6 +364,50 @@ ADR-0001's caveat, as amended on 2026-10-09 (owner decision D28 i), keeps eviden
 the v1 motion path until Validation 1-6 pass. With MOT-05b, Validation 1-5 pass on the shipped
 configuration on the development PC (the hosted runner's result is relayed by the owner, plan item
 OA-17), and Validation 6 passes in `fast/zones.test.ts` (MOT-04).
+
+## Balls and cylinders
+
+Owner decision DEC-052 (2026-10-22): v1.0-rc supports balls up to radius 60 and cylinders up to
+40 units across and high (ADR-0001 R5.2), as collider-manifest shapes `ball` and `cylinder`
+(`src/motion/manifest.ts`), built by `instantiate()`; the compiler never splits them
+(`src/compiler/physics/partition.ts`). The motion suite checks them in worlds built the way the
+application builds them: `validation/instantiated.ts` reads every collider of a case's world back
+from Rapier into a manifest (cuboids, balls, cylinders) and `instantiate()` builds the world the
+TypeScript mover runs in, through the motion core.
+
+- Fast tier: the round group of `fast/mover.equivalence.test.ts` (above), bit for bit against the
+  reference in the study's worlds.
+- Full tier, `full/validation.round.test.ts`, on the shipped configuration:
+  - t2's balls of radius 3, 10 and 25, on the floor and as domes, archived and rotating streams:
+    on the archived stream the six rows equal t2's archived rows.
+  - X1's balls of radius 3, 10, 25 and 60 and its cylinder of radius 3 lying on the floor (three
+    pieces 40 long), archived stream: the six rows equal X1's archived rows at 16:9 and 32:9. Equal
+    rows show that these worlds give the study's runs; the rotating variants of the same runs
+    are `validation.inclined`'s, in the study's worlds.
+  - Upright cylinders, which Validation 5 does not have (`validation/round.ts`). Rapier 0.14.0's
+    sweeps miss an upright cylinder near head-on: the proxy study's head-on stress
+    (three-maze-notes `proto/verify/inclined/proxy/headon_pillar.mjs`, `out/headon_pillar_out.txt`)
+    ran pillars 10 high of radius 0.5, 3 and 10 as Rapier cylinders from 2,505 starts each, and
+    its mover, which has no recovery, reverted in 4, 8 and 20 runs. Its starts (20 samples at
+    141 units/s and 250 samples/s from 2 units outside contact; the four world axes with lateral
+    offsets up to 2.5e-4, and 501 random directions from its generator and seed, restarted for
+    each radius, so that radius 0.5 gets the study's random directions and the others the same
+    ones) run here on the adopted mover, with radius 20 added, the largest R5.2 allows; the
+    rotating stream runs 1,005 of them per radius.
+
+Thresholds as in Validation 5: no overlap, no guard undo, eye clearance at least 0.43, near plane
+above 0 (X1). Results, 2026-10-26, Rapier 0.14.0, Node 22.16.0: every threshold passes; the
+recovery (ADR-0001 R6) catches every missed sweep at the pillars, and every recovery comes out
+clear.
+
+| Group | Archived stream | Rotating stream |
+|---|---|---|
+| t2 balls and domes (252 runs, 27,944 samples) | gap ≥ 0.0200, eye ≥ 0.589, rows equal the archive | same |
+| X1 balls and lying cylinder (252 runs, 24,846 samples) | body ≥ 0.0200, eye ≥ 0.520, near plane 32:9 ≥ 0.237 (0.230), rows equal the archive | - |
+| pillar r 0.5 | 2,505 runs: no undo, 0 recoveries, gap ≥ 0.0205 | 1,005 runs: no undo, 0 recoveries, gap ≥ 0.0201 |
+| pillar r 3 | no undo, 32 recoveries (32 clear), gap ≥ 0.0300 | no undo, 3 recoveries (3 clear), gap ≥ 0.0300 |
+| pillar r 10 | no undo, 24 recoveries (24 clear), gap ≥ 0.0300 | no undo, 10 recoveries (10 clear), gap ≥ 0.0300 |
+| pillar r 20 | no undo, 24 recoveries (24 clear), gap ≥ 0.0300 | no undo, 5 recoveries (5 clear), gap ≥ 0.0300 |
 
 ## Rules
 

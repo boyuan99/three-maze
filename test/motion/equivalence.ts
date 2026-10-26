@@ -19,11 +19,12 @@ import { makeHover } from './reference/lib/hover.mjs'
 import { buildWorld, obstacles, refreshQueries } from './reference/lib/walls.mjs'
 import { addObstacle, agentGap, cone, makeWorld, slab, sphere } from './reference/lib/geom.mjs'
 import { inclinedAdditions } from './reference/lib/rooms.mjs'
+import { LyingCyl } from './reference/proxy/geom.mjs'
 import { createMotionCore } from '../../src/motion/core.ts'
 import { instantiate } from '../../src/motion/instantiate.ts'
-import type { ColliderManifest, ManifestCollider } from '../../src/motion/manifest.ts'
 import { createHoverMover } from '../../src/motion/mover.ts'
 import type { HoverStats } from '../../src/motion/mover.ts'
+import { manifestOf } from './validation/instantiated.ts'
 
 // geom.mjs's makeWorld reads this test hook; it must not change the slope angles here
 delete process.env.KCCDEG
@@ -166,25 +167,13 @@ export async function compareAll(runs: Run[]): Promise<RunResult[]> {
  * The same case with the TypeScript mover in a world built the way the application builds it:
  * the reference world's colliders, read back from Rapier in handle order, become a collider
  * manifest (layer 'world'), which instantiate() turns into a query world with its own collision
- * groups (src/motion/instantiate.ts). Cuboids only, as the manifest of v1.0 scenes.
+ * groups (src/motion/instantiate.ts; validation/instantiated.ts manifestOf). Cuboids, balls and
+ * cylinders, as the manifests of v1.0-rc scenes (owner decisions D12 a and DEC-052).
  */
 export function viaManifest(run: Run): Run {
   const w = run.world()
-  const colliders: Array<ManifestCollider & { handle: number }> = []
-  w.forEachCollider((c: RefWorld) => {
-    if (c.shapeType() !== R.ShapeType.Cuboid) throw new Error(`${run.name}: not a cuboid`)
-    const h = c.halfExtents(), t = c.translation(), q = c.rotation()
-    colliders.push({
-      handle: c.handle, id: `collider${c.handle}`, body: 'fixed', layer: 'world',
-      shape: { kind: 'cuboid', halfExtents: [h.x, h.y, h.z] }, translation: [t.x, t.y, t.z],
-      rotation: [q.x, q.y, q.z, q.w], enabled: true, sources: [run.name],
-    })
-  })
+  const manifest = manifestOf(R, w, run.name)
   w.free()
-  const manifest: ColliderManifest = {
-    format: 'three-maze-collider-manifest', version: 1, zones: [],
-    colliders: colliders.sort((a, b) => a.handle - b.handle).map(({ handle, ...c }) => c),
-  }
   const moverWorld = () => instantiate(R, manifest).world
   return { ...run, name: `${run.name} (instantiate)`, moverWorld }
 }
@@ -233,6 +222,17 @@ export function soakInputs(rate: number, seed: number, seconds: number): Input[]
 
 const G1 = ((1 << 16) | 0xffff) >>> 0, G2 = ((2 << 16) | 0xffff) >>> 0 // the study's floor, walls
 const deg = (d: number) => (d * Math.PI) / 180
+
+/** t2's contactD: the axis distance at which the agent's analytic gap to `o` is the 0.02 skin. */
+function contactD(o: unknown) {
+  let lo = 0, hi = 60
+  for (let i = 0; i < 80; i++) {
+    const mid = (lo + hi) / 2
+    if (agentGap(o, mid, 0, 0.3, 4.15, 0.5) > 0.02) hi = mid
+    else lo = mid
+  }
+  return hi
+}
 /** The regimes of t3: [name, displacement per sample, samples per second]. */
 export const REGIMES: Array<[string, number, number]> = [
   ['120/s v30', 30 / 120, 120], ['120/s v141', 141 / 120, 120], ['20/s v100', 100 / 20, 20],
@@ -501,15 +501,6 @@ export function inclinedRuns(full = false): Run[] {
     }
   }
   // t2: past a ball, a dome or a hull cone, first contact at the given incidence
-  const contactD = (o: unknown) => {
-    let lo = 0, hi = 60
-    for (let i = 0; i < 80; i++) {
-      const mid = (lo + hi) / 2
-      if (agentGap(o, mid, 0, 0.3, 4.15, 0.5) > 0.02) hi = mid
-      else lo = mid
-    }
-    return hi
-  }
   const curved: Array<[string, () => unknown]> = [
     ['ball R3', () => sphere(0, 3, 0, 3)], ['ball R10', () => sphere(0, 10, 0, 10)],
     ['dome R10', () => sphere(0, 0, 0, 10)], ['cone upright', () => cone(0, 0, 10, 20, false, 256)],
@@ -567,6 +558,75 @@ export function inclinedRuns(full = false): Run[] {
       const inputs: Input[] = []
       for (let i = 0; i < 420; i++) inputs.push([0, (i < 60 ? -30 : vz) / 120, dtUs(120)])
       runs.push({ name: `t5d onto ${bn}, ${inName}`, world, x: 0, z: 0, place: [0, 0, 10], inputs })
+    }
+  }
+  return runs
+}
+
+/**
+ * Balls and cylinders (owner decision DEC-052) beyond inclinedRuns(): balls of radius 25 and 60
+ * resting on the floor, passed at 15, 60 and 90 degrees of incidence as t2 passes its balls
+ * (ADR-0001 Validation 5's balls of radius 3, 10, 25 and 60); X1's cylinder of radius 3 lying on
+ * the floor, 120 long in three 40-long pieces, run into from its side at 15, 45 and 90 degrees and
+ * at its end; and upright cylinders 10 high of radius 0.5, 3, 10 and 20 (the largest within 40
+ * units across, R5.2), run into head-on along the world axes from offsets of up to 2e-6, as the
+ * proxy study's head-on stress did (verify/inclined/proxy/headon_pillar.mjs). Regimes: 141 units/s
+ * at 250 samples/s and 30 units/s at 20 samples/s; the pillars at 141 units/s and 250 samples/s,
+ * 20 samples each, as in the stress.
+ */
+export function roundRuns(): Run[] {
+  const runs: Run[] = []
+  const regimes: Array<[number, number]> = [[141, 250], [30, 20]]
+  for (const Rr of [25, 60]) {
+    const mk = () => sphere(0, Rr, 0, Rr), D = contactD(mk())
+    for (const inc of [15, 60, 90]) {
+      for (const [v, rate] of regimes) {
+        const step = v / rate
+        runs.push({
+          name: `ball R${Rr} on floor incidence ${inc} ${v}@${rate}`,
+          world: () => makeWorld([mk()], [-100, 100, -100, 100]), x: D * Math.cos(deg(inc)),
+          z: D + 10, inputs: constant(0, -step, rate, Math.ceil((2 * D + 20) / step)),
+        })
+      }
+    }
+  }
+  const log = LyingCyl('cylinder lying', [0, 3, 0], 90, 3, 60) // axis along z, from -60 to 60
+  const logWorld = () => {
+    const w = makeWorld([], [-100, 100, -100, 100])
+    for (const d of log.trueColliders(R)) w.createCollider(d.setCollisionGroups(G2))
+    w.step()
+    return w
+  }
+  for (const [v, rate] of regimes) {
+    const step = v / rate
+    for (const inc of [15, 45, 90]) {
+      const a = deg(inc), dx = Math.sin(a) * step, dz = -Math.cos(a) * step
+      runs.push({
+        name: `cylinder lying, side, incidence ${inc} ${v}@${rate}`, world: logWorld,
+        x: -3.52 - 1 - dx, z: 30, inputs: constant(dx, dz, rate, Math.ceil(40 / step)),
+      })
+    }
+    runs.push({
+      name: `cylinder lying, end, head-on ${v}@${rate}`, world: logWorld, x: 0.5, z: 64,
+      inputs: constant(0, -step, rate, Math.ceil(10 / step)),
+    })
+  }
+  for (const r of [0.5, 3, 10, 20]) {
+    const world = () => {
+      const w = makeWorld([], [-60, 60, -60, 60])
+      w.createCollider(R.ColliderDesc.cylinder(5, r).setTranslation(0, 5, 0).setCollisionGroups(G2))
+      w.step()
+      return w
+    }
+    for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      for (const j of [-2, -1, 0, 1, 2]) {
+        const d0 = r + 0.52 + 2, off = j * 1e-6
+        runs.push({
+          name: `pillar r ${r} head-on (${ux}, ${uz}) offset ${off}`, world,
+          x: -ux * d0 - uz * off, z: -uz * d0 + ux * off,
+          inputs: constant((ux * 141) / 250, (uz * 141) / 250, 250, 20),
+        })
+      }
     }
   }
   return runs

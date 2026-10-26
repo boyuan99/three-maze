@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs'
 import { coreDriver, referenceDriver } from './driver.ts'
 import type { MotionDriver } from './driver.ts'
+import type { X1Row } from './inclined.ts'
 import type { Outcome, Stream, Totals } from './run.ts'
 
 /**
@@ -43,6 +44,24 @@ export function consoleTable(text: string): Array<Record<string, string>> {
   const [head, ...rows] = lines.map(cells)
   return rows.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])))
 }
+
+// X1's archived table rows, as compared: the cells this port computes (not the timing, the gap
+// medians and the start check, which X1 alone printed)
+const X1_KEYS: Array<[keyof X1Row, string]> = [['shape', 'shape'], ['approach', 'approach'],
+  ['runs', 'runs'], ['samples', 'samples'], ['calls', 'KCC calls'], ['undo', 'guard undo'],
+  ['recoveries', 'recoveries (clear)'], ['slides', 'ray slides'], ['itCap', 'itCap'],
+  ['bodyMin', 'body-true min'], ['body', 'samples body<0 / <-0.02'], ['eye', 'eye min'],
+  ['rect', 'near-rect min'], ['env', 'any-yaw min'], ['clips', 'clip samples'],
+  ['retention', 'retention min']]
+
+/** The rows of an archived X1 table (verify/xdirected.mjs), with the cells x1Port() gives. */
+export const x1Archived = (name: string) => consoleTable(archive(name))
+  .filter((row) => row.shape !== undefined && row.runs !== undefined)
+  .map((row) => Object.fromEntries(X1_KEYS.map(([, h]) => [h, row[h]])))
+
+/** The rows of an X1 table of this port (inclined.ts x1Directed), as the archived ones. */
+export const x1Port = (table: X1Row[]) =>
+  table.map((row) => Object.fromEntries(X1_KEYS.map(([k, h]) => [h, String(row[k])])))
 
 /** Sums of the reference driver's deviations (driver.ts) over outcomes. */
 export const deviations = (outcomes: Outcome[]) => outcomes.reduce(

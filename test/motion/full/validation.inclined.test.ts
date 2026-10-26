@@ -17,9 +17,9 @@ import { describe, expect, it } from 'vitest'
 import { RAPIER_VERSION } from '../reference/lib/rapier.mjs'
 import { CAM_32_9 } from '../validation/camera.ts'
 import { t1PartA, t1PartB, t2Curved, x1Directed } from '../validation/inclined.ts'
-import type { Result, X1Row } from '../validation/inclined.ts'
+import type { Result } from '../validation/inclined.ts'
 import {
-  DRIVER, STREAMS, archive, archivedRows, consoleTable, costLine,
+  DRIVER, STREAMS, archivedRows, costLine, x1Archived, x1Port,
 } from '../validation/suite.ts'
 
 const fixed = (v: number | null, d = 4) => (v === null ? '-' : v.toFixed(d))
@@ -31,20 +31,6 @@ const summary = (r: Result) => `min gap ${fixed(r.minGap)}, overlaps ${r.overlap
 const cameraLine = (r: Result) => `near plane 16:9 rect ${r.camera.rect169.value.toFixed(3)} `
   + `any-yaw ${r.camera.env169.value.toFixed(3)}, 32:9 rect ${r.camera.rect329.value.toFixed(3)} `
   + `any-yaw ${r.camera.env329.value.toFixed(3)}, clips ${r.camera.clips}`
-
-// X1's archived table rows, as compared: the cells this port computes (not the timing, the gap
-// medians and the start check, which X1 alone printed)
-const X1_KEYS: Array<[keyof X1Row, string]> = [['shape', 'shape'], ['approach', 'approach'],
-  ['runs', 'runs'], ['samples', 'samples'], ['calls', 'KCC calls'], ['undo', 'guard undo'],
-  ['recoveries', 'recoveries (clear)'], ['slides', 'ray slides'], ['itCap', 'itCap'],
-  ['bodyMin', 'body-true min'], ['body', 'samples body<0 / <-0.02'], ['eye', 'eye min'],
-  ['rect', 'near-rect min'], ['env', 'any-yaw min'], ['clips', 'clip samples'],
-  ['retention', 'retention min']]
-const x1Archived = (name: string) => consoleTable(archive(name))
-  .filter((row) => row.shape !== undefined && row.runs !== undefined)
-  .map((row) => Object.fromEntries(X1_KEYS.map(([, h]) => [h, row[h]])))
-const x1Port = (table: X1Row[]) =>
-  table.map((row) => Object.fromEntries(X1_KEYS.map(([k, h]) => [h, String(row[k])])))
 
 function thresholds(r: Result) {
   expect({ overlaps: r.overlaps, undo: r.totals.reverts, failures: r.failures })

@@ -312,12 +312,18 @@ const contactD = (o: Obstacle, top: number) => {
   return hi
 }
 
+/** Which shapes of a group to run (by name); the rest are skipped, keeping the runs' numbers. */
+export interface ShapeFilter {
+  only?: (shape: string) => boolean
+}
+
 /**
  * t2: balls of radius 3, 10, 25 resting on the floor and as domes, 256-gon hull cones (base radius
  * 10, height 20) upright and inverted; first contact at 5-90 degrees of incidence, 30 and 141
  * units/s at 20, 120 and 250 samples/s, past the obstacle: 42 runs each.
  */
-export async function t2Curved(driver: MotionDriver, stream: Stream): Promise<Result> {
+export async function t2Curved(driver: MotionDriver, stream: Stream, { only }: ShapeFilter = {}):
+  Promise<Result> {
   const res = result()
   const obstacles: Array<[string, () => Obstacle]> = [
     ...[3, 10, 25].map((Rr): [string, () => Obstacle] =>
@@ -330,6 +336,10 @@ export async function t2Curved(driver: MotionDriver, stream: Stream): Promise<Re
   const regimes = [[30, 20], [30, 120], [30, 250], [141, 20], [141, 120], [141, 250]]
   let k = 0
   for (const [oname, mk] of obstacles) {
+    if (only && !only(oname)) {
+      k += 7 * regimes.length // the rotating streams' phases stay those of the whole group
+      continue
+    }
     const acc = emptyFold(), D = contactD(mk(), TOP)
     let passed = 0
     for (const ang of [5, 15, 30, 45, 60, 75, 90]) {
@@ -465,8 +475,8 @@ const X1_RUNS = [5, 15, 30, 45, 60, 75, 90].flatMap((ang) => [30, 141]
  * true shape's exact distance minimised over the cylinder (checks.mjs minOverCyl); camera at the
  * direction of motion (archived) or the heading (rotating), 16:9 and 32:9.
  */
-export async function x1Directed(driver: MotionDriver, stream: Stream):
-  Promise<Result & { table: X1Row[], table329: X1Row[] }> {
+export async function x1Directed(driver: MotionDriver, stream: Stream,
+  { only }: ShapeFilter = {}): Promise<Result & { table: X1Row[], table329: X1Row[] }> {
   const res = result(), table: X1Row[] = [], table329: X1Row[] = []
   const LAYOUT_TOP = Math.max(EYE + 0.2, TOP + 0.1)
   const bodyAt = (fn: Obstacle, x: number, y: number, z: number) =>
@@ -474,6 +484,11 @@ export async function x1Directed(driver: MotionDriver, stream: Stream):
   let k = 0
   for (const [sname, mk, kinds] of X1_SHAPES) {
     const o0 = mk(), F = o0.footprint(0, LAYOUT_TOP)
+    if (only && !only(sname)) {
+      // the rotating streams' phases stay those of the whole group
+      k += kinds.flatMap((kind) => approaches(F, kind)).length * X1_RUNS.length
+      continue
+    }
     for (const ap of kinds.flatMap((kind) => approaches(F, kind))) {
       const agg = {
         runs: 0, samples: 0, calls: 0, undo: 0, rec: 0, recOk: 0, slides: 0, itCap: 0,
