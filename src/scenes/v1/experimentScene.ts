@@ -16,10 +16,12 @@
 //
 // The host's reports go back through the render port to the worker, which forwards each as a
 // render.report to the rig runtime (link protocol, section 11): the ready report once, when the host
-// has warmed up (REN-8), before its first frame; and from then on the frame log (REN-11), which the
-// runtime writes to frames.tsv and its telemetry counts. The port, the document's visibility and the
-// canvas's WebGL context events are joined to the host here (./renderWiring.ts), since the host
-// never touches the DOM.
+// has warmed up (REN-8), before its first frame; and from then on the frame log (REN-11), with the
+// long tasks of the main thread and its timed handling of the port (REN-12), and the frame-clock
+// check against the window's display (REN-4: its 5 s self-test, then every 5 s). The runtime writes
+// them to frames.tsv, longtasks.jsonl and events.jsonl, and its telemetry reads the frames and the
+// clock check (DPR-20). The port, the document's visibility and the canvas's WebGL context events
+// are joined to the host here (./renderWiring.ts), since the host never touches the DOM.
 //
 // The scene comes from a shipped v0 maze through the v0 reference loader (render content) and the
 // v0 bridge (collider manifest), the gate's scene input until the experiment-file compiler (plan
@@ -34,10 +36,11 @@ import type {
   FromMotionWorker, ToMotionWorker, WorkerInit, WorkerStatus,
 } from '../../motion/port.ts'
 import {
-  AssetLoadError, createFrameLog, createRenderHost, DEFAULT_EYE_HEIGHT, failedAssets, hostV0Loaders, loadV0Content,
+  AssetLoadError, createFrameLog, createLongTaskObserver, createRenderHost, DEFAULT_EYE_HEIGHT, failedAssets,
+  hostV0Loaders, loadV0Content,
 } from '../../render/index.ts'
 import type {
-  ClockDisplay, DisplayMode, FrameScheduler, RenderHost, RenderReadyReport,
+  ClockDisplay, DisplayMode, FrameScheduler, LongTaskObserver, LongTaskObserverOptions, RenderHost, RenderReadyReport,
 } from '../../render/index.ts'
 import { connectRenderPort, watchStimulusPage } from './renderWiring.ts'
 import type { PageDocument, RenderPortConnection } from './renderWiring.ts'
@@ -139,8 +142,9 @@ export interface StartOptions {
   /** The window's frame timer */
   scheduler: FrameScheduler
   /**
-   * The display the scene window is on, as electron/main.js's get-window-display-info reports it;
-   * its refresh rate goes into the ready report. Null or absent: not known (outside Electron)
+   * The display the scene window is on, as electron/main.js's get-window-display-info reports it:
+   * its refresh rate goes into the ready report, and the frame-clock check compares the frames with
+   * it. Null or absent: not known (outside Electron; the check then cannot pass)
    */
   display?: ClockDisplay | null
   /** The page's document, whose visibility flags the frame log; default the window's (none in Node) */
@@ -158,6 +162,8 @@ export interface StartOptions {
   loaders?: V0AssetLoaders
   /** The renderer class; tests pass a stand-in, since Node has no WebGL */
   WebGLRenderer?: new (parameters: THREE.WebGLRendererParameters) => THREE.WebGLRenderer
+  /** The long-task observer's PerformanceObserver and clock; tests pass stand-ins */
+  longTasks?: Pick<LongTaskObserverOptions, 'PerformanceObserver' | 'now'>
 }
 
 export interface ExperimentScene {
@@ -213,6 +219,7 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   const channel = new MessageChannel()
   let host: RenderHost | null = null
   let connection: RenderPortConnection | null = null
+  let longTasks: LongTaskObserver | null = null
   let unwatch: (() => void) | null = null
   let size = { width: options.width, height: options.height, pixelRatio: options.pixelRatio }
   let hostStarted = false
@@ -249,8 +256,12 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
     })
     host = created
     created.setContent(content)
+    const observer = createLongTaskObserver({ ...options.longTasks, sink: entry => frameLog.addTask(entry) })
+    longTasks = observer
     let logged = 0
     connection = connectRenderPort(channel.port1, created, {
+      // A message from the worker whose handling takes 3 ms or more is a handler entry (REN-12)
+      wrap: handler => observer.timed('render_port', handler),
       onRefused: (error) => {
         if (++logged <= 10) console.error('experiment scene: the render host refused a message:', error)
       }
@@ -264,9 +275,13 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       host: 'main', loadStartedMs, ...(refreshHz ? { refreshHz } : {})
     })
     if (stopped) throw new Error('the scene stopped during the warm-up')
-    // The one ready report (link protocol, section 11), then the frame log from frame 0 on
-    connection.link.report(report)
+    // The one ready report (link protocol, section 11), then the frame log from frame 0 on, the long
+    // tasks (those of the warm-up too: the observer is buffered) and the frame-clock check
+    const link = connection.link
+    link.report(report)
     created.startFrameLog()
+    observer.start()
+    created.checkClock(options.display ?? null, clock => link.report(clock))
     created.start(options.scheduler)
     return report
   }
@@ -312,6 +327,7 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       if (stopped) return
       stopped = true
       // The frame log's last records go to the worker before its link closes
+      longTasks?.stop()
       host?.stop()
       worker.postMessage({ type: 'stop' }, [])
       unwatch?.()

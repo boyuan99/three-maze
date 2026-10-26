@@ -6,7 +6,8 @@
 // Also: the scene's settings from the route, and the scene started on stand-ins for the renderer and
 // the worker, which receives the manifest and the render port and whose poses reach the host once the
 // worker is welcomed (the host's presentation takes the welcome's sample period), and whose end of
-// the port receives the host's reports: the ready report once, then the frame log.
+// the port receives the host's reports: the ready report once, then the frame log, the long tasks
+// and the frame-clock check.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
@@ -16,6 +17,7 @@ import type { ToMotionWorker, ToRenderHost, WorkerInit, WorkerStatus } from '../
 import type { MotionDevice, RenderReportData } from '../../../src/protocol/linkTypes.ts'
 import { linkErrors } from '../../../src/protocol/validate.js'
 import { FRAME_FLAGS } from '../../../src/render/index.ts'
+import type { ObserverClass } from '../../../src/render/index.ts'
 import {
   loadMaze, sceneConfigFromQuery, SHIPPED_MAZES, startExperimentScene,
 } from '../../../src/scenes/v1/experimentScene.ts'
@@ -389,5 +391,42 @@ describe('the scene on stand-ins for the renderer and the worker', () => {
     // Every frame names the sample it presents, and none compiled or uploaded after ready
     expect(logged.every((f) => f.seq !== undefined && Number.isInteger(f.t_dev_us))).toBe(true)
     expect(logged.some((f) => f.flags & FRAME_FLAGS.postReadyRise)).toBe(false)
+  })
+
+  it('observes long tasks and times its port handling from ready on, and checks the frame clock: '
+    + 'all reach the worker\'s end of the port', async () => {
+    // A PerformanceObserver stand-in (Node has no long tasks), and a clock on which every handling
+    // of a port message takes 5 ms, above the 3 ms threshold of a timed handler
+    const observers: Array<(list: { getEntries(): readonly PerformanceEntry[] }) => void> = []
+    class Observer {
+      static readonly supportedEntryTypes = ['longtask', 'long-animation-frame']
+      constructor(callback: (list: { getEntries(): readonly PerformanceEntry[] }) => void) { observers.push(callback) }
+      observe() {}
+      disconnect() {}
+    }
+    let clock = 0
+    const { scene, port, reports, frame, settle } = await welcomed({
+      longTasks: { PerformanceObserver: Observer as unknown as ObserverClass, now: () => (clock += 5) },
+    })
+    expect(observers).toHaveLength(1) // observing from ready on
+    port.postMessage({ type: 'pose', pose: { seq: 1, epoch: 0, t_dev_us: 4000, x: 0, feetY: 0, z: 0, yaw: 0 } })
+    await settle()
+    observers[0]({ getEntries: () => [{ entryType: 'longtask', name: 'self', startTime: 1200, duration: 75 } as PerformanceEntry] })
+    // 5.5 s of frames at 60 Hz: the self-test's result after the first 5 s (REN-4)
+    for (let i = 0; i <= 330; i++) frame(1000 + i * (1000 / 60))
+    scene.stop()
+    await settle()
+    port.close()
+
+    for (const report of reports) expect(linkErrors({ type: 'render.report', t: 0, data: report })).toEqual([])
+    const entries = reports.flatMap((r) => (r.kind === 'long_tasks' ? r.entries : []))
+    expect(entries).toEqual([
+      { entry: 'handler', name: 'render_port', t_start_us: 5000, duration_us: 5000 },
+      { entry: 'longtask', name: 'self', t_start_us: 1_200_000, duration_us: 75_000 },
+    ])
+    const clocks = reports.filter((r) => r.kind === 'clock')
+    expect(clocks).toHaveLength(1)
+    expect(clocks[0]).toMatchObject({ phase: 'self_test', pass: true, display_hz: 60 })
+    expect(reports.flatMap((r) => (r.kind === 'frames' ? r.frames : []))).toHaveLength(331)
   })
 })
