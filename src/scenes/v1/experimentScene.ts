@@ -12,8 +12,14 @@
 // welcome names (link protocol, rule C4: device.period_us), and the display mode with its delay,
 // which the scene takes as explicit input. The display mode has no default: the mode for paper data
 // is owner decision D17, still open (src/motion/poseHistory.ts), so a scene without one shows its
-// error screen. Poses the worker posts before then wait in the render port. The host warms up
-// (REN-8) before its first frame.
+// error screen. Poses the worker posts before then wait in the render port.
+//
+// The host's reports go back through the render port to the worker, which forwards each as a
+// render.report to the rig runtime (link protocol, section 11): the ready report once, when the host
+// has warmed up (REN-8), before its first frame; and from then on the frame log (REN-11), which the
+// runtime writes to frames.tsv and its telemetry counts. The port, the document's visibility and the
+// canvas's WebGL context events are joined to the host here (./renderWiring.ts), since the host
+// never touches the DOM.
 //
 // The scene comes from a shipped v0 maze through the v0 reference loader (render content) and the
 // v0 bridge (collider manifest), the gate's scene input until the experiment-file compiler (plan
@@ -25,12 +31,16 @@ import type * as THREE from 'three'
 import type { V0AssetLoaders, V0SceneConfig } from '../../compat/v0/index.ts'
 import { v0Manifest } from '../../compiler/physics/fromV0.ts'
 import type {
-  FromMotionWorker, ToMotionWorker, ToRenderHost, WorkerInit, WorkerStatus,
+  FromMotionWorker, ToMotionWorker, WorkerInit, WorkerStatus,
 } from '../../motion/port.ts'
 import {
-  AssetLoadError, createRenderHost, DEFAULT_EYE_HEIGHT, failedAssets, hostV0Loaders, loadV0Content,
+  AssetLoadError, createFrameLog, createRenderHost, DEFAULT_EYE_HEIGHT, failedAssets, hostV0Loaders, loadV0Content,
 } from '../../render/index.ts'
-import type { DisplayMode, FrameScheduler, RenderHost, RenderReadyReport } from '../../render/index.ts'
+import type {
+  ClockDisplay, DisplayMode, FrameScheduler, RenderHost, RenderReadyReport,
+} from '../../render/index.ts'
+import { connectRenderPort, watchStimulusPage } from './renderWiring.ts'
+import type { PageDocument, RenderPortConnection } from './renderWiring.ts'
 
 /** The shipped v0 mazes (public/mazes), the scene inputs this scene accepts for now. */
 export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated',
@@ -119,6 +129,7 @@ export interface MotionWorkerHandle {
 }
 
 export interface StartOptions {
+  /** The stimulus canvas; its webglcontextlost and webglcontextrestored events flag the frame log */
   canvas: HTMLCanvasElement
   config: ExperimentSceneConfig
   /** The drawing area in CSS pixels and the display's pixel ratio */
@@ -127,6 +138,13 @@ export interface StartOptions {
   pixelRatio: number
   /** The window's frame timer */
   scheduler: FrameScheduler
+  /**
+   * The display the scene window is on, as electron/main.js's get-window-display-info reports it;
+   * its refresh rate goes into the ready report. Null or absent: not known (outside Electron)
+   */
+  display?: ClockDisplay | null
+  /** The page's document, whose visibility flags the frame log; default the window's (none in Node) */
+  document?: PageDocument
   /**
    * Every status of the motion worker, and a fault of the scene's own (the render host could not
    * start); fault and ended put up the scene's screen
@@ -153,7 +171,10 @@ export interface ExperimentScene {
   /** Poses and render-state changes the host refused (a malformed message), counted */
   readonly refused: number
   resize(width: number, height: number, pixelRatio: number): void
-  /** Stops the worker's link (code 1000), the frame loop and the worker, and frees the host */
+  /**
+   * Stops the frame loop (what the frame log holds goes to the worker), the worker's link (code
+   * 1000) and the worker, and frees the host
+   */
   stop(): void
 }
 
@@ -191,8 +212,9 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   // the host takes its end, what the worker posts waits in the port
   const channel = new MessageChannel()
   let host: RenderHost | null = null
+  let connection: RenderPortConnection | null = null
+  let unwatch: (() => void) | null = null
   let size = { width: options.width, height: options.height, pixelRatio: options.pixelRatio }
-  let refused = 0
   let hostStarted = false
   let stopped = false
   let resolveReady!: (report: RenderReadyReport) => void
@@ -205,33 +227,46 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
 
   const worker = (options.createWorker ?? defaultWorker)()
 
-  /** The render host, with the welcome's sample period and the scene's display mode */
+  /**
+   * The render host, with the welcome's sample period and the scene's display mode, and its frame
+   * log in the welcome's world; its reports go to the worker over the render port
+   */
   async function startHost(status: WorkerStatus): Promise<RenderReadyReport> {
     const samplePeriodUs = status.device?.period_us
     if (!(Number.isSafeInteger(samplePeriodUs) && samplePeriodUs! > 0)) {
       throw new Error('the welcome named no sample period for the motion device')
     }
+    const frameLog = createFrameLog({
+      send: report => connection!.link.report(report), world: status.world ?? config.world ?? ''
+    })
     const created = createRenderHost({
       canvas: options.canvas, ...size, eyeHeight: config.eyeHeight, WebGLRenderer: options.WebGLRenderer,
       presentation: {
         mode: config.displayMode, samplePeriodUs: samplePeriodUs!,
         ...(config.displayDelayUs !== undefined ? { delayUs: config.displayDelayUs } : {})
-      }
+      },
+      frameLog
     })
     host = created
     created.setContent(content)
-    channel.port1.onmessage = (event: MessageEvent<ToRenderHost>) => {
-      try {
-        created.handleMessage(event.data)
-      } catch (error) {
-        refused++
-        if (refused <= 10) console.error('experiment scene: the render host refused a message:', error)
+    let logged = 0
+    connection = connectRenderPort(channel.port1, created, {
+      onRefused: (error) => {
+        if (++logged <= 10) console.error('experiment scene: the render host refused a message:', error)
       }
-    }
+    })
+    const page = options.document ?? globalThis.document
+    if (page) unwatch = watchStimulusPage({ document: page, canvas: options.canvas }, frameLog)
     // The host draws the scene only once its content is warmed up (REN-8): every texture uploaded
     // and every program compiled before the first frame that shows it
-    const report = await created.warmUp({ loadStartedMs })
+    const refreshHz = options.display?.displayFrequency
+    const report = await created.warmUp({
+      host: 'main', loadStartedMs, ...(refreshHz ? { refreshHz } : {})
+    })
     if (stopped) throw new Error('the scene stopped during the warm-up')
+    // The one ready report (link protocol, section 11), then the frame log from frame 0 on
+    connection.link.report(report)
+    created.startFrameLog()
     created.start(options.scheduler)
     return report
   }
@@ -268,7 +303,7 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   return {
     get host() { return host },
     ready,
-    get refused() { return refused },
+    get refused() { return connection?.link.refused ?? 0 },
     resize(width, height, pixelRatio) {
       size = { width, height, pixelRatio }
       host?.resize(width, height, pixelRatio)
@@ -276,8 +311,11 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
     stop() {
       if (stopped) return
       stopped = true
-      worker.postMessage({ type: 'stop' }, [])
+      // The frame log's last records go to the worker before its link closes
       host?.stop()
+      worker.postMessage({ type: 'stop' }, [])
+      unwatch?.()
+      connection?.disconnect()
       channel.port1.close()
       // The worker's stop closes the link with code 1000; terminate after it had the chance to
       setTimeout(() => worker.terminate(), 200)

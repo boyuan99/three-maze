@@ -37,12 +37,15 @@ onMounted(async () => {
   try {
     const config = sceneConfigFromQuery(route.query)
     const [width, height] = canvasSize()
+    // The display the window is on (its refresh rate for the ready report); none outside Electron
+    const display = await window.electron?.getWindowDisplayInfo?.() ?? null
     const started = await startExperimentScene({
       canvas: canvas.value,
       config,
       width,
       height,
       pixelRatio: window.devicePixelRatio,
+      display,
       scheduler: {
         request: callback => requestAnimationFrame(callback),
         cancel: handle => cancelAnimationFrame(handle)

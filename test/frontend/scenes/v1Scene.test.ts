@@ -5,14 +5,17 @@
 // position_update, comments aside. The same scan finds them in the v0.3 scene, so it would see them.
 // Also: the scene's settings from the route, and the scene started on stand-ins for the renderer and
 // the worker, which receives the manifest and the render port and whose poses reach the host once the
-// worker is welcomed (the host's presentation takes the welcome's sample period).
+// worker is welcomed (the host's presentation takes the welcome's sample period), and whose end of
+// the port receives the host's reports: the ready report once, then the frame log.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { v0Manifest } from '../../../src/compiler/physics/fromV0.ts'
 import type { ToMotionWorker, ToRenderHost, WorkerInit, WorkerStatus } from '../../../src/motion/port.ts'
-import type { MotionDevice } from '../../../src/protocol/linkTypes.ts'
+import type { MotionDevice, RenderReportData } from '../../../src/protocol/linkTypes.ts'
+import { linkErrors } from '../../../src/protocol/validate.js'
+import { FRAME_FLAGS } from '../../../src/render/index.ts'
 import {
   loadMaze, sceneConfigFromQuery, SHIPPED_MAZES, startExperimentScene,
 } from '../../../src/scenes/v1/experimentScene.ts'
@@ -315,5 +318,76 @@ describe('the scene on stand-ins for the renderer and the worker', () => {
     expect(instances).toHaveLength(0)
     scene.stop()
     ;(posted[0].message as WorkerInit).port.close()
+  })
+
+  /** The scene started on stand-ins, welcomed and warmed up; the worker's end of the port collects the reports */
+  async function welcomed(extra: Partial<Parameters<typeof startExperimentScene>[0]> = {}) {
+    const { FakeWebGLRenderer } = fakeRendererClass()
+    const { posted, worker } = standIns()
+    const frames: Array<(time: number) => void> = []
+    const page = Object.assign(new EventTarget(), { hidden: false })
+    const scene = await startExperimentScene({
+      canvas: Object.assign(new EventTarget(), { width: 300, height: 150 }) as unknown as HTMLCanvasElement,
+      config: { link: 'ws://127.0.0.1:52011', session: 'ses-1', maze: 'Hallway04', eyeHeight: 3.7, displayMode: 'smooth' },
+      width: 800, height: 600, pixelRatio: 1,
+      scheduler: { request: (callback) => frames.push(callback), cancel: () => {} },
+      display: { displayFrequency: 60, isPrimary: true, primaryDisplayFrequency: 60 },
+      document: page,
+      onStatus: () => {},
+      createWorker: () => worker,
+      fetchJson: readPublic,
+      loaders: nodeLoaders,
+      WebGLRenderer: FakeWebGLRenderer,
+      ...extra,
+    })
+    const port = (posted[0].message as WorkerInit).port
+    const reports: RenderReportData[] = []
+    port.onmessage = (event: MessageEvent) => reports.push(event.data.report)
+    worker.onmessage?.({ data: { type: 'status', state: 'running', world: 'hallway04', device: DEVICE } } as MessageEvent)
+    const ready = await scene.ready
+    /** Runs the frame loop's next callback at rAF time t */
+    const frame = (t: number) => frames.shift()!(t)
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+    return { scene, port, reports, ready, frame, settle, page }
+  }
+
+  it('sends the ready report once, then the frame log from frame 0 in the welcome\'s world, all valid '
+    + 'render reports, with the page\'s visibility', async () => {
+    const { scene, port, reports, ready, frame, settle, page } = await welcomed()
+    // The first report is the warm-up's ready report, with the display's refresh rate (REN-8, REN-11)
+    await settle()
+    expect(reports).toEqual([ready])
+    expect(ready).toMatchObject({
+      kind: 'ready', host: 'main', refresh_hz: 60, canvas_width: 800, canvas_height: 600, pixel_ratio: 1,
+      time_origin_us: Math.round(performance.timeOrigin * 1000),
+    })
+    expect(ready.warmup_us).toBeGreaterThan(0)
+    for (let seq = 1; seq <= 3; seq++) {
+      port.postMessage({ type: 'pose', pose: { seq, epoch: 0, t_dev_us: seq * 4000, x: 0, feetY: 0, z: -seq, yaw: 0 } })
+    }
+    await settle()
+    for (let i = 0; i < 5; i++) {
+      if (i === 3) {
+        page.hidden = true
+        page.dispatchEvent(new Event('visibilitychange'))
+      }
+      frame(1000 + i * 16.7)
+    }
+    scene.stop()
+    await settle()
+    port.close()
+
+    expect(reports.filter((r) => r.kind === 'ready')).toHaveLength(1)
+    for (const report of reports) expect(linkErrors({ type: 'render.report', t: 0, data: report })).toEqual([])
+    const batches = reports.filter((r) => r.kind === 'frames')
+    // A page turning hidden sends what the log holds; the stop sends the rest
+    expect(batches).toHaveLength(2)
+    expect(batches.every((r) => r.world === 'hallway04' && r.time_origin_us === ready.time_origin_us)).toBe(true)
+    const logged = batches.flatMap((r) => r.frames)
+    expect(logged.map((f) => f.frame)).toEqual([0, 1, 2, 3, 4])
+    expect(logged.map((f) => f.flags & FRAME_FLAGS.hidden)).toEqual([0, 0, 0, FRAME_FLAGS.hidden, FRAME_FLAGS.hidden])
+    // Every frame names the sample it presents, and none compiled or uploaded after ready
+    expect(logged.every((f) => f.seq !== undefined && Number.isInteger(f.t_dev_us))).toBe(true)
+    expect(logged.some((f) => f.flags & FRAME_FLAGS.postReadyRise)).toBe(false)
   })
 })
