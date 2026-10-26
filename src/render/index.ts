@@ -17,3 +17,7 @@ export type { AssetKind, AssetLoad, AssetLoaderOptions, AssetLoaders, AssetStatu
 export { DEFAULT_COMPILE_TIMEOUT_MS, rendererCounts, warmUpScenes } from './warmup.ts'
 export type { RendererCounts, WarmupOptions, WarmupResult, WarmupTarget } from './warmup.ts'
 export { loadV0Content } from './v0Content.ts'
+export {
+  analyzeClock, CLOCK_MAX_SPREAD_MS, CLOCK_MIN_TOLERANCE_HZ, CLOCK_RATE_TOLERANCE, CLOCK_WINDOW_MS, createClockCheck, PRIMARY_RATE_DIFFERENCE_HZ
+} from './clockCheck.ts'
+export type { ClockCheck, ClockCheckOptions, ClockDisplay, ClockReport } from './clockCheck.ts'

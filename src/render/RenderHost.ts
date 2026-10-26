@@ -16,12 +16,18 @@
 // and texture counts with the frame before and flags a rise (FrameInfo.postReadyRise; the frame
 // log's flag bit 4, ADR-0003 1b): a gate session with one must be repeated.
 //
+// The frame-clock check (plan item REN-4, ./clockCheck.ts): checkClock() feeds the rAF timestamps of
+// the loop's frames after ready to the display-based check, which gives its 5 s self-test and then a
+// result every 5 s to the caller, to go to the runtime and the control window.
+//
 // Built on this host by later items: the presentation of stamped poses and render-state changes
-// (REN-10: until then the newest pose is drawn and a change applies at the next frame), the frame
-// log (REN-11) and the frame-clock check (REN-4).
+// (REN-10: until then the newest pose is drawn and a change applies at the next frame) and the frame
+// log (REN-11).
 import * as THREE from 'three'
 import type { PoseRecord } from '../motion/core.ts'
 import type { RenderReady, RenderReportDataBase } from '../protocol/linkTypes.ts'
+import { createClockCheck } from './clockCheck.ts'
+import type { ClockCheck, ClockDisplay, ClockReport } from './clockCheck.ts'
 import { AssetLoadError, assetHashes, checkProjection, disposeContent, failedAssets } from './content.ts'
 import type { RenderContent } from './content.ts'
 import {
@@ -174,6 +180,12 @@ export interface RenderHost {
   handleMessage(message: HostMessage): void
   /** Draws one frame now; the frame loop calls it with the rAF timestamp */
   renderFrame(tRafMs?: number | null): Readonly<FrameInfo>
+  /**
+   * Checks the frame clock (./clockCheck.ts) on the loop's frames from ready on, against the display
+   * the scene window is on: the self-test after the first 5 s, then a result every 5 s, each given
+   * to onReport. A second call replaces the first. An error thrown by onReport does not stop the loop.
+   */
+  checkClock(display: ClockDisplay | null, onReport: (report: ClockReport) => void, options?: { windowMs?: number }): ClockCheck
   /** Draws a frame on every callback of the scheduler until stop() */
   start(scheduler: FrameScheduler): void
   stop(): void
@@ -210,6 +222,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     seq: null, epoch: null, tDevUs: null, blank: false, frozen: false, postReadyRise: false
   }
 
+  let clock: { check: ClockCheck, onReport: (report: ClockReport) => void } | null = null
   let scheduler: FrameScheduler | null = null
   let handle: number | null = null
   let running = false
@@ -379,7 +392,25 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       running = false
       throw error
     }
+    if (clock && ready) {
+      const report = clock.check.addFrame(time)
+      if (report) {
+        const { onReport } = clock
+        try {
+          onReport(report)
+        } catch (error) {
+          setTimeout(() => { throw error }, 0) // reported, without stopping the frames
+        }
+      }
+    }
     if (running) handle = scheduler.request(loop)
+  }
+
+  function checkClock(display: ClockDisplay | null, onReport: (report: ClockReport) => void, options: { windowMs?: number } = {}): ClockCheck {
+    alive()
+    const check = createClockCheck({ display, windowMs: options.windowMs })
+    clock = { check, onReport }
+    return check
   }
 
   function start(next: FrameScheduler): void {
@@ -437,6 +468,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     get ready() { return ready },
     setContent,
     warmUp,
+    checkClock,
     setPose,
     setRenderState,
     resize,

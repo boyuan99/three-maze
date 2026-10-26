@@ -21,6 +21,7 @@ const t0 = performance.now()
 const host = createRenderHost({ canvas, width, height, pixelRatio })      // eyeHeight, settings optional
 host.setContent(await loadV0Content(config, hostV0Loaders()))            // timeoutMs optional
 const ready = await host.warmUp({ refreshHz, loadStartedMs: t0 })       // render.report ready data
+host.checkClock(displayInfo, report => send(report))                    // render.report clock data
 host.start({ request: cb => requestAnimationFrame(cb), cancel: h => cancelAnimationFrame(h) })
 host.handleMessage({ type: 'pose', pose })                                 // or host.setPose(pose)
 host.handleMessage({ type: 'render_state', change: { seq, epoch, display: 'blank' } })
@@ -34,6 +35,7 @@ host.handleMessage({ type: 'resize', width, height, pixelRatio })
 | `RenderContent`, `sceneTextures`, `disposeContent`, `assetHashes`, `AssetLoadError` | `content.ts` | what the host draws: a scene graph without a camera, its projection, start, assets with their load status and hash, cues |
 | `createAssetLoaders`, `hostV0Loaders`, `withTimeout` | `loaders.ts` | asset loaders without the DOM, with a timeout and a load report |
 | `warmUpScenes`, `rendererCounts` | `warmup.ts` | the warm-up before ready, for a list of scenes |
+| `createClockCheck`, `analyzeClock` | `clockCheck.ts` | the display-based frame-clock check |
 | `loadV0Content(config, loaders)` | `v0Content.ts` | content from a v0 maze JSON |
 
 - **Size and pixel ratio** are explicit: the drawing buffer is `width × pixelRatio` by
@@ -164,6 +166,37 @@ gate session with one is not valid and is repeated (docs/timing/gate-analysis.md
   only three, its EXR loader and DOM-free modules; and checks that the type check above fails on a
   fixture that names the document or the window.
 
+## Frame-clock check
+
+ADR-0003 1d, plan item REN-4 (`clockCheck.ts`). `host.checkClock(display, onReport)` feeds the rAF
+timestamp of every frame of the loop after ready to the check. `display` is what
+`electron/main.js`'s `get-window-display-info` reports for the scene window (`displayFrequency`,
+`isPrimary`, `primaryDisplayFrequency`). The first 5 s after ready are the self-test, then every 5 s
+gives a rolling result, each as the link protocol's `render.report` clock data (`phase`, `pass`,
+`intervals`, `median_hz`, `display_hz`, `spread_us`, `warnings`) for the runtime (through the motion
+worker) and the control window, never for an overlay on the stimulus. A result passes when:
+
+- the median frame rate (1 / median interval) is within 1 % of the display's refresh rate, and at
+  least 1 Hz, because Electron reports whole hertz (`rate_differs_from_display` otherwise; a display
+  whose rate is not known cannot pass: `display_rate_unknown`). The median interval is taken over
+  10 frames at a time (`CLOCK_RATE_SPAN`: the median of the means of 10 consecutive intervals,
+  late ones, over 1.5 median intervals, left out). Chromium clamps rAF timestamps to 0.1 ms, so the
+  median of single intervals is up to 0.05 ms off (0.7 Hz at 120 Hz); with a whole-hertz reading
+  that cuts the fraction off, locked 74.97, 119.88 and 143.98 Hz clocks (read as 74, 119 and
+  143 Hz) would fail. Over 10 frames the clamp shifts the median by about 0.005 ms at most;
+- the 95th-minus-5th-percentile interval spread (linear interpolation) is under 0.5 ms
+  (`interval_spread` otherwise). A vsync-locked clock showed at most 0.1 ms spread, Chromium's timer
+  fallback about 1.1 ms (three-maze-notes design/rendering.json, M4).
+
+A stimulus display that is not the primary display and refreshes at a rate 2 Hz or more from the
+primary's warns (`not_primary_display`; Chromium paces frames by the primary display), as the step-0
+monitor did. There is no gain field: with the motion core advancing per sample, the gain no longer
+depends on frames (the protocol refuses one). What a failed self-test does is owner decision D8 a: a
+paper-data session does not start unless the operator overrides it, and the override is recorded;
+the runtime enforces that. The offscreen e2e bench paints at a fixed 60 Hz whatever the display's
+rate (`test/e2e/harness/main.cjs`, `setFrameRate(60)`), so there a failed check is information. The
+v0.3 scene keeps the step-0 monitor (`src/utils/frameClock.js`) until it is retired (DPR-19).
+
 ## Tests
 
 - `test/frontend/render/renderHost.test.ts`: settings, policy, camera, warm-up (its order, the 1 × 1
@@ -178,6 +211,13 @@ gate session with one is not valid and is repeated (docs/timing/gate-analysis.md
 - `test/frontend/render/loaders.test.ts`: the timeout wrapper, the decode options, the load report,
   an error status, an undecodable texture, a request that never ends, and the EXR sky set up as
   `EXRLoader.load` sets it up.
+- `test/frontend/clockCheck.test.ts`: the clock check on synthetic rAF timestamps clamped to
+  0.1 ms: vsync-locked clocks at 59.94 (reported as 59 and as 60), 60, 75, 120 and 144 Hz pass, and
+  at 74.97, 119.88 and 143.98 Hz reported with the fraction cut off or rounded; Chromium's timer
+  fallback on a 60 Hz display (about 17.66 ms, 1.1 ms spread) fails; a 1.1 ms spread fails; missed
+  frames leave the median rate and show in the spread; a stimulus display at another rate than the
+  primary warns; results are valid render reports without a gain; the check on the host's frame
+  loop after ready.
 - `test/frontend/render/domScan.test.ts`: above.
 - `test/render/` (`npm run test:render`): the six shipped mazes warmed up and drawn through the host
   in Electron, 600 frames of a walk that toggles every mesh as a cue without a post-ready rise, three
@@ -188,6 +228,5 @@ gate session with one is not valid and is repeated (docs/timing/gate-analysis.md
 
 The presentation of stamped poses (newest or delay-interpolated) and of render-state changes at
 the frame of their sample (REN-10: until then the newest pose is drawn and a change applies at the
-next frame); the frame log (REN-11); the frame-clock check (REN-4); the scene window as a shell
-around the host, with its error screen for a refused asset (REN-5); the same host in a worker on
+next frame); the frame log (REN-11); the scene window as a shell around the host, with its error screen for a refused asset (REN-5); the same host in a worker on
 an `OffscreenCanvas` (REN-19).
