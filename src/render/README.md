@@ -15,14 +15,18 @@ happens when it becomes a shell around the host (REN-5).
 ## API
 
 ```ts
-import { createRenderHost, hostV0Loaders, loadV0Content } from './index.ts'
+import { createFrameLog, createRenderHost, hostV0Loaders, loadV0Content } from './index.ts'
 
+const frameLog = createFrameLog({ send: report => link.report(report), world: 'hallway' })
 const host = createRenderHost({
   canvas, width, height, pixelRatio,                                       // eyeHeight, settings optional
-  presentation: { mode: 'smooth', samplePeriodUs: 50_000 }                 // required: no default mode (D17)
+  presentation: { mode: 'smooth', samplePeriodUs: 50_000 },                // required: no default mode (D17)
+  frameLog                                                                 // optional
 })
+const { link } = connectRenderPort(port, host)                             // src/scenes/v1/renderWiring.ts
 host.setContent(await loadV0Content(config, hostV0Loaders()))
 host.start({ request: cb => requestAnimationFrame(cb), cancel: h => cancelAnimationFrame(h) })
+host.startFrameLog()                                                       // at renderer ready (REN-8)
 host.handleMessage({ type: 'poses', poses })                               // or 'pose', or host.setPose(pose)
 host.handleMessage({ type: 'render_state', change: { seq, epoch, display: 'blank' } })
 host.handleMessage({ type: 'resize', width, height, pixelRatio })
@@ -32,6 +36,8 @@ host.handleMessage({ type: 'resize', width, height, pixelRatio })
 |---|---|---|
 | `createRenderHost(options)` | `RenderHost.ts` | the host: renderer, camera, content, inputs, frames, loop |
 | `createPresentation`, `checkRenderStateChange` | `presentation.ts` | which pose a frame shows and which render-state changes it applies (REN-10, below) |
+| `createFrameLog`, `sessionHeader`, `FRAME_FLAGS` | `frameLog.ts` | the frame log and its batches to the rig runtime (REN-11, below) |
+| `createHostLink` | `portLink.ts` | the host's end of the render port: the worker's messages in, the host's reports out |
 | `createStimulusRenderer`, `applyStimulusPolicy`, `describeRenderer` | `renderer.ts` | the renderer settings and the stimulus policy (below); the effective settings by name |
 | `RenderContent`, `checkCues`, `sceneTextures`, `disposeContent` | `content.ts` | what the host draws: a scene graph without a camera, its projection, start, assets, cue objects |
 | `createColorTextureLoader`, `createSkyLoader`, `hostV0Loaders` | `loaders.ts` | asset loaders without the DOM |
@@ -110,6 +116,60 @@ and the interpolation are MOT-13's, `src/motion/poseHistory.ts`; their per-frame
   message with it, would avoid this, and the MOT-12 integration settles the order. In the smooth
   mode a frame shows a sample about D after it arrived, so its changes are there in time.
 
+## Frame log (REN-11)
+
+`frameLog.ts` records every frame from renderer ready on and sends the records to the rig runtime as
+`render.report` `frames` batches (link protocol v1, section 11), through the render port and the
+motion worker, which forwards each report unchanged. The runtime writes them to `frames.tsv`
+(`threemaze/record/recorder.py`), the input of the gate analysis (`docs/timing/gate-analysis.md`,
+section 2), which reads it without conversion. For v1 sessions this replaces the step-0
+`.renderer.jsonl` sidecar of v0.3 (`backend/src/main.py:743-775`), which v0.3 keeps.
+
+- **Start.** `host.startFrameLog()` at renderer ready (REN-8): the next frame is frame 0, and the
+  renderer's shader programs and textures are the baseline from which a rise is flagged. Frames
+  before it are drawn but not recorded.
+- **Per frame**, after it is drawn, into preallocated typed arrays (nothing allocated on the frame
+  path): the frame index, the rAF timestamp, `performance.now()` at the frame's start and end, the
+  epoch, the pose presented (`seq`, `seq_next` when interpolating, `t_dev_us` rounded to whole µs;
+  on a blanked frame the pose it would have drawn; left out only before the first pose, as the link
+  protocol's frame record and `frames.tsv` in `docs/data-format-v1.md` define them) and the flags:
+  bit 0 blanked, bit 1 frozen, bit 2 document hidden, bit 3 WebGL context lost, bit 4 programs or
+  textures rose after ready. Hidden and context lost are set when they happened at any time since
+  the previous frame (`noteHidden`, `noteContextLost`; the host also asks the context itself each
+  frame), so the session record does not wait for the render-fault events of REN-24.
+- **Batches.** The waiting records go out at the start of a frame, so the cost of a batch falls
+  inside a measured callback: at the last frame before the oldest of them would have waited the
+  interval (default and at most 1 s), taking the next frame to come one frame interval (the one that
+  just ended) later. So while frames come at a steady rate a batch holds less than the interval of
+  frames and batches go out at most the interval apart (link protocol, section 11: frames at least
+  every second). At most 1,000 frames per batch, never across a world switch (rule R3), and
+  `flush()` sends the rest (the host's `stop()`, a page turning hidden, the session's end). Records
+  stay in the ring until they are sent: a stall loses none, and a crash loses at most the records of
+  one interval. A `send` that throws keeps its records and is tried again an interval later; only a
+  full ring (default 8,192 records) drops the oldest, counted and visible as a jump in the frame
+  index.
+- **Clock domain.** Every report carries `time_origin_us`, `performance.timeOrigin` of the host's
+  realm in whole µs, and every time is `Math.round(performance.now() * 1000)` on that clock (rule R1).
+- **Session header.** `sessionHeader(host.info(), 'main' | 'worker', { refreshHz })` gives the ready
+  report's host kind, drawing-buffer size, pixel ratio, refresh rate and effective renderer settings;
+  REN-8 adds its warm-up fields and sends it. The GPU string and the software versions have no field
+  in the frozen v1 core subset: the session record takes the GPU from `rig:info` (REN-1) and the
+  versions from the motion worker's `hello` (rule C5).
+- **Size.** A 30-minute session at 60 Hz has 108,000 records; the bytes per record have not been
+  measured.
+
+## The render port
+
+The motion worker and the host talk over a `MessagePort` (ADR-0003 Decision 1a and 3; plan item
+MOT-12). The worker posts `{ type: 'pose', pose }` for every sample and `{ type: 'render_state',
+change }` for every change (the host's own message shapes, passed to `handleMessage`); the host
+posts `{ type: 'render_report', report }`, which the worker forwards as `render.report`. These are
+the shapes of the motion worker's branch at the time of writing; `portLink.ts` is the one place to
+change if the integration aligns them differently. A message the host refuses is counted and does
+not stop the frame loop. The port itself, the document's `visibilitychange` and the canvas's
+`webglcontextlost` and `webglcontextrestored` belong to the scene window (`src/scenes/v1/renderWiring.ts`:
+`connectRenderPort`, `watchStimulusPage`), since the host never touches the DOM or a port.
+
 ## Renderer settings and stimulus policy
 
 Owner decision D7 a (2026-10-09; decision log DEC-042): shadows off by default, no point-light
@@ -170,6 +230,11 @@ EXR) loads through three's `EXRLoader`, which fetches and decodes in JavaScript.
 
 - `test/frontend/render/renderHost.test.ts`: settings, policy, camera, frames, inputs, loop and
   dispose, on a stand-in renderer (`fakeRenderer.ts`), since Node has no WebGL.
+- `test/frontend/render/frameLog.test.ts`: every frame sent once and in order in batches at most
+  1 s apart with their clock domain, valid under the link protocol; every record kept across a 2 s
+  stall; a killed port loses at most one interval; at most 1,000 frames per batch, one world per
+  batch; hidden, context-lost and post-ready-rise flags, also from synthetic page events; the loop's
+  frames through the host and a `MessageChannel`; the session header in a valid ready report.
 - `test/frontend/render/presentation.test.ts`: the presentation on a 60 Hz frame clock with jittered
   arrivals: no frame between epochs across a teleport (both modes; 20, 100 and 250 Hz), the smooth
   mode never steps back, blank, freeze and cues at the frame of their sample, the order and the
@@ -184,6 +249,6 @@ EXR) loads through three's `EXRLoader`, which fetches and decodes in JavaScript.
 
 ## Built on this host later
 
-Warm-up before ready, load timeouts and the post-ready compile monitor (REN-8); the frame log
-(REN-11); the frame-clock check (REN-4); the scene window as a shell around the host
+Warm-up before ready, load timeouts and the post-ready compile monitor (REN-8; the frame log flags
+a rise already, REN-8 reports it); the frame-clock check (REN-4); the scene window as a shell around the host
 (REN-5); the same host in a worker on an `OffscreenCanvas` (REN-19).

@@ -74,7 +74,8 @@ describe('render host without the DOM', () => {
     const names = files.map(relative)
     for (const expected of ['src/render/RenderHost.ts', 'src/render/renderer.ts', 'src/render/loaders.ts',
       'src/render/content.ts', 'src/render/v0Content.ts', 'src/render/index.ts', 'src/render/presentation.ts',
-      'src/compat/v0/scene.ts', 'src/motion/core.ts', 'src/motion/poseHistory.ts', 'src/utils/resolveAssetPath.js']) {
+      'src/render/frameLog.ts', 'src/render/portLink.ts', 'src/compat/v0/scene.ts', 'src/motion/core.ts',
+      'src/motion/poseHistory.ts', 'src/protocol/linkTypes.ts', 'src/utils/resolveAssetPath.js']) {
       expect(names).toContain(expected)
     }
   })
@@ -95,8 +96,10 @@ describe('render host without the DOM', () => {
   it('imports only three, its EXR loader and DOM-free modules (no Vue, no app modules)', () => {
     const allowedPackages = ['three', 'three/examples/jsm/loaders/EXRLoader.js']
     const allowedFolders = ['src/render/', 'src/compat/v0/']
-    // The motion core's types and MOT-13's pose history (pure: no clock, no DOM, no worker API)
-    const allowedFiles = ['src/motion/core.ts', 'src/motion/poseHistory.ts', 'src/utils/resolveAssetPath.js']
+    // The motion core's types, MOT-13's pose history (pure: no clock, no DOM, no worker API) and the
+    // link protocol's generated types (types only)
+    const allowedFiles = ['src/motion/core.ts', 'src/motion/poseHistory.ts', 'src/protocol/linkTypes.ts',
+      'src/utils/resolveAssetPath.js']
     const found: string[] = []
     for (const file of files.filter(name => relative(name).startsWith('src/render/'))) {
       for (const { fileName: specifier } of ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles) {

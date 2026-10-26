@@ -121,8 +121,11 @@ export class FakeRenderer {
     this.info.render.calls = 1
   }
 
+  /** What the context's isContextLost() reports (WEBGL_lose_context in a browser) */
+  contextLost = false
+
   getContext() {
-    return { getContextAttributes: () => ({ ...this.contextAttributes }) }
+    return { getContextAttributes: () => ({ ...this.contextAttributes }), isContextLost: () => this.contextLost }
   }
 
   dispose() {

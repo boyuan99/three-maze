@@ -3,6 +3,10 @@ export { createRenderHost, DEFAULT_EYE_HEIGHT } from './RenderHost.ts'
 export type {
   FrameInfo, FrameOutcome, FrameScheduler, HostMessage, HostPose, RenderHost, RenderHostInfo, RenderHostOptions
 } from './RenderHost.ts'
+export { createFrameLog, FRAME_FLAGS, MAX_BATCH, sessionHeader } from './frameLog.ts'
+export type { FrameLog, FrameLogInput, FrameLogOptions, FrameLogStats, RendererCounts, SessionHeader } from './frameLog.ts'
+export { createHostLink } from './portLink.ts'
+export type { HostLink, HostLinkOptions, ReportMessage } from './portLink.ts'
 export { checkRenderStateChange, createPresentation } from './presentation.ts'
 export type {
   DisplayMode, Presentation, PresentationOptions, PresentationSettings, PresentedFrame, RenderStateChange, ShownPose

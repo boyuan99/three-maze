@@ -12,12 +12,17 @@
 // at the first frame that shows their sample. Until content and a first pose arrive, and while the
 // display is blanked, frames are cleared to black (D14 a) and still counted.
 //
+// With a frame log (./frameLog.ts, plan item REN-11), every frame from renderer ready on is
+// recorded after it is drawn, and the waiting records are sent at the start of a frame before the
+// oldest has waited the log's interval, so that the cost of a batch is inside a measured callback.
+//
 // Built on this host by later items: warm-up before ready and the post-ready compile monitor
-// (REN-8), the frame log (REN-11) and the frame-clock check (REN-4).
+// (REN-8) and the frame-clock check (REN-4).
 import * as THREE from 'three'
 import type { PoseRecord } from '../motion/core.ts'
 import { checkCues, checkProjection, disposeContent } from './content.ts'
 import type { RenderContent } from './content.ts'
+import type { FrameLog, RendererCounts } from './frameLog.ts'
 import { checkRenderStateChange, createPresentation } from './presentation.ts'
 import type { PresentationOptions, PresentationSettings, RenderStateChange } from './presentation.ts'
 import {
@@ -103,6 +108,8 @@ export interface RenderHostInfo {
   presentation: PresentationSettings & { pending: number, late: number }
   /** Cue changes skipped because the content had no such cue when they applied */
   cueMisses: number
+  /** Whether the frame log records (null: the host has none) */
+  frameLog: { started: boolean } | null
 }
 
 export interface RenderHostOptions {
@@ -123,6 +130,11 @@ export interface RenderHostOptions {
   settings?: Partial<StimulusSettings>
   /** The renderer class; tests pass a stand-in, since Node has no WebGL */
   WebGLRenderer?: new (parameters: THREE.WebGLRendererParameters) => THREE.WebGLRenderer
+  /**
+   * The frame log (./frameLog.ts) the host records its frames into from startFrameLog() on, and
+   * sends from at the start of frames; flushed when the loop stops
+   */
+  frameLog?: FrameLog
 }
 
 export interface RenderHost {
@@ -148,9 +160,17 @@ export interface RenderHost {
   renderFrame(tRafMs?: number | null): Readonly<FrameInfo>
   /** Draws a frame on every callback of the scheduler until stop() */
   start(scheduler: FrameScheduler): void
+  /** Stops the loop and sends what the frame log holds */
   stop(): void
+  /**
+   * Starts the frame log at renderer ready (REN-8 calls it once warm-up is done): the next frame is
+   * its frame 0, and the shader programs and textures now are the baseline a rise is flagged from
+   */
+  startFrameLog(): void
+  /** The renderer's shader programs and textures (renderer.info), as the frame log compares them */
+  counts(): Readonly<RendererCounts>
   info(): RenderHostInfo
-  /** Stops the loop and frees the content and the renderer's GPU resources */
+  /** Stops the loop and the frame log, and frees the content and the renderer's GPU resources */
   dispose(): void
 }
 
@@ -170,6 +190,11 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     canvas: options.canvas, width, height, pixelRatio, settings, WebGLRenderer: options.WebGLRenderer
   })
   const camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000)
+  const frameLog = options.frameLog ?? null
+  // Read every frame for the frame log: one object, updated in place
+  const rendererCounts: RendererCounts = { programs: 0, textures: 0 }
+  const gl = renderer.getContext() as { isContextLost?: () => boolean }
+  const contextLost = () => typeof gl.isContextLost === 'function' && gl.isContextLost()
 
   let content: RenderContent | null = null
   let policy: StimulusPolicyResult | null = null
@@ -259,6 +284,8 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
   function renderFrame(tRafMs: number | null = null): Readonly<FrameInfo> {
     alive()
     const tStartMs = performance.now()
+    // Records of earlier frames go out at the start of a frame, inside its measured time
+    frameLog?.maybeFlush(tStartMs)
     // The frame's time on the local clock: in the loop, the rAF timestamp (vsync-aligned)
     const shown = presentation.frame(tRafMs ?? tStartMs)
     for (const change of shown.applied) {
@@ -296,7 +323,20 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     frame.frozen = shown.frozen
     frame.changes = shown.applied.length
     frame.tEndMs = performance.now()
+    if (frameLog?.started) frameLog.record(frame, counts(), contextLost())
     return frame
+  }
+
+  function counts(): Readonly<RendererCounts> {
+    rendererCounts.programs = renderer.info.programs?.length ?? 0
+    rendererCounts.textures = renderer.info.memory.textures
+    return rendererCounts
+  }
+
+  function startFrameLog(): void {
+    alive()
+    if (!frameLog) throw new Error('render host: no frame log was given (options.frameLog)')
+    frameLog.start(counts())
   }
 
   const loop = (time: number) => {
@@ -323,6 +363,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     running = false
     if (handle !== null && scheduler) scheduler.cancel(handle)
     handle = null
+    frameLog?.flush()
   }
 
   function info(): RenderHostInfo {
@@ -341,13 +382,15 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       frames,
       policy,
       presentation: { ...presentation.settings, pending: presentation.pending, late: presentation.late },
-      cueMisses
+      cueMisses,
+      frameLog: frameLog && { started: frameLog.started }
     }
   }
 
   function dispose(): void {
     if (disposed) return
     stop()
+    if (frameLog?.started) frameLog.stop()
     if (content) disposeContent(content)
     content = null
     renderer.dispose()
@@ -368,6 +411,8 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     renderFrame,
     start,
     stop,
+    startFrameLog,
+    counts,
     info,
     dispose
   }
