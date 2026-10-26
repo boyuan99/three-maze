@@ -499,8 +499,12 @@ def test_link_s1_the_end_is_bounded_when_the_motion_client_stops_reading(run, si
     assert (stats["backlog"], stats["in_flight"]) == (0, 0)
     assert stats["samples_sent"] + stats["undelivered"] == pushed and stats["undelivered"] > 0
     reasons = [a["reason"] for a in server.alarms]
+    # What the worker did not take is reported: the samples still waiting when the drain timed
+    # out, and the batch in flight when it was cut off. Its socket's buffers can grow after
+    # stall() and take the whole backlog into that batch; then only the batch is reported
     assert any("never sent (the motion client did not take the last samples within 0.3 s" in r
-               for r in reasons)
+               or re.fullmatch(r"\d+ samples not delivered \(motion-\d+ was dropped while a batch"
+                               r" was being sent\)", r) for r in reasons), reasons
     assert any(re.fullmatch(r"motion-\d+ took no message within 0.3 s \(the final state\): cut off",
                             r) for r in reasons)
     records = link_log(session)
