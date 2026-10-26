@@ -17,9 +17,11 @@
 // [forward, left, dyaw] in the body frame, so at heading h it moves the agent by
 // (-forward sin h - left cos h, -forward cos h + left sin h) in X and Z (as v0.3 did,
 // experiments/hallway04_experiment.py:548-549).
+import { SUB_STEP } from './agent.ts'
 
-/** Largest horizontal sub-step, scene units (ADR-0001 R3). */
-export const SUB_STEP = 0.25
+// Largest horizontal sub-step, scene units (ADR-0001 R3), defined in ./agent.ts so that the scene
+// compiler can use it without the motion core
+export { SUB_STEP }
 
 const UINT32 = 0x1_0000_0000
 const HALF = 0x8000_0000

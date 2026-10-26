@@ -17,17 +17,16 @@
 import type {
   CharacterCollision, Collider, KinematicCharacterController, World,
 } from '@dimforge/rapier3d-compat'
+import { RADIUS, SKIN, STEP_HEIGHT, TOP_ABOVE_EYE } from './agent.ts'
 import type { Mover, MoverEvent } from './core.ts'
 import { GROUPS } from './instantiate.ts'
 import type { Rapier } from './instantiate.ts'
 import { slopeAngles } from './rapierCompat.ts'
 
-/** Agent radius, step height (cylinder bottom above the feet), skin (KCC offset); ADR-0001 R3. */
-export const RADIUS = 0.5
-export const STEP_HEIGHT = 0.3
-export const SKIN = 0.02
-/** The cylinder's top is this far above the eye (ADR-0001 R3). */
-export const TOP_ABOVE_EYE = 0.45
+// Agent radius, step height (cylinder bottom above the feet), skin (KCC offset) and the top above
+// the eye (ADR-0001 R3), defined in ./agent.ts so that the scene compiler can use them without the
+// mover
+export { RADIUS, SKIN, STEP_HEIGHT, TOP_ABOVE_EYE }
 
 export interface HoverOptions {
   /** Feet at (x, z) on the floor near feetY at the start; defaults 0. */
