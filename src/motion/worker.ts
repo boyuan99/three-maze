@@ -36,6 +36,7 @@ interface WorkerScope {
 const scope = globalThis as unknown as WorkerScope
 let link: MotionLink | null = null
 let initialised = false
+let stopped = false
 
 const post = (message: FromMotionWorker) => scope.postMessage(message)
 
@@ -61,6 +62,7 @@ const environment: LinkEnvironment = {
 
 function start(init: WorkerInit): void {
   const { manifest, motion, start: pose, port } = init
+  if (stopped) return // the scene closed while Rapier was starting
   post({ type: 'status', state: 'loading' })
   let world: ReturnType<typeof instantiate>
   let mover: ReturnType<typeof createHoverMover>
@@ -112,6 +114,8 @@ scope.onmessage = (event) => {
       post({ type: 'status', state: 'fault', reason: `Rapier could not start: ${reason}` })
     })
   } else if (message?.type === 'stop') {
-    link?.stop()
+    stopped = true
+    if (link) link.stop()
+    else post({ type: 'status', state: 'stopped', reason: 'the scene closed' })
   }
 }

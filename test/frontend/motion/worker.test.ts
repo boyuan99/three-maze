@@ -820,4 +820,28 @@ describe('the motion worker bundle (src/motion/worker.ts) on a WebSocket', () =>
     expect(statuses.map((s) => s.state)).toEqual(['loading', 'fault'])
     expect(statuses[1].reason).toMatch(/compiled for Rapier 0\.21\.0; this worker runs 0\.14\.0/)
   }, 30_000)
+
+  it('does not connect when the scene stops it while Rapier is starting', async () => {
+    let connections = 0
+    const server = await startWsServer(() => { connections++ })
+    const worker = bundle.start()
+    const statuses: WorkerStatus[] = []
+    worker.on('message', (status: WorkerStatus) => statuses.push(status))
+    const channel = new NodeMessageChannel()
+    try {
+      worker.postMessage({
+        type: 'init', manifest: FIXTURE, motion: { eyeHeight: 3.7 }, start: START, url: server.url,
+        session: SESSION, versions: {}, port: channel.port2,
+      }, [channel.port2])
+      worker.postMessage({ type: 'stop' })
+      await until(() => statuses.length > 0, 10_000)
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    } finally {
+      channel.port1.close()
+      await worker.terminate()
+      await server.close()
+    }
+    expect(statuses).toEqual([{ type: 'status', state: 'stopped', reason: 'the scene closed' }])
+    expect(connections).toBe(0)
+  }, 30_000)
 })
