@@ -88,6 +88,7 @@ npm run typecheck                # TypeScript type check (tsc, tsconfig.json; sr
 .venv/Scripts/python -m pytest   # Python backend tests (test/backend); .venv/bin/python on macOS and Linux
 npm run test:e2e                 # end-to-end bench, Windows only, about 1 minute
 npm run test:render              # the render host draws the six shipped mazes in Electron, about 15 s
+node test/scenes/smoke.mjs       # the v1 experiment scene and its motion worker in Electron
 npm run test:stall               # ADR-0003's stall suite (timing, by hand), about 6 minutes
 ```
 
@@ -95,7 +96,8 @@ None of them needs a Teensy, an NI-DAQ device or a `D:` drive. The end-to-end be
 renderer and backend in a hidden Electron window with a simulated Teensy and NI-DAQ; see
 [test/e2e/README.md](test/e2e/README.md). The render host (`src/render`) and its development page
 are described in [src/render/README.md](src/render/README.md) and
-[test/render/README.md](test/render/README.md), the stall suite in
+[test/render/README.md](test/render/README.md), the motion worker that owns the sample socket in
+[src/motion/README.md](src/motion/README.md), the stall suite in
 [test/perf/stall/README.md](test/perf/stall/README.md). Some backend tests use the same simulated
 rig (`test/e2e/sim`) without Electron, to check that registration fails cleanly when COM3 or the
 `D:` drive is missing.
