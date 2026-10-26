@@ -22,8 +22,9 @@ import { withTimeout } from './loaders.ts'
 
 /**
  * How long compiling one scene's programs may take. It bounds a compile that never finishes, so that
- * the scene window shows an error instead of a black hang; test/render's smoke test reports how
- * long the warm-up of each shipped maze takes (warmupMs).
+ * the scene window shows an error instead of a black hang. The whole warm-up of a shipped maze took
+ * 39 to 208 ms on the development PC's GPU and 18 to 337 ms with SwiftShader (test/render smoke,
+ * warmupMs, 2026-10-26).
  */
 export const DEFAULT_COMPILE_TIMEOUT_MS = 60_000
 
