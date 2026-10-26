@@ -161,7 +161,10 @@ describe('in the render host (REN-4 on the frame loop)', () => {
     vi.useFakeTimers()
     try {
       const { FakeWebGLRenderer } = fakeRendererClass()
-      const host = createRenderHost({ canvas: { width: 1, height: 1 } as unknown as OffscreenCanvas, width: 1, height: 1, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer })
+      const host = createRenderHost({
+        canvas: { width: 1, height: 1 } as unknown as OffscreenCanvas, width: 1, height: 1, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer,
+        presentation: { mode: 'latest', samplePeriodUs: 50_000 }
+      })
       host.setContent({ scene: new THREE.Scene(), projection: { fov: 75, near: 0.1, far: 1000 }, start: { x: 0, feetY: 0, z: 0, yaw: 0 }, assets: [], diagnostics: [], source: 'test' })
       const reports: ClockReport[] = []
       host.checkClock(primary(60), report => {

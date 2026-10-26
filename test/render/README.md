@@ -19,6 +19,7 @@ npm run dev
 | `maze` | `Example01`, `Hallway01`, `Hallway02`, `Hallway04` (default), `HallwaySerialMigrated`, `Hallway_fog`; in smoke mode also `missing-texture`, `missing-sky`, `hanging-texture` (below) |
 | `mode` | `walk` (default): along the corridor and back, from the start to 50 units ahead, through the start to 50 units behind and back to it every 20 s, looking up to 0.6 rad left and right every 8 s; `still`: stand at the start; `smoke`: used by the smoke test |
 | `dpr` | the pixel ratio given to the host (default: the display's) |
+| `present` | how the host presents the poses (REN-10): `smooth` (default; interpolated with a delay of one feed period, 20 ms, plus 1 ms) or `latest` (the newest pose); the smoke modes always use `latest` |
 
 The page loads the maze with the host's loaders, warms it up (`host.warmUp()`, plan item REN-8) and
 draws from ready on; it logs a warning every 5 s if a program or texture count rose after ready. The
@@ -27,8 +28,9 @@ page is not part of the app's build (`vite build` builds `index.html` only).
 ## Smoke test
 
 ```sh
-npm run test:render                                  # the six shipped mazes and three asset failures
+npm run test:render                                  # the six shipped mazes, three asset failures, the long-task check
 node test/render/smoke.mjs --only Hallway04,missing-sky --software-gl --out <empty folder>
+node test/render/smoke.mjs --skip-long-tasks         # the mazes only
 ```
 
 `smoke.mjs` builds the page into a fresh folder (`build-page.mjs`, with the repository's
@@ -57,11 +59,24 @@ its EXR sky missing: 404) and `hanging-texture` (Hallway04, one texture whose re
 answers, `/__hang/`, with a 1.5 s asset timeout). Each must end in an error that names the asset by
 its JSON pointer and status (failed or timeout) within its timeout plus 5 s.
 
+Then the long-task check (plan items REN-11 and REN-12), once, on the first shipped maze listed: the
+page (`?mode=longtasks`) warms the maze up and runs the host's frame loop with the frame log and the
+long-task observer, both started at ready, for about 2.5 s. It injects busy-waits of 60, 120 and
+40 ms as tasks of their own, 400 ms apart, then of 10 and 1 ms inside a timed handler, and returns
+every report the host sent. Checks: the page observes both `longtask` and `long-animation-frame`;
+every report is valid under the link protocol (`src/protocol/validate.js`); the frame indices run
+from 0 without a gap; the 60 and 120 ms busy-waits each overlap exactly one `longtask` entry,
+lasting from the busy-wait's measured length minus 2 ms to its nominal length plus 15 ms
+(`LONG_TASK_TOLERANCE_MS`, fixed before any result); the 40 ms one overlaps none; the 10 ms handler
+gives one `handler` entry within the same bounds and the 1 ms one none. `long-animation-frame`
+entries are counted, not checked: their frames include rendering as well as the injected task.
+
 Output, in the folder printed at the start (a new temporary folder unless `--out` is given):
 `results.json` (per maze: what was loaded, with its status and hash, the ready report and the
 warm-up time, the walk's counts and rises, the policy applied, the effective settings, renderer
 counters, per pose the outcome, draw calls and pixel statistics, the loop's frames, console messages;
-per failure case the error and when it came) and `<maze>.png`, the frame of the first canonical pose.
+per failure case the error and when it came; for the long-task check: the injections, the host's
+reports and the frame log's counters) and `<maze>.png`, the frame of the first canonical pose.
 
 A window that is only hidden (not offscreen) does not do here: in Electron 44.7.0 a hidden window
 that draws WebGL on its main thread gets only one or two `requestAnimationFrame` callbacks a second,

@@ -41,7 +41,7 @@ export async function loadV0Content(config: V0SceneConfig, loaders: V0AssetLoade
     // v0.3's player is a ball resting on the floor at y = 0, facing -z
     start: { x, feetY: centreY - V0_PLAYER.shape.radius, z, yaw: 0 },
     assets,
-    cues: [],
+    cues: new Map(),
     diagnostics: [...build.diagnostics],
     source: 'v0'
   }

@@ -28,7 +28,10 @@ const mazes = shippedMazes()
 function hostFor() {
   const { FakeWebGLRenderer } = fakeRendererClass()
   const canvas = { width: 300, height: 150 } as unknown as OffscreenCanvas
-  return createRenderHost({ canvas, width: 1920, height: 1080, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer })
+  return createRenderHost({
+    canvas, width: 1920, height: 1080, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer,
+    presentation: { mode: 'latest', samplePeriodUs: 50_000 }
+  })
 }
 
 it('covers the six shipped mazes', () => {
@@ -57,7 +60,7 @@ describe.each(mazes)('$name', maze => {
     expect(content.assets.every(asset => asset.loaded)).toBe(true)
     expect(content.diagnostics).toEqual(build.diagnostics)
     expect(content.source).toBe('v0')
-    expect(content.cues).toEqual([])
+    expect(content.cues).toEqual(new Map())
   })
 
   it("loads through the host's loaders with each file's hash, and warms up into a valid ready report", async () => {

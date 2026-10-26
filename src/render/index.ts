@@ -2,13 +2,23 @@
 export { createRenderHost, DEFAULT_EYE_HEIGHT } from './RenderHost.ts'
 export type {
   FrameInfo, FrameOutcome, FrameScheduler, HostMessage, HostPose, HostWarmupOptions, PostReadyRise, RenderHost,
-  RenderHostInfo, RenderHostOptions, RenderReadyReport, RenderStateChange
+  RenderHostInfo, RenderHostOptions, RenderReadyReport
 } from './RenderHost.ts'
+export { createFrameLog, FRAME_FLAGS, MAX_BATCH, sessionHeader } from './frameLog.ts'
+export type { FrameLog, FrameLogInput, FrameLogOptions, FrameLogStats, SessionHeader } from './frameLog.ts'
+export { createLongTaskObserver, HANDLER_THRESHOLD_MS, OBSERVED_TYPES, toLongTaskEntry } from './longTasks.ts'
+export type { LongTaskObserver, LongTaskObserverOptions, ObserverClass } from './longTasks.ts'
+export { createHostLink } from './portLink.ts'
+export type { HostLink, HostLinkOptions, ReportMessage } from './portLink.ts'
+export { checkRenderStateChange, createPresentation } from './presentation.ts'
+export type {
+  DisplayMode, Presentation, PresentationOptions, PresentationSettings, PresentedFrame, RenderStateChange, ShownPose
+} from './presentation.ts'
 export {
   applyStimulusPolicy, BLANK_COLOR, CONTEXT_ATTRIBUTES, createStimulusRenderer, DEFAULT_STIMULUS_SETTINGS, describeRenderer
 } from './renderer.ts'
 export type { HostCanvas, RenderSettingValue, StimulusPolicyResult, StimulusSettings } from './renderer.ts'
-export { AssetLoadError, assetHashes, disposeContent, failedAssets, sceneTextures } from './content.ts'
+export { AssetLoadError, assetHashes, checkCues, disposeContent, failedAssets, sceneTextures } from './content.ts'
 export type { RenderAsset, RenderContent } from './content.ts'
 export {
   AssetTimeoutError, createAssetLoaders, DEFAULT_ASSET_TIMEOUT_MS, exrTexture, hostV0Loaders, IMAGE_BITMAP_OPTIONS, withTimeout

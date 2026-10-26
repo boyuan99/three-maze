@@ -11,9 +11,9 @@
 // For each way it starts the rig runtime with a simulated rig at 250 samples/s
 // (test/backend/runtime/link_runtime_child.py: link server and session in one process, free
 // loopback port, simulated devices only), opens #/v1/experiment?link=...&session=...&maze=Hallway04
-// in a hidden offscreen window (test/scenes/smoke-main.cjs), and lets the session run until the
-// runtime ends it. It takes the bench lock shared (test/e2e/lib/benchLock.mjs): it uses no fixed
-// port, so it may run beside other functional runs, never during a timing measurement.
+// &displayMode=smooth in a hidden offscreen window (test/scenes/smoke-main.cjs), and lets the session
+// run until the runtime ends it. It takes the bench lock shared (test/e2e/lib/benchLock.mjs): it uses
+// no fixed port, so it may run beside other functional runs, never during a timing measurement.
 //
 // Checks per way: the session ended complete, with no alarm and nothing undelivered; the runtime's
 // link log has exactly one pose per sample the device's reader handed to the session, in seq
@@ -38,6 +38,7 @@ const RUNTIME = path.join(REPO_ROOT, 'test', 'backend', 'runtime', 'link_runtime
 const WAYS = ['build', 'dev']
 const WORLD = 'hallway04'
 const PERIOD_US = 4000
+const DISPLAY_MODE = 'smooth'
 // Forward runs, sideways steps and turns both ways, looped (as test/backend/runtime/test_link.py)
 const ALL_AXES = {
   kind: 'segments',
@@ -180,7 +181,8 @@ async function runWay (way, args, outDir) {
   const pageFile = path.join(wayDir, 'page.json')
   try {
     const { url, session } = await runtime.first()
-    const query = new URLSearchParams({ link: url, session, maze: 'Hallway04', world: WORLD }).toString()
+    // The display mode has no default (owner decision D17): the smoke names one
+    const query = new URLSearchParams({ link: url, session, maze: 'Hallway04', world: WORLD, displayMode: DISPLAY_MODE }).toString()
     const electron = startLogged('electron', electronPath(), [path.join(HERE, 'smoke-main.cjs')], {
       logFile: path.join(wayDir, 'electron.log'),
       env: childEnv({ APP_URL: app.url, SCENE_QUERY: query, OUT_FILE: pageFile, SMOKE_SOFTWARE_GL: args.softwareGl ? '1' : '0', SMOKE_TIMEOUT_S: String(args.seconds + 60) })

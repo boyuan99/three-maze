@@ -1,6 +1,7 @@
-// The render host (src/render, plan items REN-9 and REN-8) on a stand-in renderer: its settings, its
-// camera, the warm-up before ready and the post-ready monitor, what each frame draws, its inputs as
-// calls and messages, and its frame loop. What the GPU draws is checked in Electron (test/render/).
+// The render host (src/render, plan items REN-9, REN-8 and REN-10) on a stand-in renderer: its
+// settings, its camera, the warm-up before ready and the post-ready monitor, what each frame draws,
+// its inputs as calls and messages, and its frame loop. What the GPU draws is checked in Electron
+// (test/render/); the presentation of poses and render-state changes in presentation.test.ts.
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { eyePose } from '../../../src/motion/core.ts'
@@ -16,7 +17,11 @@ const canvas = () => ({ width: 300, height: 150 }) as unknown as OffscreenCanvas
 
 function host(options: Partial<RenderHostOptions> = {}, renderer: Parameters<typeof fakeRendererClass>[0] = {}) {
   const { FakeWebGLRenderer, instances } = fakeRendererClass(renderer)
-  const h = createRenderHost({ canvas: canvas(), width: 800, height: 600, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer, ...options })
+  // The newest pose each frame (REN-10's 'latest' mode), at the v0.3 device's 20 samples/s
+  const h = createRenderHost({
+    canvas: canvas(), width: 800, height: 600, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer,
+    presentation: { mode: 'latest', samplePeriodUs: 50_000 }, ...options
+  })
   return { host: h, fake: instances[0]! }
 }
 
@@ -203,16 +208,19 @@ describe('frames', () => {
     expect(draw()).toEqual([['render', scene, h.camera]])
     h.setRenderState({ seq: 1, epoch: 0, display: 'blank' })
     expect(draw()).toEqual(black)
+    // A change stamped with a later sample waits for that sample's pose (REN-10)
     h.setRenderState({ seq: 2, epoch: 0, display: 'on' })
+    expect(draw()).toEqual(black)
+    h.setPose(pose({ seq: 2, t_dev_us: 100_000 }))
     expect(draw()).toEqual([['render', scene, h.camera]])
     // New content is not ready until it is warmed up in its turn
     h.setContent(content())
     expect(h.ready).toBe(false)
     expect(draw()).toEqual(black)
-    expect(outcomes).toEqual(['no_content', 'not_ready', 'scene', 'blank', 'scene', 'not_ready'])
+    expect(outcomes).toEqual(['no_content', 'not_ready', 'scene', 'blank', 'blank', 'scene', 'not_ready'])
   })
 
-  it('numbers its frames and stamps each with the pose drawn and the blank and freeze flags', async () => {
+  it('numbers its frames and stamps each with the pose presented and the blank and freeze flags', async () => {
     const { host: h } = host()
     await ready(h)
     const frames = []
@@ -223,12 +231,13 @@ describe('frames', () => {
     frames.push({ ...h.renderFrame() })
     h.setRenderState({ display: 'blank' })
     frames.push({ ...h.renderFrame() })
-    expect(frames.map(({ frame, tRafMs, outcome, seq, epoch, tDevUs, blank, frozen }) =>
-      ({ frame, tRafMs, outcome, seq, epoch, tDevUs, blank, frozen }))).toEqual([
-      { frame: 0, tRafMs: 16.7, outcome: 'no_pose', seq: null, epoch: null, tDevUs: null, blank: false, frozen: false },
-      { frame: 1, tRafMs: 33.4, outcome: 'scene', seq: 7, epoch: 2, tDevUs: 350_000, blank: false, frozen: false },
-      { frame: 2, tRafMs: null, outcome: 'scene', seq: 7, epoch: 2, tDevUs: 350_000, blank: false, frozen: true },
-      { frame: 3, tRafMs: null, outcome: 'blank', seq: null, epoch: null, tDevUs: null, blank: true, frozen: true }
+    expect(frames.map(({ frame, tRafMs, outcome, seq, seqNext, epoch, tDevUs, blank, frozen, changes }) =>
+      ({ frame, tRafMs, outcome, seq, seqNext, epoch, tDevUs, blank, frozen, changes }))).toEqual([
+      { frame: 0, tRafMs: 16.7, outcome: 'no_pose', seq: null, seqNext: null, epoch: 0, tDevUs: null, blank: false, frozen: false, changes: 0 },
+      { frame: 1, tRafMs: 33.4, outcome: 'scene', seq: 7, seqNext: null, epoch: 2, tDevUs: 350_000, blank: false, frozen: false, changes: 0 },
+      { frame: 2, tRafMs: null, outcome: 'scene', seq: 7, seqNext: null, epoch: 2, tDevUs: 350_000, blank: false, frozen: true, changes: 1 },
+      // While blanked nothing is drawn; the frame keeps the stamp of the pose presented
+      { frame: 3, tRafMs: null, outcome: 'blank', seq: 7, seqNext: null, epoch: 2, tDevUs: 350_000, blank: true, frozen: true, changes: 1 }
     ])
     for (const frame of frames) expect(frame.tEndMs).toBeGreaterThanOrEqual(frame.tStartMs)
     expect(h.info().frames).toBe(4)
@@ -261,7 +270,7 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
   it('uploads every texture, compiles every program, draws one 1 x 1 frame with the cues visible, then black', async () => {
     const { host: h, fake } = host()
     const s = cueScene()
-    h.setContent({ ...content(s.scene), cues: [s.cue] })
+    h.setContent({ ...content(s.scene), cues: new Map([['cue', s.cue]]) })
     const seen: Array<{ cueVisible: boolean, culled: boolean[], viewport: number[], scissor: number[], scissorTest: boolean }> = []
     fake.onRender = (scene) => {
       const culled: boolean[] = []
@@ -301,7 +310,7 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
       asset({ url: '/mazes/other/Chess_Pattern.jpg', pointer: '/objects/2/material/map', sha256: 'ef'.repeat(32) }),
       asset({ url: '/mazes/x/1 wall.png', pointer: '/objects/3/material/map', sha256: '01'.repeat(32) })
     ]
-    h.setContent({ ...content(s.scene), assets, cues: [s.cue] })
+    h.setContent({ ...content(s.scene), assets, cues: new Map([['cue', s.cue]]) })
     const t0 = performance.now() - 250
     const report = await h.warmUp({ refreshHz: 60, loadStartedMs: t0 })
     expect(report).toMatchObject({
@@ -356,14 +365,17 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
     h.setContent(content())
     await expect(warming).rejects.toThrow(/content changed during the warm-up/)
     expect(h.ready).toBe(false)
-    await expect(createRenderHost({ canvas: canvas(), width: 1, height: 1, pixelRatio: 1, WebGLRenderer: fakeRendererClass().FakeWebGLRenderer }).warmUp())
+    await expect(createRenderHost({
+      canvas: canvas(), width: 1, height: 1, pixelRatio: 1, WebGLRenderer: fakeRendererClass().FakeWebGLRenderer,
+      presentation: { mode: 'latest', samplePeriodUs: 50_000 }
+    }).warmUp())
       .rejects.toThrow(/needs content/)
   })
 
   it('flags each frame after ready whose program or texture count rose, and counts them', async () => {
     const { host: h, fake } = host()
     const s = cueScene()
-    await ready(h, { ...content(s.scene), cues: [s.cue] })
+    await ready(h, { ...content(s.scene), cues: new Map([['cue', s.cue]]) })
     h.setPose(pose())
     const flags = () => {
       const frame = h.renderFrame()
@@ -415,6 +427,7 @@ describe('inputs', () => {
     expect(() => h.setPose({ ...pose(), t_dev_us: undefined } as unknown as HostPose)).toThrow(/pose t_dev_us/)
     expect(() => h.setRenderState({ display: 'grey' as 'on' })).toThrow(/display/)
     expect(() => h.setRenderState({ freeze: 1 as unknown as boolean })).toThrow(/freeze/)
+    expect(() => h.setRenderState({ seq: 3, display: 'on' })).toThrow(/carries its epoch too/)
   })
 
   it('keeps a copy of the pose it checked, whatever the caller does with its object later', async () => {

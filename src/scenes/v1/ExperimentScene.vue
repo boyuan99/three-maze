@@ -6,7 +6,8 @@
 // the session ends. No cursor and nothing else over the stimulus (ADR-0003 1b).
 //
 // Reachable from tests only, at #/v1/experiment?link=ws://127.0.0.1:<port>&session=<id>&maze=<name>
-// (optional: world=<id>, eyeHeight=<units>), until plan item TS-19a opens it from the session entry.
+// &displayMode=latest|smooth (no default: owner decision D17; optional: world=<id>,
+// eyeHeight=<units>, displayDelayUs=<µs>), until plan item TS-19a opens it from the session entry.
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import { sceneConfigFromQuery, startExperimentScene } from './experimentScene.ts'

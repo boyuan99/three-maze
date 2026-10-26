@@ -4,13 +4,15 @@
 // no Rapier, no world.step or other .step() call, no setLinvel, no serialData slot and no
 // position_update, comments aside. The same scan finds them in the v0.3 scene, so it would see them.
 // Also: the scene's settings from the route, and the scene started on stand-ins for the renderer and
-// the worker, which receives the manifest and the render port and whose poses reach the host.
+// the worker, which receives the manifest and the render port and whose poses reach the host once the
+// worker is welcomed (the host's presentation takes the welcome's sample period).
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { v0Manifest } from '../../../src/compiler/physics/fromV0.ts'
 import type { ToMotionWorker, ToRenderHost, WorkerInit, WorkerStatus } from '../../../src/motion/port.ts'
+import type { MotionDevice } from '../../../src/protocol/linkTypes.ts'
 import {
   loadMaze, sceneConfigFromQuery, SHIPPED_MAZES, startExperimentScene,
 } from '../../../src/scenes/v1/experimentScene.ts'
@@ -158,18 +160,28 @@ describe('no physics on the scene\'s main thread (source scan)', () => {
 })
 
 describe('the scene\'s settings from the route', () => {
-  const good = { link: 'ws://127.0.0.1:52011', session: 'ses-1_m12', maze: 'Hallway04' }
+  const good = { link: 'ws://127.0.0.1:52011', session: 'ses-1_m12', maze: 'Hallway04', displayMode: 'latest' }
 
-  it('takes link, session and maze, and optionally world and eyeHeight', () => {
+  it('takes link, session, maze and displayMode, and optionally world, eyeHeight and displayDelayUs', () => {
     expect(sceneConfigFromQuery(good)).toEqual({ ...good, eyeHeight: 3.7 })
     expect(sceneConfigFromQuery({ ...good, world: 'hallway', eyeHeight: '4.5' }))
       .toEqual({ ...good, world: 'hallway', eyeHeight: 4.5 })
+    expect(sceneConfigFromQuery({ ...good, displayMode: 'smooth', displayDelayUs: '5000' }))
+      .toEqual({ ...good, displayMode: 'smooth', displayDelayUs: 5000, eyeHeight: 3.7 })
     expect(sceneConfigFromQuery({ ...good, link: ['ws://localhost:1/', 'x'] }).link)
       .toBe('ws://localhost:1/')
   })
 
+  it('has no default display mode (owner decision D17)', () => {
+    const { displayMode: _mode, ...noMode } = good
+    expect(() => sceneConfigFromQuery(noMode)).toThrow(/displayMode must be latest or smooth \(it has no default: owner decision D17\)/)
+    expect(() => sceneConfigFromQuery({ ...good, displayMode: 'auto' })).toThrow(/displayMode must be/)
+    expect(() => sceneConfigFromQuery({ ...good, displayDelayUs: '-1' })).toThrow(/displayDelayUs must be/)
+    expect(() => sceneConfigFromQuery({ ...good, displayDelayUs: '1.5' })).toThrow(/displayDelayUs must be/)
+  })
+
   it('names everything missing or wrong', () => {
-    expect(() => sceneConfigFromQuery({})).toThrow(/link must be.*; session must be.*; maze must be one of Example01/)
+    expect(() => sceneConfigFromQuery({})).toThrow(/link must be.*; session must be.*; maze must be one of Example01.*; displayMode must be/)
     expect(() => sceneConfigFromQuery({ ...good, link: 'ws://example.org:1' })).toThrow(/link must be/)
     expect(() => sceneConfigFromQuery({ ...good, link: 'http://127.0.0.1:1' })).toThrow(/link must be/)
     expect(() => sceneConfigFromQuery({ ...good, session: 'a/b' })).toThrow(/session must be/)
@@ -192,8 +204,24 @@ describe('the scene on stand-ins for the renderer and the worker', () => {
     }
   })
 
+  const DEVICE: MotionDevice = {
+    profile: 'v1', completeness: 'counted', integrity: 'crc8', seq_source: 'device', time_source: 'device', period_us: 4000,
+  }
+
+  function standIns() {
+    const posted: Array<{ message: ToMotionWorker, transfer: Transferable[] }> = []
+    const state = { terminated: false }
+    const worker: MotionWorkerHandle = {
+      postMessage: (message, transfer) => posted.push({ message, transfer }),
+      onmessage: null,
+      onerror: null,
+      terminate: () => { state.terminated = true },
+    }
+    return { posted, state, worker }
+  }
+
   it('gives the worker the manifest, the start, the link and the render port, and the host draws '
-    + 'the poses the worker posts', async () => {
+    + 'the poses the worker posts once the worker is welcomed', async () => {
     const { FakeWebGLRenderer, instances } = fakeRendererClass()
     const posted: Array<{ message: ToMotionWorker, transfer: Transferable[] }> = []
     let terminated = false
@@ -208,7 +236,7 @@ describe('the scene on stand-ins for the renderer and the worker', () => {
     const scene = await startExperimentScene({
       canvas: { width: 300, height: 150 } as unknown as HTMLCanvasElement,
       config: { link: 'ws://127.0.0.1:52011', session: 'ses-1', maze: 'Hallway04', world: 'hallway',
-        eyeHeight: 3.7 },
+        eyeHeight: 3.7, displayMode: 'latest' },
       width: 800, height: 600, pixelRatio: 1,
       scheduler: { request: (callback) => frames.push(callback), cancel: () => {} },
       onStatus: (status) => statuses.push(status),
@@ -228,23 +256,33 @@ describe('the scene on stand-ins for the renderer and the worker', () => {
     expect(init.manifest).toEqual(v0Manifest(maze, { rapierVersion: '0.14.0' }).manifest)
     expect(posted[0].transfer).toEqual([init.port])
 
-    // The worker's end of the render port: a pose drawn at the next frame, a bad one refused
+    // The worker's end of the render port: what it posts before the welcome waits for the host
     const pose = { seq: 7, epoch: 0, t_dev_us: 400_000, x: 0, feetY: 0, z: -12, yaw: 0.1 }
     const toHost = (message: ToRenderHost) => init.port.postMessage(message)
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     toHost({ type: 'pose', pose })
     toHost({ type: 'pose', pose: { ...pose, x: Number.NaN } })
+    expect(scene.host).toBeNull()
+    expect(instances).toHaveLength(0)
+
+    // Welcomed: the host, with the welcome's sample period and the scene's display mode, warms up
+    const running: WorkerStatus = { type: 'status', state: 'running', world: 'hallway', device: DEVICE }
+    worker.onmessage?.({ data: running } as MessageEvent)
+    expect(statuses).toEqual([running])
+    const report = await scene.ready
+    expect(report).toMatchObject({ kind: 'ready', host: 'main' })
+    const host = scene.host!
+    expect(host.ready).toBe(true)
+    expect(host.info().presentation).toEqual({ mode: 'latest', sample_period_us: 4000, delay_us: 5000, pending: 0, late: 0 })
     await new Promise((resolve) => setTimeout(resolve, 20))
-    const frame = scene.host.renderFrame(16)
+    // The pose drawn at the next frame, the bad one refused
+    const frame = host.renderFrame(16)
     expect(frame).toMatchObject({ outcome: 'scene', seq: 7, epoch: 0, tDevUs: 400_000 })
-    expect(scene.host.camera.position.toArray()).toEqual([0, 3.7, -12])
+    expect(host.camera.position.toArray()).toEqual([0, 3.7, -12])
     expect(scene.refused).toBe(1)
     expect(errors).toHaveBeenCalledTimes(1)
     errors.mockRestore()
     expect(frames).toHaveLength(1) // the frame loop asked for its first frame
-
-    worker.onmessage?.({ data: { type: 'status', state: 'running' } } as MessageEvent)
-    expect(statuses).toEqual([{ type: 'status', state: 'running' }])
 
     scene.stop()
     expect(posted.at(-1)?.message).toEqual({ type: 'stop' })
@@ -252,5 +290,30 @@ describe('the scene on stand-ins for the renderer and the worker', () => {
     await new Promise((resolve) => setTimeout(resolve, 250))
     expect(terminated).toBe(true)
     init.port.close()
+  })
+
+  it('shows a fault and stops the worker when the welcome names no sample period', async () => {
+    const { FakeWebGLRenderer, instances } = fakeRendererClass()
+    const { posted, worker } = standIns()
+    const statuses: WorkerStatus[] = []
+    const scene = await startExperimentScene({
+      canvas: { width: 300, height: 150 } as unknown as HTMLCanvasElement,
+      config: { link: 'ws://127.0.0.1:52011', session: 'ses-1', maze: 'Hallway04', eyeHeight: 3.7, displayMode: 'smooth' },
+      width: 800, height: 600, pixelRatio: 1,
+      scheduler: { request: () => 1, cancel: () => {} },
+      onStatus: (status) => statuses.push(status),
+      createWorker: () => worker,
+      fetchJson: readPublic,
+      loaders: nodeLoaders,
+      WebGLRenderer: FakeWebGLRenderer,
+    })
+    worker.onmessage?.({ data: { type: 'status', state: 'running', world: 'hallway' } } as MessageEvent)
+    await expect(scene.ready).rejects.toThrow(/no sample period/)
+    expect(statuses.at(-1)).toMatchObject({ state: 'fault', reason: expect.stringMatching(/render host could not start/) })
+    expect(posted.at(-1)?.message).toEqual({ type: 'stop' })
+    expect(scene.host).toBeNull()
+    expect(instances).toHaveLength(0)
+    scene.stop()
+    ;(posted[0].message as WorkerInit).port.close()
   })
 })

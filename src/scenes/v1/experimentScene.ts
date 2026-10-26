@@ -1,16 +1,25 @@
 // The v1 experiment scene's main thread (plan item MOT-12; ADR-0003 1a, 1c): it loads the scene,
-// gives the render host its canvas and content, starts the motion worker with the collider manifest
-// and the link's URL, and joins the two with the render port. From then on the main thread only
-// renders: the worker owns the sample socket, applies every sample and posts the stamped poses and
-// render-state changes the host draws (src/motion/README.md). No Rapier, no world.step, no setLinvel,
-// no serialData slot and no position_update here or in what this module loads
-// (test/frontend/scenes/v1Scene.test.ts); ExperimentScene.vue is the Vue shell around it, with the
-// error screen.
+// starts the motion worker with the collider manifest and the link's URL, gives the render host its
+// canvas and content once the worker is welcomed, and joins the two with the render port. From then
+// on the main thread only renders: the worker owns the sample socket, applies every sample and posts
+// the stamped poses and render-state changes the host draws (src/motion/README.md). No Rapier, no
+// world.step, no setLinvel, no serialData slot and no position_update here or in what this module
+// loads (test/frontend/scenes/v1Scene.test.ts); ExperimentScene.vue is the Vue shell around it, with
+// the error screen.
+//
+// The render host is created when the worker reports `running`: how it presents the poses
+// (src/render/presentation.ts, plan item REN-10) takes the motion device's sample period, which the
+// welcome names (link protocol, rule C4: device.period_us), and the display mode with its delay,
+// which the scene takes as explicit input. The display mode has no default: the mode for paper data
+// is owner decision D17, still open (src/motion/poseHistory.ts), so a scene without one shows its
+// error screen. Poses the worker posts before then wait in the render port. The host warms up
+// (REN-8) before its first frame.
 //
 // The scene comes from a shipped v0 maze through the v0 reference loader (render content) and the
 // v0 bridge (collider manifest), the gate's scene input until the experiment-file compiler (plan
 // items TS-28, TS-04). The session's settings come from the route's query until plan item TS-19a
-// opens the scene from the session entry; the scene is reachable from tests only until then.
+// opens the scene from the session entry with the rig file's (motion.displayMode,
+// motion.displayDelayUs; docs/rig-file-v1.md); the scene is reachable from tests only until then.
 import packageJson from '../../../package.json'
 import type * as THREE from 'three'
 import type { V0AssetLoaders, V0SceneConfig } from '../../compat/v0/index.ts'
@@ -18,12 +27,17 @@ import { v0Manifest } from '../../compiler/physics/fromV0.ts'
 import type {
   FromMotionWorker, ToMotionWorker, ToRenderHost, WorkerInit, WorkerStatus,
 } from '../../motion/port.ts'
-import { createRenderHost, DEFAULT_EYE_HEIGHT, hostV0Loaders, loadV0Content } from '../../render/index.ts'
-import type { FrameScheduler, RenderHost } from '../../render/index.ts'
+import {
+  AssetLoadError, createRenderHost, DEFAULT_EYE_HEIGHT, failedAssets, hostV0Loaders, loadV0Content,
+} from '../../render/index.ts'
+import type { DisplayMode, FrameScheduler, RenderHost, RenderReadyReport } from '../../render/index.ts'
 
 /** The shipped v0 mazes (public/mazes), the scene inputs this scene accepts for now. */
 export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated',
   'Hallway_fog'] as const
+
+/** The display modes of the render host's presentation (src/render/presentation.ts) */
+export const DISPLAY_MODES: readonly DisplayMode[] = ['latest', 'smooth']
 
 export interface ExperimentSceneConfig {
   /** The rig runtime's link server: ws:// on the loopback interface. */
@@ -36,15 +50,23 @@ export interface ExperimentSceneConfig {
   world?: string
   /** Eye height above the feet, from the rig file (ADR-0001 R3); default 3.7. */
   eyeHeight: number
+  /**
+   * How the render host presents the poses: 'latest' (the newest pose) or 'smooth' (interpolated with
+   * a delay), the rig file's motion.displayMode. Required: no default while owner decision D17 is open.
+   */
+  displayMode: DisplayMode
+  /** D of the smooth mode, µs (the rig file's motion.displayDelayUs); default one sample period + 1 ms */
+  displayDelayUs?: number
 }
 
 const LOOPBACK_WS = /^ws:\/\/(127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5}\/?$/
 const SESSION_ID = /^[A-Za-z0-9_.:-]{1,128}$/
 const WORLD_ID = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/
+const WHOLE = /^[0-9]{1,15}$/
 
 /**
- * The scene's settings from the route's query (link, session, maze, and optionally world and
- * eyeHeight). Throws an Error that names what is missing or wrong.
+ * The scene's settings from the route's query (link, session, maze and displayMode, and optionally
+ * world, eyeHeight and displayDelayUs). Throws an Error that names what is missing or wrong.
  */
 export function sceneConfigFromQuery(query: Record<string, unknown>): ExperimentSceneConfig {
   const one = (name: string): string | undefined => {
@@ -58,6 +80,8 @@ export function sceneConfigFromQuery(query: Record<string, unknown>): Experiment
   const maze = one('maze')
   const world = one('world')
   const eye = one('eyeHeight')
+  const mode = one('displayMode')
+  const delay = one('displayDelayUs')
   if (!link || !LOOPBACK_WS.test(link)) problems.push('link must be the rig runtime\'s ws://127.0.0.1:<port>')
   if (!session || !SESSION_ID.test(session)) problems.push('session must be a session id')
   if (!maze || !(SHIPPED_MAZES as readonly string[]).includes(maze)) {
@@ -66,8 +90,15 @@ export function sceneConfigFromQuery(query: Record<string, unknown>): Experiment
   if (world !== undefined && !WORLD_ID.test(world)) problems.push('world must be a world id')
   const eyeHeight = eye === undefined ? DEFAULT_EYE_HEIGHT : Number(eye)
   if (!(Number.isFinite(eyeHeight) && eyeHeight > 0)) problems.push('eyeHeight must be a number above 0')
+  if (!(DISPLAY_MODES as readonly string[]).includes(mode ?? '')) {
+    problems.push('displayMode must be latest or smooth (it has no default: owner decision D17)')
+  }
+  if (delay !== undefined && !WHOLE.test(delay)) problems.push('displayDelayUs must be a whole number of µs')
   if (problems.length) throw new Error(`The experiment scene cannot start: ${problems.join('; ')}.`)
-  return { link: link!, session: session!, maze: maze!, eyeHeight, ...(world ? { world } : {}) }
+  return {
+    link: link!, session: session!, maze: maze!, eyeHeight, displayMode: mode as DisplayMode,
+    ...(world ? { world } : {}), ...(delay !== undefined ? { displayDelayUs: Number(delay) } : {})
+  }
 }
 
 /** A shipped maze's JSON, with the base path its assets resolve against (src/stores/scenes.js:274). */
@@ -96,7 +127,10 @@ export interface StartOptions {
   pixelRatio: number
   /** The window's frame timer */
   scheduler: FrameScheduler
-  /** Every status of the motion worker; fault and ended put up the scene's screen */
+  /**
+   * Every status of the motion worker, and a fault of the scene's own (the render host could not
+   * start); fault and ended put up the scene's screen
+   */
   onStatus(status: WorkerStatus): void
   /** Starts the motion worker; the default bundles src/motion/worker.ts (tests pass their own) */
   createWorker?(): MotionWorkerHandle
@@ -109,7 +143,13 @@ export interface StartOptions {
 }
 
 export interface ExperimentScene {
-  readonly host: RenderHost
+  /** The render host, from the worker's `running` on (null before) */
+  readonly host: RenderHost | null
+  /**
+   * The render host's ready report, once it has warmed up and draws; rejects if it could not start
+   * (the scene then reports a fault)
+   */
+  readonly ready: Promise<RenderReadyReport>
   /** Poses and render-state changes the host refused (a malformed message), counted */
   readonly refused: number
   resize(width: number, height: number, pixelRatio: number): void
@@ -126,10 +166,12 @@ async function defaultFetchJson(url: string): Promise<unknown> {
   return response.json()
 }
 
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 /**
- * Starts the scene: the maze, the render host on the canvas, the motion worker and the render port
- * between them. Resolves once the worker has its init message; the worker's progress then arrives
- * through onStatus.
+ * Starts the scene: the maze, the motion worker and the render port, and the render host once the
+ * worker is welcomed. Resolves once the worker has its init message; the worker's progress then
+ * arrives through onStatus, and `ready` resolves when the host draws.
  */
 export async function startExperimentScene(options: StartOptions): Promise<ExperimentScene> {
   const { config } = options
@@ -140,36 +182,73 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   const rapierVersion = packageJson.dependencies['@dimforge/rapier3d-compat']
   const { manifest } = v0Manifest(maze, { rapierVersion })
   const content = await loadV0Content(maze, options.loaders ?? hostV0Loaders())
+  // An asset that did not load is an error for the scene's screen before the worker connects: the
+  // host would refuse to warm the content up (REN-8)
+  const failed = failedAssets(content)
+  if (failed.length) throw new AssetLoadError(failed)
 
-  const host = createRenderHost({
-    canvas: options.canvas, width: options.width, height: options.height, pixelRatio: options.pixelRatio,
-    eyeHeight: config.eyeHeight, WebGLRenderer: options.WebGLRenderer
-  })
-  host.setContent(content)
-  // The host draws the scene only once its content is warmed up (REN-8): every texture uploaded and
-  // every program compiled before the first frame that shows it; an asset that did not load is an
-  // error for the scene's screen (AssetLoadError)
-  try {
-    await host.warmUp({ loadStartedMs })
-  } catch (error) {
-    host.dispose()
-    throw error
-  }
-
-  // The render port: the host's end stays here, the worker's end goes with the init message
+  // The render port: the host's end stays here, the worker's end goes with the init message. Until
+  // the host takes its end, what the worker posts waits in the port
   const channel = new MessageChannel()
+  let host: RenderHost | null = null
+  let size = { width: options.width, height: options.height, pixelRatio: options.pixelRatio }
   let refused = 0
-  channel.port1.onmessage = (event: MessageEvent<ToRenderHost>) => {
-    try {
-      host.handleMessage(event.data)
-    } catch (error) {
-      refused++
-      if (refused <= 10) console.error('experiment scene: the render host refused a message:', error)
-    }
-  }
+  let hostStarted = false
+  let stopped = false
+  let resolveReady!: (report: RenderReadyReport) => void
+  let rejectReady!: (error: unknown) => void
+  const ready = new Promise<RenderReadyReport>((resolve, reject) => {
+    resolveReady = resolve
+    rejectReady = reject
+  })
+  ready.catch(() => {}) // a scene that does not wait for it learns of a failure through onStatus
 
   const worker = (options.createWorker ?? defaultWorker)()
-  worker.onmessage = (event) => options.onStatus(event.data)
+
+  /** The render host, with the welcome's sample period and the scene's display mode */
+  async function startHost(status: WorkerStatus): Promise<RenderReadyReport> {
+    const samplePeriodUs = status.device?.period_us
+    if (!(Number.isSafeInteger(samplePeriodUs) && samplePeriodUs! > 0)) {
+      throw new Error('the welcome named no sample period for the motion device')
+    }
+    const created = createRenderHost({
+      canvas: options.canvas, ...size, eyeHeight: config.eyeHeight, WebGLRenderer: options.WebGLRenderer,
+      presentation: {
+        mode: config.displayMode, samplePeriodUs: samplePeriodUs!,
+        ...(config.displayDelayUs !== undefined ? { delayUs: config.displayDelayUs } : {})
+      }
+    })
+    host = created
+    created.setContent(content)
+    channel.port1.onmessage = (event: MessageEvent<ToRenderHost>) => {
+      try {
+        created.handleMessage(event.data)
+      } catch (error) {
+        refused++
+        if (refused <= 10) console.error('experiment scene: the render host refused a message:', error)
+      }
+    }
+    // The host draws the scene only once its content is warmed up (REN-8): every texture uploaded
+    // and every program compiled before the first frame that shows it
+    const report = await created.warmUp({ loadStartedMs })
+    if (stopped) throw new Error('the scene stopped during the warm-up')
+    created.start(options.scheduler)
+    return report
+  }
+
+  worker.onmessage = (event) => {
+    const status = event.data
+    options.onStatus(status)
+    if (status.state !== 'running' || hostStarted || stopped) return
+    hostStarted = true
+    startHost(status).then(resolveReady, (error: unknown) => {
+      rejectReady(error)
+      if (stopped) return
+      // Without a stimulus the session cannot go on: the motion worker leaves the link
+      options.onStatus({ type: 'status', state: 'fault', reason: `the render host could not start: ${errorText(error)}` })
+      worker.postMessage({ type: 'stop' }, [])
+    })
+  }
   worker.onerror = (event) => {
     options.onStatus({ type: 'status', state: 'fault', reason: `the motion worker failed: ${event.message}` })
   }
@@ -185,22 +264,24 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
     port: channel.port2
   }
   worker.postMessage(init, [channel.port2])
-  host.start(options.scheduler)
 
-  let stopped = false
   return {
-    host,
+    get host() { return host },
+    ready,
     get refused() { return refused },
-    resize: (width, height, pixelRatio) => host.resize(width, height, pixelRatio),
+    resize(width, height, pixelRatio) {
+      size = { width, height, pixelRatio }
+      host?.resize(width, height, pixelRatio)
+    },
     stop() {
       if (stopped) return
       stopped = true
       worker.postMessage({ type: 'stop' }, [])
-      host.stop()
+      host?.stop()
       channel.port1.close()
       // The worker's stop closes the link with code 1000; terminate after it had the chance to
       setTimeout(() => worker.terminate(), 200)
-      host.dispose()
+      host?.dispose()
     }
   }
 }

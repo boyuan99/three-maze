@@ -28,16 +28,18 @@ export interface RenderContent {
   start: { x: number, feetY: number, z: number, yaw: number }
   /** Every asset the build tried to load, and what happened to it. */
   assets: RenderAsset[]
-  /**
-   * Objects a session may show or hide (cue toggles, experiment-file action `cue`): the warm-up draws
-   * them visible, so that nothing is compiled or uploaded when one is shown after ready. v0 mazes
-   * have none. Lights are never cues: three compiles programs for the visible lights only.
-   */
-  cues?: THREE.Object3D[]
   /** What the build skipped or replaced, one line each. */
   diagnostics: string[]
   /** The description the content was built from, for reports: 'v0' (a v0 maze JSON) for now. */
   source: string
+  /**
+   * Cue objects by id: parts of the scene graph that render-state changes show and hide (plan item
+   * REN-10; the gate schedule's cue toggles, TS-30). The warm-up draws them visible, so that nothing
+   * is compiled or uploaded when one is shown after ready (REN-8); v0 mazes have none. A cue holds no
+   * light: three compiles programs for the visible lights only, so a light switched after ready
+   * recompiles every lit material (ADR-0005 F7; reconciliation R23).
+   */
+  cues?: ReadonlyMap<string, THREE.Object3D>
 }
 
 /** Content with an asset that did not load: the host refuses to warm it up (ADR-0003 1b) */
@@ -88,6 +90,19 @@ export function checkProjection(projection: RenderContent['projection']): void {
   if (!(Number.isFinite(fov) && fov > 0 && fov < 180)) throw new TypeError(`render content: fov must be in (0, 180) degrees (got ${fov})`)
   if (!(Number.isFinite(near) && near > 0 && Number.isFinite(far) && far > near)) {
     throw new TypeError(`render content: need 0 < near < far (got near ${near}, far ${far})`)
+  }
+}
+
+/** Checks that every cue is an object of the content's scene graph with no light in it. */
+export function checkCues(content: RenderContent): void {
+  for (const [id, object] of content.cues ?? []) {
+    if (!(object as THREE.Object3D | null)?.isObject3D) throw new TypeError(`render content: cue ${id} is not an object of the scene graph`)
+    let root: THREE.Object3D = object
+    while (root.parent) root = root.parent
+    if (root !== content.scene) throw new TypeError(`render content: cue ${id} is not in the content's scene graph`)
+    let light: THREE.Object3D | null = null
+    object.traverse(part => { if ((part as THREE.Light).isLight) light ??= part })
+    if (light) throw new TypeError(`render content: cue ${id} holds a light; lights never change during a session (ADR-0005 F7)`)
   }
 }
 

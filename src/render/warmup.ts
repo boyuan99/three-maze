@@ -18,6 +18,7 @@
 // ready report's; the host then compares programs and textures every frame (./RenderHost.ts).
 import * as THREE from 'three'
 import { sceneTextures } from './content.ts'
+import type { RendererCounts as FrameLogCounts } from './frameLog.ts'
 import { withTimeout } from './loaders.ts'
 
 /**
@@ -35,11 +36,8 @@ export interface WarmupTarget {
   cues?: readonly THREE.Object3D[]
 }
 
-export interface RendererCounts {
-  /** renderer.info.programs.length */
-  programs: number
-  /** renderer.info.memory.textures */
-  textures: number
+/** The programs and textures the frame log compares after ready (./frameLog.ts), and the geometries */
+export interface RendererCounts extends FrameLogCounts {
   /** renderer.info.memory.geometries */
   geometries: number
 }

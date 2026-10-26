@@ -2,9 +2,10 @@
 // through src/render, in Electron 44.7.0, without a visible window, and three mazes with an asset
 // that cannot load.
 //
-//   npm run test:render                     all six mazes and the three asset-failure cases
+//   npm run test:render                     all six mazes, the three asset-failure cases, then the
+//                                           long-task check
 //   node test/render/smoke.mjs --only Hallway04,Hallway02,missing-sky [--software-gl] [--out DIR]
-//                              [--no-wait] [--lock-wait S]
+//                              [--no-wait] [--lock-wait S] [--skip-long-tasks]
 //
 // It builds the development page (test/render/host.html) into a fresh folder, serves it on a free
 // port and runs test/render/smoke-main.cjs, which loads each maze in a hidden offscreen window and
@@ -24,6 +25,14 @@
 // ends): the page ends in an error that names the asset by its pointer and status, within the
 // asset timeout plus ASSET_ERROR_GRACE_MS, not a hang or a silent fallback.
 // Output: results.json and <maze>.png (the first canonical pose) in the output folder.
+//
+// Then, on the first shipped maze listed, the long-task check (plan items REN-11 and REN-12): the
+// page warms up and runs the frame loop with the frame log and the long-task observer, and injects
+// busy-waits of 60, 120 and 40 ms as tasks of their own and of 10 and 1 ms inside a timed handler.
+// The 60 and 120 ms ones must each appear as one longtask entry lasting from the busy-wait's
+// measured length minus 2 ms to its nominal length plus LONG_TASK_TOLERANCE_MS, the 40 ms one as
+// none; the 10 ms handler as one handler entry within the same bounds, the 1 ms one as none; every
+// report the host sent must be valid under the link protocol, and the frame indices contiguous from 0.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -31,6 +40,7 @@ import { fileURLToPath } from 'node:url'
 import { acquireBenchLock, BenchBusyError } from '../e2e/lib/benchLock.mjs'
 import { childEnv, electronPath, REPO_ROOT, runToEnd, startLogged, stopAll, stopTree, waitExit } from '../e2e/lib/proc.mjs'
 import { serveDir } from '../e2e/lib/static-server.mjs'
+import { linkErrors } from '../../src/protocol/validate.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog']
@@ -59,9 +69,14 @@ export const EXPECTED_SETTINGS = {
 export const MIN_LIT_SHARE = 0.1
 /** Frames the loop must draw in its second on requestAnimationFrame */
 export const MIN_LOOP_FRAMES = 10
+/** A long-task entry may last this much longer than the busy-wait it covers, ms (fixed before any result) */
+export const LONG_TASK_TOLERANCE_MS = 15
+/** The threshold of a long task (PerformanceLongTaskTiming) and of a timed handler (src/render/longTasks.ts), ms */
+export const LONG_TASK_MS = 50
+export const HANDLER_MS = 3
 
 function parseArgs (argv) {
-  const a = { only: null, softwareGl: false, out: null, noWait: false, lockWait: 3600 }
+  const a = { only: null, softwareGl: false, out: null, noWait: false, lockWait: 3600, skipLongTasks: false }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--only') a.only = argv[++i]
@@ -69,6 +84,7 @@ function parseArgs (argv) {
     else if (arg === '--out') a.out = argv[++i]
     else if (arg === '--no-wait') a.noWait = true
     else if (arg === '--lock-wait') a.lockWait = Number(argv[++i])
+    else if (arg === '--skip-long-tasks') a.skipLongTasks = true
     else { console.error(`unknown argument ${arg}`); process.exit(2) }
   }
   return a
@@ -139,6 +155,63 @@ export function checkMaze (result) {
   return failures
 }
 
+/** The entries of one type that overlap an injected busy-wait */
+function covering (entries, injection, type) {
+  return entries.filter(e => e.entry === type
+    && e.t_start_us / 1000 <= injection.endMs && (e.t_start_us + e.duration_us) / 1000 >= injection.startMs
+    && (type !== 'handler' || e.name === 'smoke_handler'))
+}
+
+/** The failures of the long-task check, as lines; none means it passed */
+export function checkLongTasks (result) {
+  const failures = []
+  if (result.error) return [`page error: ${String(result.error).split(/\r?\n/)[0]}`]
+  if (result.renderProcessGone) failures.push(`renderer process gone: ${JSON.stringify(result.renderProcessGone)}`)
+  for (const type of ['longtask', 'long-animation-frame']) {
+    if (!(result.observed || []).includes(type)) failures.push(`the page's PerformanceObserver does not observe ${type}`)
+  }
+  const reports = result.reports || []
+  for (const [i, report] of reports.entries()) {
+    const errors = linkErrors({ type: 'render.report', t: 0, data: report })
+    if (errors.length) failures.push(`report ${i} (${report.kind}) is not valid: ${errors[0].path} ${errors[0].message}`)
+  }
+  const frames = reports.flatMap(r => r.kind === 'frames' ? r.frames : [])
+  if (!frames.length) failures.push('the frame log sent no frame')
+  else if (frames.some((f, i) => f.frame !== i)) failures.push('the frame indices are not contiguous from 0')
+  const entries = reports.flatMap(r => r.kind === 'long_tasks' ? r.entries : [])
+  if (!(result.injected || []).length) failures.push('nothing was injected')
+  for (const injection of result.injected || []) {
+    const type = injection.kind === 'task' ? 'longtask' : 'handler'
+    const found = covering(entries, injection, type)
+    const what = `the ${injection.ms} ms busy-wait (${injection.kind})`
+    if (injection.ms < (type === 'longtask' ? LONG_TASK_MS : HANDLER_MS)) {
+      if (found.length) failures.push(`${what} gave ${found.length} ${type} entry or entries (${found.map(e => e.duration_us / 1000).join(', ')} ms); expected none`)
+      continue
+    }
+    if (found.length !== 1) {
+      failures.push(`${what} gave ${found.length} ${type} entries; expected one`)
+      continue
+    }
+    const ms = found[0].duration_us / 1000
+    const low = injection.endMs - injection.startMs - 2
+    const high = injection.ms + LONG_TASK_TOLERANCE_MS
+    if (ms < low || ms > high) failures.push(`${what} gave a ${ms} ms ${type} entry; expected ${low.toFixed(1)} to ${high} ms`)
+  }
+  return failures
+}
+
+function longTaskSummary (result) {
+  if (result.error) return ''
+  const entries = (result.reports || []).flatMap(r => r.kind === 'long_tasks' ? r.entries : [])
+  const parts = (result.injected || []).map(injection => {
+    const found = covering(entries, injection, injection.kind === 'task' ? 'longtask' : 'handler')
+    return `${injection.kind} ${injection.ms} ms -> ${found.length ? found.map(e => `${e.duration_us / 1000} ms`).join(' + ') : 'none'}`
+  })
+  const frames = (result.reports || []).reduce((n, r) => n + (r.kind === 'frames' ? r.frames.length : 0), 0)
+  const animationFrames = entries.filter(e => e.entry === 'long-animation-frame').length
+  return `${parts.join('; ')}; ${frames} frames logged; ${animationFrames} long-animation-frame entries`
+}
+
 function summary (result) {
   if (result.error) return ''
   if (ASSET_FAILURE_CASES[result.maze]) return `error after ${Math.round(result.assetErrorMs)} ms: ${result.assetError}`
@@ -159,6 +232,8 @@ async function main () {
   for (const maze of mazes) {
     if (!all.includes(maze)) { console.error(`unknown maze ${maze}: one of ${all.join(', ')}`); process.exit(2) }
   }
+  // The long-task check runs on the first shipped maze listed (an asset-failure case has no frames)
+  const longTasksMaze = args.skipLongTasks ? '' : (mazes.find(maze => SHIPPED_MAZES.includes(maze)) ?? '')
   let lock
   try {
     lock = await acquireBenchLock({
@@ -187,9 +262,12 @@ async function main () {
   try {
     electron = startLogged('electron', electronPath(), [path.join(HERE, 'smoke-main.cjs')], {
       logFile: path.join(outDir, 'electron.log'),
-      env: childEnv({ APP_URL: server.url, OUT_DIR: outDir, MAZES: mazes.join(','), SMOKE_SOFTWARE_GL: args.softwareGl ? '1' : '0' })
+      env: childEnv({
+        APP_URL: server.url, OUT_DIR: outDir, MAZES: mazes.join(','), SMOKE_SOFTWARE_GL: args.softwareGl ? '1' : '0',
+        LONG_TASKS_MAZE: longTasksMaze
+      })
     })
-    const timeoutMs = (30 + 60 * mazes.length) * 1000
+    const timeoutMs = (30 + 60 * (mazes.length + (longTasksMaze ? 1 : 0))) * 1000
     if (!(await waitExit(electron, timeoutMs))) {
       stopTree(electron)
       console.error(`render smoke: Electron did not finish within ${timeoutMs / 1000} s; stopped it`)
@@ -217,10 +295,21 @@ async function main () {
     const warnings = (result.consoleMessages || []).filter(m => m.level === 'warning' && !/Electron Security Warning/.test(m.message))
     for (const warning of warnings) console.log(`       warning: ${warning.message.split('\n')[0]} (${warning.source})`)
   }
+  let longTasksFailed = false
+  if (longTasksMaze) {
+    const result = results.longTasks ?? { error: 'the long-task page gave no result' }
+    const failures = checkLongTasks(result)
+    result.failures = failures
+    results.longTasks = result
+    longTasksFailed = failures.length > 0
+    console.log(`  ${longTasksFailed ? 'FAIL' : 'PASS'} ${'long tasks'.padEnd(22)} ${longTaskSummary(result)}`)
+    for (const line of failures) console.log(`       ${line}`)
+  }
   results.lock = lock.record()
   fs.writeFileSync(resultsFile, JSON.stringify(results, null, 2))
-  console.log(`${failed ? 'FAILED' : 'PASSED'}: ${results.mazes.length - failed}/${results.mazes.length} mazes; details in ${resultsFile}`)
-  process.exit(failed ? 1 : 0)
+  const longTaskLine = longTasksMaze ? `, long-task check ${longTasksFailed ? 'failed' : 'passed'}` : ''
+  console.log(`${failed || longTasksFailed ? 'FAILED' : 'PASSED'}: ${results.mazes.length - failed}/${results.mazes.length} mazes${longTaskLine}; details in ${resultsFile}`)
+  process.exit(failed || longTasksFailed ? 1 : 0)
 }
 
 process.on('SIGINT', () => {
