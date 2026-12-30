@@ -1,359 +1,97 @@
 # Three-Maze
 
-A VR environment designed for animal behavior research, built with Three.js, Vue.js, and Electron.
+Virtual reality for head-fixed rodents: an animal runs on a treadmill, moves through a maze on a screen, and gets water where the experiment says so. Built with Electron, three.js, Rapier, Vue and a Python backend.
 
-## Features
+The repository holds two generations. **v0.3** runs the experiments today, with a treadmill sensor on a Teensy and a water valve on an NI-DAQ card. **v1** is being built beside it. It runs the experiments of the scene designer, with the same sensor and valve, but has not been tried at a rig yet. [Architecture](docs/architecture.md) says how both work, what v1 still needs, and what each folder holds.
 
-- Multiple demo scenes with physics interactions
-- Customizable 3D hallway environments
-- Scene preview and management system
-- Support for custom scene configurations via JSON
-- Physics engine integration using Rapier3D
-- VR-ready rendering capabilities
-
-## Prerequisites
-
-- [Node.js](https://nodejs.org/en) 22.12 or newer (an LTS version; Electron 44 needs at least 22.12)
-- [Python](https://www.python.org/downloads/) 3.11 or newer (3.12 recommended) for the backend, as
-  `python` on the PATH (`python3` on macOS and Linux)
-- A modern web browser with WebGL support
-- Graphics card with up-to-date drivers
+- [Adding scenes and experiments](docs/adding-scenes-and-experiments.md): how to write a maze and a task, with an example to copy.
+- [Running an experiment of v1](docs/running-v1-experiments.md): from the choice of the rig file to the data.
+- [Documentation](docs/README.md): all other pages.
 
 ## Installation
 
-1. Clone the repository:
+The rig and the tests in CI run on Windows; macOS and Linux are possible for development, but not tested. Besides a graphics card with current drivers you need
+
+- [Git](https://git-scm.com/downloads);
+- [Node.js](https://nodejs.org/en) 22.12 or newer, an LTS version;
+- [Python](https://www.python.org/downloads/) 3.11 to 3.14, 3.12 recommended, as the first `python` on the PATH (`python3` on macOS and Linux). `python --version` shows which one that is. The versions of the backend's packages that are used here do not exist for a newer one.
+
+On Windows the commands of these pages are for PowerShell. A new Windows refuses `npm` and `npx` there ("running scripts is disabled on this system"): write `npm.cmd` and `npx.cmd`, or allow scripts for good with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ```bash
 git clone https://github.com/boyuan99/three-maze.git
 cd three-maze
-```
-
-2. Install dependencies:
-
-```bash
 npm install
 ```
 
-`npm install` also creates the Python virtual environment `.venv` for the backend with the first
-`python` on the PATH, which must be Python 3.11 or newer (3.12 recommended); check with
-`python --version`. If that check, creating `.venv` or installing the Python packages fails,
-`npm install` fails with a "Python setup FAILED" box that says what to do; after fixing it, run
-`node setup/setup-python.js` to finish the Python part.
+`npm install` also creates the Python environment `.venv` and installs the backend's packages into it. If that part fails, it ends with a box "Python setup FAILED" that says what to do; `node setup/setup-python.js` then finishes it. npm counts known vulnerabilities at the end. Leave `npm audit fix` alone: with `--force` it changes the versions that are [pinned](#versions).
 
-`npm install` does not download the Electron binary (Electron 42 and later download it when it is
-first needed): the first `npm run electron:dev` or `npm run test:e2e` downloads it into
-`node_modules/electron/dist`, which needs network access. To download it right away, for example
-before the computer goes offline, run `npx --no install-electron`.
+The Electron binary is downloaded the first time it is needed. `npx --no install-electron` downloads it right away, for example before the computer goes offline.
 
-## Development
-
-Start the development server:
+## Running
 
 ```bash
-npm run dev
+npm run rig            # for sessions: builds the pages, then starts the app
+npm run electron:dev   # for work on the pages: an edit shows at once
 ```
 
-For Electron development:
+It opens the control window, which stays with you. The animal sees the stimulus in a window of its own, on another screen if there is one, and nothing else is in it. *Stimulus* in the control window names that screen, and lets you choose another.
+
+- **Experiments** lists the experiments, each with its maze. *Look* shows the maze from outside or from the start. *Rehearse* runs the experiment without an animal: your keys take the place of the ball, and water is only counted. *Run* starts a session. While that runs, the window shows how it goes and what the animal sees, and you can give water, put the animal back, pause, black out the picture, leave notes and end it.
+- **Serial monitor** shows what a device on a serial port sends, such as the Teensy of the treadmill, and sends it a line. Before a session starts, the monitor gives it the port.
+- **Scene designer**, in a window of its own, is the editor in which experiments and mazes are made.
+
+The keyboard button at the right end of the bar says which key does what. `npm run dev` serves the pages without Electron and the backend, at `http://localhost:5173`: to work on them, not to run experiments.
+
+### Scene designer
+
+One begins with a ready-made design, with a maze made from its lengths or with an empty world, and works on walls, patterns, skies, lights and zones, on the task, and on several worlds that change by a rule. One can walk through the result, or let an automatic walker run its trials. The designer saves an experiment file (`<name>.experiment.json`) with its images beside it. *Use it in the program* in its file menu puts the experiment on the list of the control window, for a session of v1, which runs the task and all worlds ([how, and what is missing for it](docs/running-v1-experiments.md)). *Use it with a Python experiment (v0.3)*, or *Import a maze* in that list, takes each world of such a file as a maze, without the task. [The guide](docs/scene-designer-guide.md) shows how to work with it, [the reference](docs/scene-designer.md) how it is built.
+
+### Rig mode
+
+`npm run rig` builds the renderer into `dist/` and starts Electron from the checkout, without `NODE_ENV=development`. Before a window opens, Electron reads `dist/` into memory and serves it from its main process on `127.0.0.1` (`electron/rigRenderer.cjs`), so a rebuild during a session changes nothing in its windows. The end-to-end bench builds and serves the pages in the same way. Without a build the app says so and quits. It runs once at a time: a second start only brings the window of the first to the front.
+
+The port is 8785, or `THREEMAZE_RIG_PORT`. It is fixed, because the pages keep how you have arranged them under this address; if it is taken, the app uses another one and logs a warning.
+
+The record of a v1 session names the build that it ran, if whoever started it says so (`build` in [session.json](docs/data-format-v1.md#10-sessionjson)), by the dist hash: the SHA-256 of a list with one line `<SHA-256 of the file>  <path>` for each file of `dist/`, sorted by path. It depends on the paths and bytes only.
+
+What stands behind `--` goes to Electron. `npm.cmd run rig -- --gate` also records what the computer did while the frames were drawn: [gate mode](docs/gate-mode.md). Options behind `--` need `npm.cmd` in PowerShell, here and in the other commands of these pages: plain `npm` keeps them for itself there, and says so only in a warning. The commands for a visit to the rig are in [rig tools](docs/rig-tools.md).
+
+### Where the app keeps its files
+
+The data of a session go to the folder that its experiment names, `D:\VirmenData` by default. The app's own files are in `%APPDATA%\three-maze` (macOS `~/Library/Application Support/three-maze`, Linux `~/.config/three-maze`): `customScenes.json` and `controlFiles.json` with the imported mazes and the experiments chosen for them, `mazeFolders.json`, `sessions.json` with a record of each of the last 200 sessions, `controlWindow.json` with the place of the control window and the choice of light or dark, `displayPreference.json` with the screen of the stimulus, `rigFile.json` and `designs.json` with the paths of v1's rig file and of its added experiments, `animals.json` with the animals of its sessions as they were described the last time, and `thumbnails/`, the pictures of the list. If one of the JSON files is damaged, the app begins a new one and keeps the old one beside it with the ending `.broken`. The scene designer has `designerDrafts/` there, with work that was not saved, and `designerRecent.json`, its list of recent files.
+
+A session of v1 is a folder of text files, in the `dataRoot` of the rig file ([data format](docs/data-format-v1.md)). `npm run session:example` makes one without a rig, in a minute. `npm run replay -- <session folder>` runs a session again from its folder, and says whether everything in it comes out as it was recorded.
+
+## Tests
 
 ```bash
-npm run electron:dev
+npm test                          # unit tests (Vitest), about a minute
+npm run typecheck                 # TypeScript
+.venv/Scripts/python -m pytest    # backend tests, 3 minutes; with -n 4 --dist loadgroup under a minute
+npm run check:maze                # every mistake in the mazes of public/mazes
+npm run dry-run -- <file>         # an experiment file without a window or a rig: its mistakes, and what comes of 100 trials, in seconds
+npm run test:e2e                  # v0.3 and v1 with a simulated rig, and the whole program with its windows, unseen; Windows only, 3.5 minutes
+npm run test:designer             # the scene designer in hidden windows, with pictures of every step, 6 minutes
+npm run test:render               # draws every maze in Electron, about 75 s
+node test/control/hands.mjs       # works the control window with real keys and presses, hidden
+node test/scenes/smoke.mjs        # eight v1 sessions in hidden windows, 2.5 minutes
+npm run test:motion               # the full suite of v1's mover, 2.5 minutes with 12 workers
+npm run test:stall                # v1's frame timing under load, by hand, 6 minutes
 ```
 
-`electron:dev` loads the renderer from the Vite dev server, with Vue's development build, the
-hot-module-replacement (HMR) client and a file watcher running in every window.
+The times are from a PC with 32 processor threads; with 8, `npm test` takes 3 to 4 minutes. On macOS and Linux the Python of the environment is `.venv/bin/python`. No test needs a Teensy, an NI-DAQ device or a `D:` drive. Close three-maze before the backend tests and the bench: they need its port 8765, and pytest skips some tests while it is taken. More about each: [test/e2e](test/e2e/README.md), [test/control](test/control/README.md), [test/designer](test/designer/README.md), [test/render](test/render/README.md), [test/motion](test/motion/README.md), [test/perf/stall](test/perf/stall/README.md).
 
-## Rig mode
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs the unit tests, the type check, `npm run build`, the backend tests and, if v1's motion code changed, the motion suite, on Windows, for every pull request and every push to `main`. It runs the end-to-end bench only when started by hand (Actions > CI > Run workflow).
 
-Sessions on the rig run the built renderer instead (plan item REN-26):
+`npm.cmd run electron:build -- --dir` checks that the app can be packaged, into `release/win-unpacked/`. The package has no Python, backend or experiments, so it cannot run a session.
 
-```bash
-npm run rig
-```
+## Versions
 
-It builds the renderer into `dist/` (`vite build`: production Vue, no HMR client, no file
-watcher) and starts Electron from the checkout. An Electron that is not a packaged app and has no
-`NODE_ENV=development` runs in rig mode (`electron/main.js`, `runMode`): before any window opens
-it reads `dist/` into memory, hashes it and serves it on `127.0.0.1` from Electron's main process
-(`electron/rigRenderer.cjs`). The windows request no `localhost` URL, and a rebuild during a
-session changes nothing under them; a maze added to `public/` is served from the next
-`npm run rig` on, which builds again. Without a build it says so and quits. The port is fixed,
-8785 (`THREEMAZE_RIG_PORT` sets another), so that the windows' origin and what the pages keep in
-`localStorage` (the list pages' scene order) stay the same from one start to the next; if it is
-taken, the app serves on a free port and logs a warning. The end-to-end bench builds the same
-commit and serves it with the same code (`test/e2e/README.md`), so the bench and the rig run the
-same artefact. Arguments after `npm run rig --` go to Electron.
-
-The dist hash is the SHA-256 of a manifest with one line `<SHA-256 of the file>  <path>` per file
-(the format of `sha256sum`), with the paths relative to `dist/`, `/`-separated and sorted: it
-depends on the files' paths and bytes only. `vite build` and the bench's build of one checkout
-give the same hash (`test/frontend/rigRenderer.test.ts`). Electron starts the backend with
-`THREEMAZE_BUILD_KIND` (`rig`, `dev-server` or `packaged`) and, in rig mode,
-`THREEMAZE_DIST_SHA256` in its environment, and the v1 runtime writes them into `session.json`
-(`build`; [docs/data-format-v1.md](docs/data-format-v1.md)).
-
-### Gate mode
-
-The week-6 gate's sessions (ADR-0003 Decision 2; plan item REN-14) also record what attributes a
-late frame to its cause:
-
-```bash
-npm run rig -- --gate                         # bundle in out/gate/gate-<date>-<time>/
-npm run rig -- --gate-dir=D:/gate/session-1   # or THREEMAZE_GATE=1 and THREEMAZE_GATE_DIR
-```
-
-`electron/gateMode.cjs` writes the bundle: `trace.json`, a Chromium trace (Electron's
-`contentTracing`) of the scene window's renderer process and the GPU process, categories
-`toplevel` (every task of every thread, with its duration), `devtools.timeline` (animation frames,
-script, style, layout, paint, garbage collection) and `v8`, from the scene window's page load to the
-end of the session (the scene window closing, or the app quitting, which waits until the trace is on
-disk), recorded until full into a 1 GiB buffer; `process-events.jsonl` (gate start and end, trace
-start and stop, windows, `child-process-gone`, `render-process-gone`, unresponsive windows, GPU
-information updates, each with the wall time and the main process's monotonic clock); `gpu.json`
-(GPU feature status and `app.getGPUInfo('basic')`); `rig-info.json` (the `npm run rig:info` probe,
-run by gate mode in a child Electron before the backend and the windows start, and ended if it has
-not exited 5 s after writing the file, so that a second Electron never runs into the session); and
-`gate.json` (the options, the trace's size, buffer use and stop time, and errors). A folder that
-already holds a bundle is refused (the app says so and quits), so no session's bundle is
-overwritten. Normal sessions record none of this. `THREEMAZE_GATE_TRACE_CATEGORIES`,
-`THREEMAZE_GATE_TRACE_PROCESSES` (`scene`, `scene-gpu` or `all`) and
-`THREEMAZE_GATE_TRACE_BUFFER_KB` change what is traced.
-
-The plan proposed the `gpu` category too. In 20 s of the e2e bench's S1 traced with it, in every
-process, the trace was 59.9 MB, of which `gpu` events made a third; work in the GPU process still
-shows as its threads' tasks (`toplevel`). Measured on the development PC (2026-10-26, offscreen
-window at 60 Hz, `test/perf/stall`, `--stalls 0 --modes main --trace both`, 60 s per run, 3,601
-frames each): three untraced runs and two traced runs (one with `gpu` and every process, one with
-the defaults) all had 0 late intervals and 0 missed frames on rAF timestamps and callback entries,
-no long task, a mean callback time of 0.085 to 0.093 ms and a longest callback-entry interval of
-18.7 to 19.1 ms untraced and 21.2 and 19.2 ms traced. The default trace of that loop's 60 s was
-75.7 MB of JSON (1.4 % of the buffer) and took 3.4 s to write; in the e2e bench's `gate` scenario
-(S1, 20 s of scene) it was 34.8 MB (0.7 % of the buffer, renderer and GPU process only) and took
-2.1 s. Writing it is slow when the computer is busy: once, while other test suites loaded the
-development PC, a 60 s trace was not written within 6 min, and the 20 s S1 trace with `gpu` took
-about 90 s. In that 20 s trace, the tasks of the two processes' I/O threads (`Chrome_ChildIOThread`)
-made 27 % of the bytes and the renderer's compositor thread 21 %.
-
-A 10-minute session of the bench's `gate` scenario (`npm run test:e2e -- --only gate --duration 600`,
-2026-10-26, same window) gave a trace of 1.10 GB (4,787,966 events, 23.4 % of the buffer), written
-in 27.3 s at the quit, with 257,011 tasks and 35,956 animation frames of the scene renderer's main
-thread over 600 s. That is twice the longest string V8 holds (2^29 - 24 characters), so a trace of
-more than about 5 minutes cannot be read with one `JSON.parse`; the bench's check reads it event
-by event, in 7.0 s for this one (`test/e2e/lib/checks.mjs`, `forEachTraceEvent`), which REN-15 can
-use too. At that rate a 30-minute session gives about 3.3 GB and fills about 70 % of the buffer; if
-`gpu` added as much as in the 20 s trace of every process (a third of the bytes), the buffer would
-be full before the end. The overhead on the rig and the size of 30-minute traces are REN-20's to
-measure and settle.
-
-## Building
-
-Build for web:
-
-```bash
-npm run build
-```
-
-Check that the Electron app packages (output in `release/win-unpacked/`):
-
-```bash
-npm run electron:build -- --dir
-```
-
-The package holds the renderer and Electron only, without Python, the backend or the
-experiments, so it cannot run a session; a runnable installer is not set up yet.
-
-## Development and tests
-
-The tests and CI use Node.js 22 and Python 3.12. `npm install` also creates the Python virtual
-environment `.venv` and installs `requirements-dev.txt` into it: the backend's exact pins
-(`requirements.txt`) plus pytest.
-
-```bash
-npm test                         # JavaScript unit tests (Vitest, test/frontend)
-npm run typecheck                # TypeScript type check (tsc, tsconfig.json; src/render without the DOM)
-.venv/Scripts/python -m pytest   # Python backend tests (test/backend); .venv/bin/python on macOS and Linux
-npm run test:e2e                 # end-to-end bench, Windows only, about 1 minute
-npm run test:render              # the render host draws the six shipped mazes in Electron, about 15 s
-node test/scenes/smoke.mjs       # the v1 experiment scene and its motion worker in Electron
-npm run test:stall               # ADR-0003's stall suite (timing, by hand), about 6 minutes
-```
-
-None of them needs a Teensy, an NI-DAQ device or a `D:` drive. The end-to-end bench runs the real
-renderer and backend in a hidden Electron window with a simulated Teensy and NI-DAQ; see
-[test/e2e/README.md](test/e2e/README.md). The render host (`src/render`) and its development page
-are described in [src/render/README.md](src/render/README.md) and
-[test/render/README.md](test/render/README.md), the motion worker that owns the sample socket in
-[src/motion/README.md](src/motion/README.md), the stall suite in
-[test/perf/stall/README.md](test/perf/stall/README.md). Some backend tests use the same simulated
-rig (`test/e2e/sim`) without Electron, to check that registration fails cleanly when COM3 or the
-`D:` drive is missing.
-
-The backend tests that start the backend as a process need its port 8765, which three-maze itself
-uses. Close three-maze first (and let an end-to-end bench run finish): while the port is taken,
-pytest skips those tests with "close three-maze first" in its summary instead of running them.
-
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the unit tests, the type
-check, `npm run build` and the backend tests on Windows for every push and pull request. The
-end-to-end bench runs there only when started by hand (Actions > CI > Run workflow).
-
-### Rig tools
-
-Commands for a rig visit, for PowerShell in the repository folder with three-maze closed. Only the
-capture needs the Teensy; nothing needs the NI-DAQ device. Every output goes to `out\`, which git
-ignores.
-
-```powershell
-# 1. Update: git pull, npm ci, the Electron binary, the Python packages; prints and saves the versions
-powershell -ExecutionPolicy Bypass -File scripts\rig-update.ps1
-powershell -ExecutionPolicy Bypass -File scripts\rig-update.ps1 -Ref phase1-gate-1   # a tag or branch
-
-# 2. Displays, GPUs, versions and Windows session as one JSON file
-npm run rig:info
-
-# 3. Audit the v0.3 data files (read-only); keep the quotes around the pattern
-.venv\Scripts\python tools\retro_gain_check.py "D:\VirmenData\*.txt" --csv out\audit.csv
-
-# 4. Optional: record the Teensy's stream as it arrives, for 30 minutes (Ctrl+C stops early)
-.venv\Scripts\python tools\capture_raw.py --port COM3 --minutes 30
-```
-
-1. `scripts\rig-update.ps1` refuses to run if tracked files have local changes, and needs network
-   access for git, npm, the Electron download (since Electron 42 `npm ci` no longer downloads it)
-   and pip. It prints Node, npm, Electron (package and binary), three.js, Rapier, Python and every
-   package pinned in `requirements.txt` against its pin, with the time each step took, and saves
-   the printout in `out\rig-update\`. Exit code 1 if a step failed or a version does not match its
-   pin. On the development PC, on clean clones with the npm, pip and Electron download caches
-   already filled, it took 36-39 s in two runs (31-35 s of it `npm ci`); a first run on the rig
-   downloads everything and takes longer (not measured).
-2. `npm run rig:info` writes `out\rig-info\rig-info-<computer>-<date>-<time>.json` (or the file
-   given with `-- --out FILE`) and prints a summary with warnings: displays at different refresh
-   rates, a remote-desktop session, software rendering, several GPUs. It names the primary
-   display by Electron's `screen.getPrimaryDisplay()`, opens no visible window and changes nothing.
-3. `tools\retro_gain_check.py` takes files or glob patterns (expanded by the tool, since cmd and
-   PowerShell pass them on unexpanded) and writes one CSV row per file: effective gain, device
-   period, lost samples, heading checks. A file it cannot analyse gets its error in the CSV and the
-   audit goes on (exit code 1). It refuses to write the CSV into a folder that holds data files.
-4. `tools\capture_raw.py` sends the device nothing but v0.3's init line (`10000,50,10,1`, 2 s
-   after opening the port, as the hallway experiments do; `--no-init` sends nothing) and writes
-   every line it receives, exactly as received, with the host's `perf_counter_ns` time stamp, to
-   `out\capture\`. Change `--port` if the control file names another port.
-
-### Dependency versions
-
-Electron, three.js, Rapier and the backend's runtime packages (`requirements.txt`) can change what
-the animal sees or how it moves, so they are pinned to exact versions, and so is Ajv, which decides
-which link-protocol messages are accepted ([protocol/v1](protocol/v1/SPEC.md)). Development tools
-and the user-interface libraries use version ranges, and `package-lock.json` records the versions
-installed. Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) proposes updates monthly
-as pull requests that CI tests; the pinned packages are frozen while paper data are collected. See
-[ADR-0004](docs/adr/0004-dependency-versions.md).
-
-## Scene Configuration
-
-The application supports custom scene configurations through JSON files. Example structure:
-
-```json
-{
-  "name": "Custom Scene",
-  "description": "Scene description",
-  "camera": {
-    "position": {"x": 0, "y": 5, "z": 30},
-    "fov": 75
-  },
-  "objects": [
-    {
-      "name": "floor",
-      "geometry": {
-        "type": "box",
-        "width": 10,
-        "height": 0.1,
-        "depth": 10
-      },
-      "material": {
-        "color": 8421504,
-        "metalness": 0.1,
-        "roughness": 0.7
-      }
-    }
-  ]
-}
-```
-
-### Custom Scenes Storage Locations
-
-Custom scenes and display preferences are automatically saved in your system's application data directory:
-
-#### Windows
-```
-User Data: C:\Users\{username}\AppData\Roaming\maze-app\
-Custom Scenes: C:\Users\{username}\AppData\Roaming\maze-app\customScenes.json
-Display Preferences: C:\Users\{username}\AppData\Roaming\maze-app\displayPreference.json
-```
-
-#### macOS
-```
-User Data: ~/Library/Application Support/maze-app/
-Custom Scenes: ~/Library/Application Support/maze-app/customScenes.json
-Display Preferences: ~/Library/Application Support/maze-app/displayPreference.json
-```
-
-#### Linux
-```
-User Data: ~/.config/maze-app/
-Custom Scenes: ~/.config/maze-app/customScenes.json
-Display Preferences: ~/.config/maze-app/displayPreference.json
-```
-
-## Controls
-
-- **Orbit Controls:**
-  - Left-click drag: Rotate camera
-  - Right-click drag: Pan camera
-  - Scroll: Zoom in/out
+What can change what the animal sees or how it moves is pinned to exact versions: Electron, three.js, Rapier, the backend's packages (`requirements.txt`), and Ajv, which decides which messages of the [link protocol](protocol/v1/SPEC.md) are accepted. Other packages have version ranges, and `package-lock.json` records what is installed. Dependabot proposes updates once a month; the pinned packages stay as they are while data for a paper are collected ([ADR-0004](docs/adr/0004-dependency-versions.md)).
 
 ## Troubleshooting
 
-### Port Already in Use
-
-The application requires ports 5000 and 5173. To free these ports:
-
-1. Find the process using the port:
-
-```bash
-sudo lsof -i:5000
-sudo lsof -i:5173
-```
-
-2. Kill the process:
-
-```bash
-kill <PID>
-```
-
-### Chrome Socket Issues
-
-1. Navigate to `chrome://net-internals/#sockets`
-2. Click "Flush socket pools"
-3. Restart the application
-
-## Project Structure
-
-- `/src` - Source code
-  - `/worlds` - 3D world implementations
-  - `/scenes` - Vue scene components
-  - `/components` - Reusable Vue components
-- `/mazes` - Maze configuration files
-- `/electron` - Electron-specific code
-- `/backend`, `/experiments` - the v0.3 Python backend and its experiments
-- `/threemaze` - the v1 rig runtime (Python), replacing the v0.3 backend during phase 1
-- `/rigs` - rig files and their schema ([docs/rig-file-v1.md](docs/rig-file-v1.md))
-- `/public` - Static assets
-- `/protocol` - the link protocol between the rig runtime, the motion worker and monitors:
-  schemas, examples and specification ([protocol/v1/SPEC.md](protocol/v1/SPEC.md))
-
-## Technical Stack
-
-- Three.js - 3D graphics
-- Vue 3 - UI framework
-- Rapier3D - Physics engine
-- Electron - Desktop application framework
-- Vite - Build tool and development server
+- **A port is taken.** The app uses 8765 (backend), 8785 (rig mode) and 5173 (`npm run dev` and `electron:dev`). `netstat -ano | findstr :8765` shows who listens there, with the process id in the last column, and `taskkill /PID <id> /F` ends it. Never end a backend during a session: the app stops it in a way that closes the valve.
+- **Electron stops with `does not provide an export named 'BrowserWindow'`.** The variable `ELECTRON_RUN_AS_NODE` is set in this terminal. Remove it: `Remove-Item Env:ELECTRON_RUN_AS_NODE` in PowerShell.
+- **A session does not do what it should.** See [what goes wrong most often](docs/adding-scenes-and-experiments.md#what-goes-wrong-most-often).
