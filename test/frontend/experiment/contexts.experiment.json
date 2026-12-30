@@ -1,0 +1,182 @@
+{
+  "$schema": "../../../schema/experiment-v1.schema.json",
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Familiar and novel track",
+    "description": "Runs on a familiar track, then on a new one, then on the first again; after three rewarded laps there is a rest in a grey room. The file uses every key that format 1.1 adds."
+  },
+  "units": { "length": "cm" },
+  "worlds": {
+    "familiar": {
+      "fall": "none",
+      "textures": { "stripes": { "image": "assets/stripes.png", "period": [20, 20] } },
+      "materials": { "wall": { "color": "#c8c8c8", "texture": "stripes" } },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [20, 1, 180], "position": [0, -0.5, -80] },
+        { "type": "wall", "id": "left", "from": [-10.5, 10], "to": [-10.5, -170], "height": 12, "material": "wall" },
+        { "type": "wall", "id": "right", "from": [10.5, 10], "to": [10.5, -170], "height": 12, "material": "wall" }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0] } },
+      "zones": { "goal": { "position": [0, 5, -155], "size": [20, 10, 20] } },
+      "taskParams": { "rewardMs": 60, "side": "left" }
+    },
+    "novel": {
+      "fall": "gravity",
+      "environment": { "skybox": { "image": "assets/evening.exr", "yaw": 90, "lighting": false } },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [14, 1, 240], "position": [0, -0.5, -110] }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 0] },
+        "middle": { "position": [0, 0, -110] }
+      },
+      "zones": {
+        "goal": { "position": [0, 5, -215], "size": [14, 10, 20] },
+        "abyss": { "position": [0, -40, -110], "size": [400, 20, 600] }
+      },
+      "taskParams": { "rewardMs": 90, "side": "right" }
+    },
+    "rest": {
+      "fall": "none",
+      "objects": [
+        { "type": "box", "id": "floor", "size": [40, 1, 40], "position": [0, -0.5, 0] }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 0] },
+        "corner": { "position": [15, 0, 15], "heading": 45 }
+      },
+      "taskParams": { "restS": 4 }
+    }
+  },
+  "initialWorld": "familiar",
+  "task": {
+    "variables": {
+      "laps": { "initial": 0 },
+      "falls": { "initial": 0 },
+      "bonusMs": { "initial": 0 },
+      "last": { "enum": ["familiar", "novel"], "initial": "familiar" },
+      "lately": { "countOf": ["rewarded"], "inLast": 8, "among": ["rewarded", "timeout"] },
+      "limitS": {
+        "initial": 60,
+        "setting": { "label": "Longest run", "unit": "s", "min": 10, "max": 300 }
+      }
+    },
+    "buttons": {
+      "again": {
+        "label": "Back to the start",
+        "do": [
+          { "teleport": "start" },
+          { "timer": { "start": "limit", "duration": { "var": "limitS" } } }
+        ]
+      }
+    },
+    "guards": {
+      "isTired": { "var": "laps", "ge": 3 },
+      "isSame": { "param": "context", "eq": { "var": "last" } }
+    },
+    "trials": {
+      "seed": 11, "seedPerSession": true,
+      "factors": { "extraMs": { "balancedShuffle": [10, 20], "maxRun": 2 } },
+      "blocks": [
+        { "id": "before", "trials": 4, "params": { "context": "familiar" } },
+        { "id": "new", "trials": 6, "params": { "context": "novel" } },
+        { "id": "after", "trials": 4, "params": { "context": "familiar" } }
+      ]
+    },
+    "stateMachine": {
+      "initial": "next",
+      "states": {
+        "next": {
+          "entry": [{ "trial": "start" }],
+          "always": [
+            {
+              "if": "isSame",
+              "do": [
+                { "switchWorld": { "world": { "var": "last" }, "transition": { "type": "cut" } } }
+              ],
+              "goto": "run"
+            },
+            {
+              "do": [
+                { "set": { "last": { "param": "context" } } },
+                {
+                  "switchWorld": {
+                    "world": { "param": "context" },
+                    "spawn": "start",
+                    "transition": { "type": "blank", "duration": 2, "color": "#202020", "motion": "freeze" }
+                  }
+                }
+              ],
+              "goto": "arrive"
+            }
+          ]
+        },
+        "arrive": { "on": { "world:switched": [{ "goto": "run" }] } },
+        "run": {
+          "entry": [{ "timer": { "start": "limit", "duration": { "var": "limitS" } } }],
+          "exit": [{ "timer": { "cancel": "limit" } }],
+          "on": {
+            "enter:goal": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "param": "rewardMs" } } },
+                  { "reward": { "durationMs": { "factor": "extraMs" } } },
+                  {
+                    "set": { "laps": { "add": 1 }, "bonusMs": { "add": { "factor": "extraMs" } } }
+                  },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "judge"
+              }
+            ],
+            "enter:abyss": [
+              { "do": [{ "set": { "falls": { "add": 1 } } }, { "teleport": "middle" }] }
+            ],
+            "timer:limit": [{ "do": [{ "trial": { "end": "timeout" } }], "goto": "next" }]
+          }
+        },
+        "judge": {
+          "always": [
+            {
+              "if": "isTired",
+              "do": [
+                {
+                  "switchWorld": {
+                    "world": "rest", "spawn": "corner",
+                    "transition": { "type": "fade", "duration": 3, "color": "#808080", "motion": "continue" }
+                  }
+                }
+              ],
+              "goto": "rest"
+            },
+            { "goto": "next" }
+          ]
+        },
+        "rest": {
+          "on": {
+            "world:switched": [
+              {
+                "do": [
+                  { "reward": { "volumeUl": 2 } },
+                  { "timer": { "start": "rest", "duration": { "param": "restS" } } }
+                ]
+              }
+            ],
+            "timer:rest": [
+              {
+                "do": [
+                  { "set": { "laps": 0, "last": "familiar", "lately": 0 } },
+                  { "switchWorld": "familiar" }
+                ],
+                "goto": "next"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["laps", "falls", "bonusMs", "lately", "rewardMs", "side", "world"] }
+  }
+}
