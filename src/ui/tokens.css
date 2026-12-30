@@ -1,0 +1,100 @@
+/* The program's design tokens: every size, colour and duration the interface uses. Two themes,
+   light (ink on paper) and dark (the same page in a dark rig room). Direction "lab notebook": warm
+   monochrome, hierarchy by type and rules instead of boxes, colour only where it means something:
+   blue for what is selected or can be followed, green for what went right, yellow for warnings, red for
+   errors. Nothing else uses a colour of its own. A theme holds for the element with data-theme, best the root
+   of the page, and all that is in it. */
+
+@font-face { font-family: 'Geist'; src: url('./fonts/Geist-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'Geist Mono'; src: url('./fonts/GeistMono-Variable.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'Instrument Serif'; src: url('./fonts/InstrumentSerif-Regular.woff2') format('woff2'); font-weight: 400; font-display: block; }
+/* Its own 1 looks like its l, and many names end in a number: this one has a flag */
+@font-face { font-family: 'Instrument Serif'; src: url('./fonts/InstrumentSerif-One.woff2') format('woff2'); font-weight: 400; font-display: block; unicode-range: U+31; }
+
+/* ---------- the same in both themes ---------- */
+[data-theme] {
+  --sans: 'Geist', 'Segoe UI Variable Text', 'Microsoft YaHei UI', sans-serif;
+  --mono: 'Geist Mono', 'Cascadia Mono', 'Microsoft YaHei UI', monospace;
+  --serif: 'Instrument Serif', 'Iowan Old Style', 'Songti SC', 'SimSun', serif;
+
+  --text-key: 10.5px;          /* key letters beside tools, marks */
+  --text-note: 11.5px;         /* figures in lists, captions */
+  --text-label: 12px;          /* labels, remarks, controls on the plate */
+  --text-figure: 12.5px;       /* figures and names in the fields of a data sheet, mono */
+  --text-body: 13px;           /* everything one reads or clicks */
+  --text-lead: 15px;           /* titles of tables and dialogs' sections */
+  --text-world: 17px;          /* the root of a contents list */
+  --text-name: 30px;           /* the name of what a page is about: its one serif line */
+  --text-dialog: 26px;         /* a dialog's title, serif */
+  --text-title: 64px;          /* a first page only */
+
+  --row: 24px;                 /* a line of a contents list */
+  --rule-row: 27px;            /* a ruled row of a data sheet */
+  --bar: 44px;
+  --gutter: 16px;              /* side margin of a contents list */
+  --margin: 20px;              /* side margin of a data sheet */
+  /* The system's own buttons keep their size when the interface is made larger or smaller; a page without them has their usual 138 px */
+  --window-buttons: calc(100vw - env(titlebar-area-width, calc(100vw - 138px)));
+
+  --radius-s: 3px;
+  --radius-m: 5px;
+  --radius-l: 8px;
+  --icon: 16px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --quick: 140ms;
+  --slow: 260ms;
+}
+
+/* ---------- light: ink on paper ---------- */
+[data-theme="light"] {
+  color-scheme: light;
+  --regular: 400; --medium: 500; --semibold: 600;
+  --page: #FBFBFA;             /* contents list, data sheet, bar */
+  --plate: #FFFFFF;            /* drawings, menus, dialogs */
+  --wash: #F3F2EE;             /* hover, quiet fields */
+  --press: #EAE8E2;
+  --rule: #EAEAEA;             /* hairlines */
+  --rule-firm: #D9D7D1;        /* column rules of tables, ticks, borders of what floats */
+  --ink: #111111;
+  --ink-2: #2F3437;
+  --ink-3: #696863;            /* secondary text: 4.5:1 or more on the page, the plate and every wash */
+  --ink-4: #B4B2AB;            /* leaders and dotted lines: never text, never a sign one has to see */
+  --tick: #88867F;             /* marks that carry data, and what cannot be used now: 3:1 or more, on washes too */
+  --swatch-edge: rgb(127 124 116 / 0.35);
+  --blue: #1F6C9F;   --blue-wash: #E1F3FE;
+  --green: #346538;  --green-wash: #EDF3EC;
+  --yellow: #956400; --yellow-wash: #FBF3DB;
+  --red: #9F2F2D;    --red-wash: #FDEBEC;
+  --primary: #111111; --primary-text: #FFFFFF; --primary-hover: #333333;
+  --veil: rgb(251 251 250 / 0.72);
+  --shadow: 0 12px 40px rgb(17 17 17 / 0.05);
+}
+
+/* ---------- dark: the drawing surface lies lighter than the page around it ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --regular: 370; --medium: 460; --semibold: 560; /* light text on dark blooms: set it lighter */
+  --page: #131211;
+  --plate: #1A1917;
+  --wash: #24221E;
+  --press: #2E2B27;
+  --rule: #292724;
+  --rule-firm: #3D3A35;
+  --ink: #EDEBE6;
+  --ink-2: #CFCCC4;
+  --ink-3: #9B988F;
+  --ink-4: #57544D;
+  --tick: #7D7970;
+  --swatch-edge: rgb(155 152 143 / 0.4);
+  --blue: #8FC7EA;   --blue-wash: #17313F;
+  --green: #A3C9A6;  --green-wash: #1D2C20;
+  --yellow: #E0BC6C; --yellow-wash: #322912;
+  --red: #EBA5A1;    --red-wash: #3A2020;
+  --primary: #EDEBE6; --primary-text: #161513; --primary-hover: #FFFFFF;
+  --veil: rgb(19 18 17 / 0.72);
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.05);
+}
+
+@media (min-width: 2200px) {
+  [data-theme] { --margin: 24px; --gutter: 20px; }
+}

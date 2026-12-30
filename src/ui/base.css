@@ -1,0 +1,70 @@
+/* The ground rules of the interface: type, focus, scrollbars and the few classes every part shares. All of it
+   is kept inside .notebook, the root of a page in this look, because other pages carry src/style.css. A page
+   has one .notebook: menus, dialogs and tooltips are put into it. A component's own look is in the component. */
+@import './tokens.css';
+
+.notebook {
+  font: var(--regular) var(--text-body)/20px var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  color: var(--ink-2); background: var(--page);
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+  user-select: none; cursor: default;
+}
+.notebook, .notebook *, .notebook *::before, .notebook *::after { box-sizing: border-box; }
+.notebook :where(h1, h2, h3, h4, p, ul, ol, li, dl, dt, dd, figure, fieldset, legend, table) { margin: 0; padding: 0; border: 0; font: inherit; }
+.notebook :where(ul, ol) { list-style: none; }
+.notebook :where(button, input, textarea, select) {
+  appearance: none; margin: 0; padding: 0; border: 0; outline: 0; border-radius: 0; min-width: 0;
+  font: inherit; font-variant-numeric: inherit; letter-spacing: inherit; color: inherit; background: none; text-align: inherit; line-height: inherit;
+  box-shadow: none; transition: none;
+}
+.notebook :where(button) { cursor: default; }
+.notebook :where(a) { color: inherit; text-decoration: none; }
+.notebook :where(input, textarea) { user-select: text; cursor: text; }
+.notebook ::placeholder { color: var(--ink-3); opacity: 1; }
+.notebook ::selection { background: var(--blue-wash); color: var(--ink); }
+/* Weak on purpose: a panel that takes the focus as a whole (a menu) says outline: none */
+:where(.notebook) :focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; border-radius: var(--radius-s); }
+
+.notebook .mono { font-family: var(--mono); font-size: var(--text-note); }
+.notebook .quiet { color: var(--ink-3); }
+.notebook .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notebook .link { color: var(--blue); }
+.notebook .link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* In the place of a value that is not there yet: 'Choose a sky', 'Give it a value' */
+.notebook .link.is-value { height: 23px; padding: 0 5px; font-size: var(--text-label); white-space: nowrap; }
+.notebook .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.notebook kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border: 1px solid var(--rule-firm); border-radius: var(--radius-s);
+  font: var(--regular) var(--text-key)/16px var(--mono); color: var(--ink-3); background: var(--page); white-space: nowrap;
+}
+
+/* What opens over the title bar takes the mouse there: the bar beneath it moves the window */
+.notebook :where(.popover, .dialog) { -webkit-app-region: no-drag; }
+
+/* Tooltips (tip.ts) */
+.notebook .tip {
+  position: fixed; z-index: 90; display: flex; align-items: center; gap: 4px; max-width: 320px; padding: 4px 8px; border: 1px solid var(--rule-firm);
+  border-radius: var(--radius-m); background: var(--plate); color: var(--ink-2); box-shadow: var(--shadow); font-size: var(--text-label); line-height: 17px;
+  overflow-wrap: anywhere; pointer-events: none; animation: tip var(--quick) var(--ease);
+}
+.notebook .tip kbd:first-of-type { margin-left: 4px; }
+@keyframes tip { from { opacity: 0; } }
+
+/* What scrolls has a thin thumb instead of the system's bar. A column shows it while the pointer is over
+   it; Chromium draws a thumb anew only when the style of the column itself changes, so --over does */
+@property --over { syntax: '<number>'; inherits: false; initial-value: 0; }
+/* A component that scrolls sideways as well says so itself, and that counts more than this */
+:where(.notebook) .scroll { overflow: hidden auto; }
+.notebook .scroll:hover { --over: 1; }
+.notebook ::-webkit-scrollbar { width: 6px; height: 6px; }
+.notebook ::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--rule-firm); }
+.notebook .scroll:not(:hover)::-webkit-scrollbar-thumb { background: transparent; }
+.notebook ::-webkit-scrollbar-thumb:hover, .notebook ::-webkit-scrollbar-thumb:active { background: var(--ink-4); }
+.notebook ::-webkit-scrollbar-corner { background: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .notebook *, .notebook *::before, .notebook *::after { transition: none !important; animation: none !important; }
+}
