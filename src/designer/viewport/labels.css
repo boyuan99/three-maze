@@ -1,0 +1,38 @@
+/* What is written on the plate: names, lengths and leaders, as on a drawing. Text clears the lines
+   behind it with a rim in the plate's colour, and every line has a casing in it, so that both can be
+   read over any stimulus. Colours and type are the design tokens' (src/designer/ui/tokens.css). */
+.vp-notes { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+.vp-notes path { fill: none; stroke-width: 1; stroke-linejoin: round; }
+
+.vp-casing { stroke: var(--plate); stroke-linecap: round; }
+.vp-notes .vp-casing { stroke-width: 3; }
+.vp-notes .vp-casing--thick { stroke-width: 4; }
+
+.vp-zone { stroke: var(--green); fill: var(--green); }
+.vp-spawn, .vp-light, .vp-warning { stroke: var(--yellow); fill: var(--yellow); }
+.vp-object { stroke: var(--ink-3); fill: var(--ink-2); }
+.vp-picked { stroke: var(--blue); fill: var(--blue); }
+.vp-axis { stroke: var(--ink-3); fill: var(--ink-3); }
+.vp-leader { opacity: 0.8; }
+.vp-extension { opacity: 0.45; }
+.vp-notes .vp-tick { stroke-width: 1.5; }
+.vp-notes .vp-dot { stroke-width: 3.5; stroke-linecap: round; }
+
+.vp-text { font: var(--medium) var(--text-label)/1 var(--sans); stroke: var(--plate); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; white-space: pre; }
+.vp-text--figure { font: var(--medium) var(--text-figure)/1 var(--mono); }
+.vp-text--unit { font: var(--regular) var(--text-note)/1 var(--sans); }
+.vp-text--axis { font: var(--regular) var(--text-key)/1 var(--mono); }
+.vp-text--mark { font: var(--medium) var(--text-key)/1 var(--mono); stroke: none; }
+
+.vp-mark { stroke: none; }
+.vp-mark--error { fill: var(--red-wash); }
+.vp-mark--warning { fill: var(--yellow-wash); }
+.vp-mark--info { fill: var(--wash); }
+.vp-text--mark.vp-error { fill: var(--red); }
+.vp-text--mark.vp-warning { fill: var(--yellow); }
+.vp-text--mark.vp-info { fill: var(--ink-3); }
+
+.vp-notes .vp-sign { fill: var(--plate); stroke: var(--yellow); stroke-width: 1.25; stroke-linecap: round; }
+.vp-notes .vp-sign.is-picked { stroke: var(--blue); }
+
+.vp-frame { fill: color-mix(in srgb, var(--blue) 9%, transparent); stroke: var(--blue); stroke-width: 1; }

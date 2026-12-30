@@ -1,0 +1,40 @@
+/* The view cube (./cubeDrawing.ts), printed like the maze: paper faces in the tones of their directions,
+   thin ink edges, the type of the interface, and what a press would choose in the blue of what is selected.
+   What stands beside it has a rim in the plate's colour, so that it can be read over any stimulus. */
+.vp-cube { position: absolute; overflow: visible; pointer-events: none; touch-action: none; outline-offset: -1px; cursor: default; }
+/* The browser draws a ring of its own round a drawing that the mouse has pressed */
+.vp-cube:focus:not(:focus-visible) { outline: none; }
+.vp-cube.is-held { cursor: grabbing; }
+
+/* Beside the cube and its signs the plate can be used; only on the way from one to the other the pointer stays here.
+   A sign takes a press where it is to be seen: the triangles always, also from who comes straight from the drawing */
+.vp-cube-face { pointer-events: all; }
+.vp-cube-room, .vp-cube-hit { fill: none; stroke: none; }
+.vp-cube:hover .vp-cube-room { pointer-events: all; }
+.vp-cube-sign--solid .vp-cube-hit, .vp-cube:focus-visible .vp-cube-hit { pointer-events: visible; }
+
+.vp-cube-face--top { fill: var(--scene-top); }
+.vp-cube-face--x { fill: var(--scene-x); }
+.vp-cube-face--z { fill: var(--scene-z); }
+.vp-cube-mark { fill: var(--scene-pick-top); }
+[data-theme="dark"] .vp-cube-mark { fill: var(--scene-pick-x); }
+.vp-cube-mark-edge { fill: none; stroke: var(--scene-pick-edge); stroke-linejoin: round; }
+.vp-cube-edges { fill: none; stroke: var(--scene-edge); stroke-linejoin: round; }
+.vp-cube-word { font: var(--medium) var(--text-lead)/1 var(--sans); fill: var(--ink); }
+
+.vp-cube-axis { fill: none; stroke: var(--ink-3); }
+.vp-cube-axis .vp-cube-rim { stroke: var(--plate); stroke-width: 3; stroke-linecap: round; }
+.vp-cube-axis text { font: var(--regular) var(--text-key)/1 var(--mono); fill: var(--ink-3); stroke: var(--plate); stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; }
+
+.vp-cube-sign { stroke-linejoin: round; stroke-linecap: round; }
+.vp-cube-sign .vp-cube-rim { fill: var(--plate); stroke: var(--plate); stroke-width: 4; }
+.vp-cube-sign--solid { fill: var(--ink-3); }
+.vp-cube-sign--solid.is-lit { fill: var(--blue); }
+/* The house and the curved arrows come while the pointer or the keyboard is there */
+.vp-cube-sign--line { fill: none; stroke: var(--ink-3); stroke-width: 1.25; opacity: 0; transition: opacity var(--quick) var(--ease); }
+.vp-cube-sign--line .vp-cube-rim { fill: none; }
+/* A white house over a dark stimulus, not the lines of one */
+.vp-cube-sign--home .vp-cube-rim { fill: var(--plate); }
+.vp-cube-sign--line.is-lit { stroke: var(--blue); }
+.vp-cube:hover .vp-cube-sign--line, .vp-cube:focus-visible .vp-cube-sign--line { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .vp-cube-sign--line { transition: none; } }
