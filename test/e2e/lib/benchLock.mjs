@@ -10,8 +10,8 @@
 //              measurement
 //   shared     may run alongside other shared holders, never alongside an exclusive one: for
 //              functional v1 scenarios that take their ports from freePort() (lib/ports.mjs)
-// A waiting exclusive run blocks new shared holders, so it cannot be starved; exclusive runs get
-// the lock in the order they started waiting.
+// Whoever has waited longest goes first, so that no run waits for ever: an exclusive run is not
+// overtaken by shared ones that came later, nor a shared run by exclusive ones that came later.
 //
 // The lock is a folder, by default <system temp folder>/three-maze-bench-lock (the same for every
 // checkout of this user; THREEMAZE_BENCH_LOCK_DIR moves it, for tests). It holds holders/<id>.json
@@ -87,12 +87,16 @@ function readRecords (dir, now, staleMs) {
 
 async function withMutex (root, fn) {
   const mutex = path.join(root, 'mutex')
+  let refusedSince = 0
   for (;;) {
     try {
       fs.mkdirSync(mutex)
       break
     } catch (e) {
-      if (e.code !== 'EEXIST') throw e
+      // Windows can refuse a folder that another run is just removing: that is over in a moment. Where
+      // nothing may be written at all, it is not
+      refusedSince = e.code === 'EPERM' ? refusedSince || Date.now() : 0
+      if (refusedSince ? Date.now() - refusedSince > MUTEX_STALE_MS : e.code !== 'EEXIST') throw e
       try {
         // A process that died inside the few milliseconds it holds the mutex leaves it behind
         if (Date.now() - fs.statSync(mutex).mtimeMs > MUTEX_STALE_MS) fs.rmdirSync(mutex)
@@ -175,34 +179,27 @@ export async function acquireBenchLock ({
           if (s.id !== id) staleRemoved.push({ id: s.id, pid: s.pid, mode: s.mode, purpose: s.purpose, reason: s.stale_reason })
         }
         const others = holders.live.filter(h => h.id !== id)
-        const queue = waiters.live.filter(w => w.mode === 'exclusive')
-          .sort((a, b) => (a.waiting_since < b.waiting_since ? -1 : a.waiting_since > b.waiting_since ? 1 : a.id < b.id ? -1 : 1))
-        let free
-        if (mode === 'exclusive') {
-          // Free when no one holds it and no exclusive run has waited longer
-          const ahead = queue.filter(w => w.id !== id && (w.waiting_since < record.waiting_since ||
-            (w.waiting_since === record.waiting_since && w.id < id)))
-          free = others.length === 0 && ahead.length === 0
-        } else {
-          free = !others.some(h => h.mode === 'exclusive') && queue.length === 0
-        }
+        const place = w => `${w.waiting_since} ${w.id}`
+        const ahead = waiters.live.filter(w => w.id !== id && place(w) < place(record))
+          .sort((a, b) => (place(a) < place(b) ? -1 : 1))
+        // Shared runs go together, past those of their kind; an exclusive one waits for all before it
+        const free = mode === 'exclusive' ? others.length === 0 && ahead.length === 0
+          : ![...others, ...ahead].some(run => run.mode === 'exclusive')
         if (free) {
           record.started = new Date().toISOString()
           fs.writeFileSync(holderFile, JSON.stringify(record, null, 2))
           cleanupWaiting()
           return { acquired: true }
         }
-        if (mode === 'exclusive' && wait) {
-          // Registered as a waiter, so that new shared holders let this run go first
-          fs.writeFileSync(waitingFile, JSON.stringify(record, null, 2))
-        }
-        return { acquired: false, holders: others, queue: queue.filter(w => w.id !== id) }
+        // Registered as a waiter, so that runs that come later let this one go first
+        if (wait) fs.writeFileSync(waitingFile, JSON.stringify(record, null, 2))
+        return { acquired: false, holders: others, queue: ahead }
       })
       if (outcome.acquired) break
 
       const now = Date.now()
       const blocking = [...outcome.holders, ...outcome.queue.map(w => ({ ...w, mode: `${w.mode} (waiting)` }))]
-      const who = blocking.map(h => describeHolder(h, now)).join('; ') || 'nobody (an exclusive run is waiting)'
+      const who = blocking.map(h => describeHolder(h, now)).join('; ')
       if (!wait) {
         throw new BenchBusyError(`the bench is in use: ${who}. Not waiting (--no-wait); run again when it has finished.`, blocking)
       }

@@ -77,6 +77,12 @@ export async function runToEnd (label, command, args, { env = childEnv(), cwd = 
   return { ...result, stdout, stderr, timedOut, pid: child.pid, startedAt }
 }
 
+/** Builds the renderer into outDir with the command of `npm run rig` (vite build), so with the same files */
+export function viteBuild (outDir, options) {
+  const vite = path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
+  return runToEnd('vite build', process.execPath, [vite, 'build', '--outDir', outDir, '--emptyOutDir', '--logLevel', 'warn'], options)
+}
+
 export function isRunning (rec) {
   return !!rec?.child && rec.child.exitCode === null && rec.child.signalCode === null
 }
@@ -105,6 +111,17 @@ export function aliveInfo (pids) {
   if (!pids.length) return {}
   const r = spawnSync(PYTHONW, [MONITOR, 'alive', ...pids.map(String)], { encoding: 'utf8', windowsHide: true, env: childEnv() })
   try { return JSON.parse(r.stdout) } catch { return Object.fromEntries(pids.map(p => [p, { exe: '?', created: null, error: r.stderr }])) }
+}
+
+/**
+ * Whether a process that runs now (aliveInfo) is a certain one of a run that began at `since`: { exe, created, endedAt },
+ * times in s. Windows soon gives the number of a process that has ended to another. If nobody has noted when it was
+ * created, that was before it wrote that it ends
+ */
+export function isSameProcess (now, { exe, created, endedAt = Infinity }, since) {
+  if (!now || String(now.exe).toLowerCase() !== String(exe).toLowerCase()) return false
+  if (created !== null && now.created !== null) return Math.abs(now.created - created) < 0.5
+  return (now.created ?? 0) >= since - 1 && (now.created ?? 0) <= endedAt
 }
 
 /** monitor.py tree: live descendants of pid (pid itself may be gone), with creation times */

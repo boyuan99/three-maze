@@ -1,20 +1,28 @@
-"""Simulated NI-DAQmx: nidaqmx.Task (and nidaqmx.task.Task) is replaced by SimTask.
+"""Simulated NI-DAQmx: nidaqmx.Task (and nidaqmx.task.Task) is replaced by SimTask, and
+nidaqmx.system.Device by SimCard.
 
 The real nidaqmx package is still imported, so nidaqmx.constants, nidaqmx.errors etc. are the
-real ones. SimTask supports what the experiments and backend/src/hardware/water_delivery.py use:
+real ones. SimTask supports what the experiments use, and what the backend's own water delivery did
+(backend/src/hardware/water_delivery.py at commit 4310070), and the rig runtime's driver nidaq_ao:
 creating a task, ao_channels.add_ao_voltage_chan(...), do_channels.add_do_chan(...),
 timing.samp_timing_type = ..., timing.cfg_samp_clk_timing(...), write(), start/stop, close(),
 and the context manager. Like DAQmx:
 - writes and other calls after close() raise DaqError -200088 (task invalid or does not exist);
 - an AO value outside the channel's [min_val, max_val] raises DaqWriteError -200561;
 - a write to a task without channels raises DaqError -200478;
-- a second close() only warns (DaqResourceWarning); a task garbage-collected while open warns.
+- a second close() only warns (DaqResourceWarning); a task garbage-collected while open warns;
+- a task with a sample clock puts out its samples by the card's own time once it is started, and
+  keeps the last one; stopped or cleared before, it keeps the one that it has come to. Its output
+  belongs to it from its first write on until it is cleared: another task gets DaqError -50103.
 
-THREEMAZE_SIM_DAQ: ok (default) | missing (Task() raises the DaqNotFoundError that this machine,
-which has no NI-DAQmx driver, raises).
+THREEMAZE_SIM_DAQ: ok (default: a card without a clock for its analog outputs, as the USB-6008) |
+clocked (one with a clock, as the USB-6001) | missing (Task() raises the DaqNotFoundError that this
+machine, which has no NI-DAQmx driver, raises).
 
 daq.jsonl events (each with t = perf_counter, wall = time.time, pid, task = DAQmx task name):
 create, create_failed, add_channel, timing, start, stop,
+generate {t = when the first of them comes out, samples, rate}: with it the card has all that it
+needs, whatever becomes of the program,
 write {value (one-element lists flattened), channel, auto_start, n},
 write_error {value, error}, close {value_at_close = output level left by the last write},
 close_again, destroyed_open.
@@ -39,6 +47,8 @@ except ImportError:  # other nidaqmx versions
 _counter = itertools.count()
 _names_lock = threading.Lock()
 _live_names = set()
+_owners = {}   # output -> the task with a sample clock that it belongs to
+TIMEBASE_HZ = 20e6   # a sample clock is a whole part of it
 
 
 def _plain(value):
@@ -128,6 +138,7 @@ class _Timing:
     def cfg_samp_clk_timing(self, rate, source="", active_edge=Edge.RISING,
                             sample_mode=AcquisitionType.FINITE, samps_per_chan=1000):
         self._task._check()
+        rate = TIMEBASE_HZ / round(TIMEBASE_HZ / rate)
         self._values.update(samp_timing_type=SampleTimingType.SAMPLE_CLOCK, samp_clk_rate=rate,
                             samp_quant_samp_mode=sample_mode, samp_quant_samp_per_chan=samps_per_chan)
         self._task._event("timing", setting="cfg_samp_clk_timing",
@@ -164,6 +175,8 @@ class SimTask:
         self._name = name
         self._channels = []
         self._level = None  # output level after the last write (what the line holds now)
+        self._samples = []  # of a task with a sample clock: what it is to put out
+        self._generation = None  # ... and since it was started: (t of the first, samples, rate)
         self.ao_channels = _ChannelCollection(self)
         self.do_channels = _ChannelCollection(self)
         self.timing = _Timing(self)
@@ -185,6 +198,29 @@ class SimTask:
         self._event("add_channel", kind=channel.kind, channel=channel.physical_channel, name=channel.name,
                     min_val=channel.min_val, max_val=channel.max_val, units=_describe(channel.units))
         return channel
+
+    def _own_output(self):
+        """An output belongs to a task with a sample clock until that is cleared."""
+        for channel in self._channels:
+            owner = _owners.get(channel.physical_channel)
+            if owner not in (None, self):
+                raise DaqError("The specified resource is reserved. The operation could not be "
+                               "completed as specified.\nStatus Code: -50103",
+                               DAQmxErrors.PAL_RESOURCE_RESERVED, task_name=self._name)
+            if self._is_clocked():
+                _owners[channel.physical_channel] = self
+
+    def _is_clocked(self):
+        return self.timing.samp_timing_type == SampleTimingType.SAMPLE_CLOCK
+
+    def _put_out(self):
+        """What the card has put out until now, if it does that by itself; whether that is all."""
+        if self._generation is None:
+            return True
+        t, samples, rate = self._generation
+        n = int((time.perf_counter() - t) * rate) + 1
+        self._level = samples[min(n, len(samples)) - 1]
+        return n >= len(samples)
 
     def _channel_label(self):
         names = [channel.physical_channel for channel in self._channels]
@@ -226,9 +262,16 @@ class SimTask:
     def start(self):
         self._check()
         self._event("start")
+        if self._is_clocked():
+            self._own_output()
+            self._generation = (time.perf_counter(), self._samples, self.timing.samp_clk_rate)
+            t, samples, rate = self._generation
+            self._event("generate", t=t, samples=samples, rate=rate, channel=self._channel_label())
 
     def stop(self):
         self._check()
+        self._put_out()
+        self._generation = None
         self._event("stop")
 
     def wait_until_done(self, timeout=10.0):
@@ -236,7 +279,7 @@ class SimTask:
 
     def is_task_done(self):
         self._check()
-        return True
+        return self._put_out()
 
     def write(self, data, auto_start=AUTO_START_UNSET, timeout=10.0):
         t, wall = time.perf_counter(), time.time()
@@ -261,7 +304,11 @@ class SimTask:
             raise
         if auto_start is AUTO_START_UNSET:
             auto_start = len(samples) <= 1
-        self._level = samples[-1] if len(self._channels) == 1 else value
+        self._own_output()
+        if self._is_clocked():
+            self._samples = samples
+        else:
+            self._level = samples[-1] if len(self._channels) == 1 else value
         self._event("write", t=t, wall=wall, value=value, channel=self._channel_label(),
                     auto_start=bool(auto_start), n=len(samples))
         return len(samples)
@@ -273,9 +320,31 @@ class SimTask:
             self._event("close_again")
             return
         self._handle = None
+        self._put_out()
         with _names_lock:
             _live_names.discard(self._name)
+            for output in [output for output, task in _owners.items() if task is self]:
+                del _owners[output]
         self._event("close", value_at_close=self._level, channel=self._channel_label())
+
+
+class SimCard:
+    """Stands in for nidaqmx.system.Device: what a card says of its analog outputs."""
+
+    def __init__(self, name, *, grpc_options=None):
+        self.name = name
+
+    @property
+    def product_type(self):
+        return "USB-6001" if self.ao_samp_clk_supported else "USB-6008"
+
+    @property
+    def ao_samp_clk_supported(self):
+        return runtime.settings.daq_mode == "clocked"
+
+    @property
+    def ao_max_rate(self):
+        return 5000.0
 
 
 def install(nidaqmx_module):
@@ -285,5 +354,6 @@ def install(nidaqmx_module):
     task_package = sys.modules.get("nidaqmx.task")
     if task_package is not None:
         task_package.Task = SimTask
+    nidaqmx_module.system.Device = SimCard
     runtime.sim_log.write("patched", module=nidaqmx_module.__name__, attr="Task",
                           replaced=f"{real.__module__}.{real.__qualname__}", mode=runtime.settings.daq_mode)

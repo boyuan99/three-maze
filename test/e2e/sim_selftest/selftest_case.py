@@ -127,7 +127,7 @@ def case_main():
         warnings.simplefilter("always")
         task.close()
     check("second close warns", any("already closed" in str(w.message) for w in caught), [str(w.message) for w in caught])
-    with nidaqmx.Task() as ctx_task:  # backend/src/hardware/water_delivery.py style
+    with nidaqmx.Task() as ctx_task:  # closed by the end of the block
         ctx_task.ao_channels.add_ao_voltage_chan("Dev1/ao0")
         ctx_task.write(0.0)
     expect_raises("context manager closed the task", lambda: ctx_task.write(0.0), DaqError, "-200088")

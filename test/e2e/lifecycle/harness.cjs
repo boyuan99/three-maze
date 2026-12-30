@@ -10,7 +10,7 @@
 // on the simulated rig. No window is created.
 //
 // Environment:
-//   MODE         quit    app.quit() once the backend is ready (ESC in the gallery)
+//   MODE         quit    app.quit() once the backend is ready
 //                double  app.quit(), and again 300 ms later while the backend is still stopping
 //                crash   Electron kills itself without telling the backend (a crash)
 //   HANG=1       the backend's cleanup blocks its event loop for 30 s (child_backend.py: the fake
@@ -92,7 +92,7 @@ app.whenReady().then(async () => {
     ? [path.join(__dirname, 'child_runtime.py'), MARKER, DATA_DIR].concat(HANG ? ['hang'] : [])
     : [path.join(__dirname, 'child_backend.py'), MARKER].concat(HANG ? ['hang'] : [])
   // The same spawn options as startPythonBackend in electron/main.js; the v1 runtime also gets
-  // PYTHONUTF8=1, which the interim spawn switch of plan item TS-19a sets
+  // PYTHONUTF8=1, as from electron/runtime.cjs
   pythonProcess = spawn(launch.interpreter, args, {
     cwd: REPO_ROOT,
     stdio: ['pipe', 'pipe', 'pipe'],

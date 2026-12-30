@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Hardware-free end-to-end bench for three-maze (Windows). See test/e2e/README.md.
 //
-//   node test/e2e/run.mjs                      default: sim, s1, s2, lifecycle, lifecycle_v1 (about 80 s
-//                                              with a GPU)
+//   node test/e2e/run.mjs                      default: sim, s1, s2, lifecycle, lifecycle_v1, designer,
+//                                              window, v1 (about 210 s with a GPU)
 //   node test/e2e/run.mjs --only s1,lifecycle  pick scenarios (--only all: every scenario)
 //   node test/e2e/run.mjs --list               list the scenarios
 //
@@ -36,22 +36,24 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {
-  E2E_DIR, REPO_ROOT, PYTHON, PYTHONW, MONITOR, childEnv, electronPath, started, startLogged, runToEnd,
-  isRunning, stopTree, stopAll, sleep, waitExit, aliveInfo, liveDescendants, probeConsole
+  E2E_DIR, REPO_ROOT, PYTHON, PYTHONW, MONITOR, childEnv, electronPath, started, startLogged, runToEnd, viteBuild,
+  isRunning, isSameProcess, stopTree, stopAll, sleep, waitExit, aliveInfo, liveDescendants, probeConsole
 } from './lib/proc.mjs'
 import { portTaken } from './lib/ports.mjs'
 import { acquireBenchLock, BenchBusyError } from './lib/benchLock.mjs'
 import { machineLoad, describeLoad, startCpuSampler } from '../../tools/timing/machine-load.mjs'
 import {
-  readJson, analyzeSession, checkSessionOk, checkSessionGate, checkSessionMissingTeensy, checkSessionCrash,
-  checkSessionRegisterTimeout, sessionFacts, analyzeLifecycle, checkLifecycle, lifecycleFacts
+  readJson, analyzeSession, checkSessionOk, checkSessionBlank, checkSessionGate, checkSessionMissingTeensy, checkSessionCrash,
+  checkSessionRegisterTimeout, checkSessionRehearsal, sessionFacts, analyzeLifecycle, checkLifecycle, lifecycleFacts, processFacts
 } from './lib/checks.mjs'
+import { clearProgram, judgeProgram, PROGRAM_SCENARIOS, programCommand } from './designer/start.mjs'
 
 const SIM_DIR = path.join(E2E_DIR, 'sim')
 const HARNESS_MAIN = path.join(E2E_DIR, 'harness', 'main.cjs')
 const LIFECYCLE_HARNESS = path.join(E2E_DIR, 'lifecycle', 'harness.cjs')
 const SELFTEST = path.join(E2E_DIR, 'sim_selftest', 'selftest_sim.py')
 const SCENE_ID = 'serial_custom_e2e_hallway04'
+const SKY_SCENE_ID = 'serial_custom_e2e_hallway04_sky'
 const OUT_MARKER = '.three-maze-e2e' // marks a folder as a bench output folder, so it may be reused
 const APP_PORT = 8765 // the session backend (backend/src/main.py main())
 const LIFECYCLE_PORT = 8795 // lifecycle/child_backend.py and lifecycle/child_runtime.py
@@ -63,10 +65,18 @@ const SCENARIOS = {
   s2: { kind: 'session', default: true, duration: 10, simEnv: { THREEMAZE_SIM_SERIAL: 'missing' }, check: checkSessionMissingTeensy, about: 'missing Teensy (COM3): error overlay, no experiment_start, graceful quit' },
   lifecycle: { kind: 'lifecycle', default: true, about: 'Electron quit, double quit, crash, crash with hung cleanup (watchdog), quit with hung cleanup (kill path)' },
   lifecycle_v1: { kind: 'lifecycle', runtime: 'v1', default: true, about: 'the five lifecycle cases against the v1 rig runtime (threemaze/runtime/process.py) running a session on the simulated rig' },
+  designer: { kind: 'program', default: true, about: 'the scene designer in the real program: a ready-made maze changed, saved under a Chinese name and opened again; its page dies; quitting with unsaved work' },
+  window: { kind: 'program', default: true, about: 'the control window and the stimulus window in the real program, really shown on a desktop that nobody sees: screens, keyboard, the X, a page that hangs or dies, two starts' },
+  v1: { kind: 'program', default: true, about: 'sessions of v1 from the control window, on a desktop that nobody sees: the rig file, an experiment of three rooms to its end, every other end, what each session has written down, two starts' },
   close: { kind: 'session', default: false, duration: 16, minRewards: 1, maxDuration: 60, quitPath: 'close-window', check: checkSessionOk, about: 'S1, but quit by closing the scene window (window-all-closed)' },
+  // The screenshot in the middle, at 9 s, is of the blanked stimulus. Under a sky, because three.js then leaves white
+  // behind as the colour that it clears to
+  blank: { kind: 'session', default: false, sceneId: SKY_SCENE_ID, duration: 18, minRewards: 1, maxDuration: 60, blankS: [7, 14], check: checkSessionBlank, about: 'S1 under a sky, with the stimulus blanked for 7 s: black at once, and all else goes on' },
   crash: { kind: 'session', default: false, duration: 30, crashAtS: 18, check: checkSessionCrash, about: 'Electron killed mid-session: the detached backend zeroes the valve and closes its files by itself' },
   gate: { kind: 'session', default: false, duration: 20, minRewards: 2, maxDuration: 90, gate: true, check: checkSessionGate, about: 'S1 in gate mode (REN-14): the gate bundle (trace, process events, GPU and rig information) is written and the trace holds the scene renderer\'s main-thread tasks' },
-  t35: { kind: 'session', default: false, duration: 48, simEnv: { THREEMAZE_SIM_OPEN_DELAY_S: '35' }, check: checkSessionRegisterTimeout, about: 'registration outlasts the 30 s timeout: overlay, and the late experiment is stopped' }
+  t35: { kind: 'session', default: false, duration: 48, simEnv: { THREEMAZE_SIM_OPEN_DELAY_S: '35' }, check: checkSessionRegisterTimeout, about: 'registration outlasts the 30 s timeout: overlay, and the late experiment is stopped' },
+  // Neither Teensy nor DAQ: a rehearsal that asked for one would fail, and the rig would log it
+  rehearsal: { kind: 'session', default: false, duration: 12, minRewards: 3, maxDuration: 60, rehearsal: true, simEnv: { THREEMAZE_SIM_SERIAL: 'missing', THREEMAZE_SIM_DAQ: 'missing' }, check: checkSessionRehearsal, about: 'rehearsal of hallway04: a key runs to a reward, the walker to two more; no port, no DAQ, the data in a folder of their own' }
 }
 const LIFECYCLE_CASES = [
   { name: 'quit', mode: 'quit' },
@@ -220,8 +230,7 @@ async function buildRenderer () {
   }
   const t = Date.now()
   const out = path.join(runDir, 'renderer')
-  const r = await runToEnd('vite build', process.execPath, [path.join(E2E_DIR, 'lib', 'build-renderer.mjs'), out, path.join(runDir, 'vite-cache')],
-    { timeoutMs: 300000, logFile: path.join(runDir, 'build.log') })
+  const r = await viteBuild(out, { timeoutMs: 300000, logFile: path.join(runDir, 'build.log') })
   const left = liveDescendants(r.pid).filter(p => p.created === null || p.created >= r.startedAt - 1)
   if (left.length) {
     console.error(`build left processes running: ${JSON.stringify(left)}`)
@@ -233,11 +242,15 @@ async function buildRenderer () {
 }
 
 function writeFixture () {
-  // The scene as the Serial Control tab stores it after loading public/mazes/Hallway04/Hallway04.json
+  // public/mazes/Hallway04/Hallway04.json as the control window keeps an imported maze, and the same under the
+  // sky of another maze
   const dir = path.join(runDir, 'appdata')
   fs.mkdirSync(dir, { recursive: true })
   const config = { ...JSON.parse(fs.readFileSync(MAZE, 'utf8')), _basePath: 'mazes/Hallway04/' }
-  fs.writeFileSync(path.join(dir, 'customScenes.json'), JSON.stringify({ [SCENE_ID]: { id: SCENE_ID, config } }, null, 2))
+  const underASky = { ...config, skybox: '/mazes/Hallway02/assets/evening_road_01_puresky_1k.exr' }
+  fs.writeFileSync(path.join(dir, 'customScenes.json'), JSON.stringify({
+    [SCENE_ID]: { id: SCENE_ID, config }, [SKY_SCENE_ID]: { id: SKY_SCENE_ID, config: underASky }
+  }, null, 2))
   return dir
 }
 
@@ -284,14 +297,16 @@ async function runSession (name, spec, ctx) {
     RENDERER_DIR: ctx.rendererDir,
     OUT_DIR: dir,
     THREEMAZE_APPDATA_DIR: ctx.appdata,
-    SCENE_ID,
+    SCENE_ID: spec.sceneId ?? SCENE_ID,
     DURATION_S: String(duration),
     MIN_REWARDS: String(spec.minRewards || 0),
     MAX_DURATION_S: String(maxDuration),
     EXPERIMENT_FILE: 'hallway04_experiment.py',
+    ...(spec.rehearsal ? { REHEARSAL: '1' } : {}),
     BACKEND_EXTRA_ENV: JSON.stringify(backendEnv),
     QUIT_PATH: spec.quitPath || 'app-quit',
     ...(spec.gate ? { GATE_DIR: path.join(dir, 'gate') } : {}),
+    ...(spec.blankS ? { BLANK_S: spec.blankS.join() } : {}),
     WAIT_FOR_FILE: readyFile,
     ...(args.softwareGl ? { E2E_SOFTWARE_GL: '1' } : {})
   })
@@ -386,9 +401,42 @@ async function runLifecycle (name, spec) {
   return { checks: all, facts: facts.join('\n             ') }
 }
 
+/** A scenario in the real program (designer/start.mjs), which may start it more than once */
+async function runProgram (name, ctx) {
+  const dir = path.join(runDir, name)
+  const all = []
+  const told = []
+  const { starts, deadlineS } = PROGRAM_SCENARIOS[name]
+  for (const start of starts) {
+    const { command, args: argv, cwd, env, out } = programCommand(name, start, dir, { rendererDir: ctx.rendererDir, softwareGl: args.softwareGl })
+    const electron = startLogged(`electron ${name}`, command, argv, { logFile: path.join(out, 'electron.stdio.log'), cwd, env })
+    if (!electron.pid) fail(`could not start Electron: ${JSON.stringify(await electron.exited)}`)
+    // The process that draws may take Windows longer than 10 s to clear away once its program was killed, on a busy PC
+    const grace = 30
+    const monitor = startLogged(`monitor ${name}`, PYTHONW, [MONITOR, 'watch', '--root-pid', String(electron.pid), '--out', out,
+      '--deadline-s', String(deadlineS + 60), '--grace-s', String(grace), '--kill-leftovers'], { logFile: path.join(out, 'monitor.log'), env: childEnv() })
+    // The scenario gives up by itself at its deadline
+    const stopped = !(await waitExit(electron, 1000 * (deadlineS + 30))) && stopTree(electron)
+    const exit = await electron.exited
+    if (!(await waitExit(monitor, (grace + 45) * 1000))) stopTree(monitor)
+    const { checks, facts } = judgeProgram(out, exit)
+    const seen = readJson(path.join(out, 'monitor.json'))
+    const p = processFacts(seen)
+    const add = (check, ok, detail) => checks.push({ name: check, ok, detail: JSON.stringify(detail) })
+    add('no_visible_or_console_window', !!seen && seen.visible_windows_of_tree.length === 0 && seen.new_console_windows.length === 0,
+      seen ? { visible: seen.visible_windows_of_tree, new_consoles: seen.new_console_windows } : 'no monitor.json')
+    add('nothing_left_running', !!seen && !stopped && p.leftovers.length === 0 && p.not_exited.length === 0 && p.killed_by_monitor.length === 0,
+      { leftovers: p.leftovers, not_exited: p.not_exited, killed_by_monitor: p.killed_by_monitor, tracked: p.procs.length })
+    all.push(...start ? checks.map(check => ({ ...check, name: `${start}: ${check.name}` })) : checks)
+    told.push(start ? `${start}: ${facts}` : facts)
+  }
+  if (!args.keep) await clearProgram(dir)
+  return { checks: all, facts: told.join('\n             ') }
+}
+
 // ---------------------------------------------------------------- final check: nothing we started still runs
 function finalLeftoverCheck () {
-  const expect = [] // { pid, exe, created }
+  const expect = [] // { pid, exe, created, endedAt }
   for (const rec of started) {
     if (isRunning(rec)) leftoverNotes.push(`${rec.label}: ${rec.image} ${rec.pid} still running`)
   }
@@ -396,7 +444,7 @@ function finalLeftoverCheck () {
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name)
-      if (e.isDirectory() && !['renderer', 'vite-cache', 'pycache', 'electron-userdata', 'sim'].includes(e.name)) walk(p)
+      if (e.isDirectory() && !['renderer', 'pycache', 'electron-userdata', 'sim'].includes(e.name)) walk(p)
       else if (e.name === 'monitor.json') monitors.push(readJson(p, {}))
     }
   }
@@ -404,15 +452,11 @@ function finalLeftoverCheck () {
   for (const name of selected) if (fs.existsSync(path.join(runDir, name))) walk(path.join(runDir, name))
   for (const m of monitors) {
     for (const p of m.processes || []) expect.push({ pid: p.pid, exe: p.exe, created: p.created })
-    if (m.monitor_pid) expect.push({ pid: m.monitor_pid, exe: 'pythonw.exe', created: null })
-    if (m.monitor_launcher_pid) expect.push({ pid: m.monitor_launcher_pid, exe: 'pythonw.exe', created: null })
+    for (const pid of [m.monitor_pid, m.monitor_launcher_pid]) if (pid) expect.push({ pid, exe: 'pythonw.exe', created: null, endedAt: m.ended })
   }
   const alive = aliveInfo([...new Set(expect.map(e => e.pid))])
   for (const e of expect) {
-    const a = alive[String(e.pid)]
-    if (!a || String(a.exe).toLowerCase() !== String(e.exe).toLowerCase()) continue
-    const same = e.created !== null && a.created !== null ? Math.abs(a.created - e.created) < 0.5 : (a.created ?? 0) >= runStartEpoch - 1
-    if (same) leftoverNotes.push(`${e.exe} ${e.pid} still running`)
+    if (isSameProcess(alive[String(e.pid)], e, runStartEpoch)) leftoverNotes.push(`${e.exe} ${e.pid} still running`)
   }
   return { name: 'no_process_left_by_this_run', ok: leftoverNotes.length === 0, detail: leftoverNotes.join('; ') || `${expect.length} processes checked` }
 }
@@ -424,11 +468,9 @@ try {
   const needsSession = selected.some(n => SCENARIOS[n].kind === 'session')
   if (needsSession || selected.includes('sim')) await checkPythonPackages()
   const ctx = {}
-  if (needsSession) {
-    // Each session's harness serves the build itself, in rig mode (plan item REN-26)
-    ctx.rendererDir = await buildRenderer()
-    ctx.appdata = writeFixture()
-  }
+  // Each session's harness serves the build itself, in rig mode (plan item REN-26), as the real program does
+  if (selected.some(n => ['session', 'program'].includes(SCENARIOS[n].kind))) ctx.rendererDir = await buildRenderer()
+  if (needsSession) ctx.appdata = writeFixture()
   for (const name of selected) {
     const spec = SCENARIOS[name]
     const t = Date.now()
@@ -437,6 +479,7 @@ try {
     let res
     if (spec.kind === 'selftest') res = await runSelftest(name)
     else if (spec.kind === 'lifecycle') res = await runLifecycle(name, spec)
+    else if (spec.kind === 'program') res = await runProgram(name, ctx)
     else res = await runSession(name, spec, ctx)
     // A known failure (a check that fails on a known product defect where that defect is expected,
     // see checks.mjs) is reported on its own line and in results.json, but does not fail the scenario

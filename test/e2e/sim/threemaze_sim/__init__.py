@@ -21,7 +21,7 @@ Environment
     THREEMAZE_SIM_SPEED   running-speed multiplier, default 1 (16 forward counts per sample)
     THREEMAZE_SIM_SERIAL  ok | missing | busy | silent        (see teensy.py)
     THREEMAZE_SIM_OPEN_DELAY_S  seconds the port open blocks first (default 0; see teensy.py)
-    THREEMAZE_SIM_DAQ     ok | missing                        (see daq.py)
+    THREEMAZE_SIM_DAQ     ok | clocked | missing              (see daq.py)
     THREEMAZE_SIM_DATA    ok | missing                        (see paths.py)
     THREEMAZE_SIM_PROTOCOL  legacy-v0.3 (default) | v1: what the simulated serial device speaks
     THREEMAZE_SIM_DEVICE  JSON file describing the simulated device: required for v1; for
@@ -41,7 +41,8 @@ What is simulated
                         at the period given by the init string (50 ms for "10000,50,10,1"), or,
                         with THREEMAZE_SIM_PROTOCOL=v1, the reference device of device protocol v1
                         (device_v1.py, the model in threemaze/devices/sim)
-    nidaqmx.Task     -> daq.SimTask: an analog output whose writes are logged
+    nidaqmx.Task     -> daq.SimTask: an analog output whose writes are logged; and
+                        nidaqmx.system.Device -> daq.SimCard: what the card says of itself
     D:\\VirmenData    -> $THREEMAZE_SIM_DIR/VirmenData (paths.py)
     pyserial and nidaqmx are patched right after their first import (importhook.py), so the sim
     does not change what the backend imports, or when.

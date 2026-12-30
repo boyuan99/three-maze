@@ -20,7 +20,7 @@ INPUT_BUFFER_LIMIT = 1 << 20     # bytes the port buffers before new lines are d
 
 SERIAL_MODES = ("ok", "missing", "busy", "silent")
 PROTOCOLS = ("legacy-v0.3", "v1")
-DAQ_MODES = ("ok", "missing")
+DAQ_MODES = ("ok", "clocked", "missing")
 DATA_MODES = ("ok", "missing")
 
 
