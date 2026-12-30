@@ -1,0 +1,21 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.0",
+  "meta": {
+    "title": "Low beam",
+    "description": "No task, and a beam across the way 4 cm above the floor: an agent of 3 cm to the eye passes under it, one of 3.7 cm does not."
+  },
+  "units": { "length": "cm" },
+  "initialWorld": "alley",
+  "worlds": {
+    "alley": {
+      "fall": "gravity",
+      "objects": [
+        { "id": "floor", "type": "box", "size": [20, 1, 120], "position": [0, -0.5, 0] },
+        { "id": "beam", "type": "box", "size": [20, 2, 2], "position": [0, 5, 20] }
+      ],
+      "spawns": { "start": { "position": [0, 0, 50] } },
+      "zones": { "behind": { "position": [0, 3, 0], "size": [20, 6, 10] } }
+    }
+  }
+}

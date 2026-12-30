@@ -1,0 +1,101 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "A door",
+    "description": "For the replay test: the world changes around the animal, which keeps its place, but for the first time, when the door shuts right where it is."
+  },
+  "units": { "length": "cm" },
+  "worlds": {
+    "shut": {
+      "fall": "none",
+      "objects": [
+        { "type": "box", "id": "floor", "size": [20, 1, 100], "position": [0, -0.5, 0] },
+        { "type": "wall", "id": "left", "from": [-10, 50], "to": [-10, -50], "height": 10 },
+        { "type": "wall", "id": "right", "from": [10, 50], "to": [10, -50], "height": 10 },
+        { "type": "wall", "id": "back", "from": [-10, 50], "to": [10, 50], "height": 10 },
+        { "type": "wall", "id": "front", "from": [-10, -50], "to": [10, -50], "height": 10 },
+        { "type": "wall", "id": "door", "from": [-10, 0], "to": [10, 0], "height": 10 }
+      ],
+      "spawns": { "start": { "position": [0, 0, 40] } },
+      "zones": {
+        "near": { "position": [0, 5, 10], "size": [20, 10, 10] },
+        "reward": { "position": [0, 5, -45], "size": [20, 10, 10] }
+      }
+    },
+    "open": {
+      "fall": "none",
+      "objects": [
+        { "type": "box", "id": "floor", "size": [20, 1, 100], "position": [0, -0.5, 0] },
+        { "type": "wall", "id": "left", "from": [-10, 50], "to": [-10, -50], "height": 10 },
+        { "type": "wall", "id": "right", "from": [10, 50], "to": [10, -50], "height": 10 },
+        { "type": "wall", "id": "back", "from": [-10, 50], "to": [10, 50], "height": 10 },
+        { "type": "wall", "id": "front", "from": [-10, -50], "to": [10, -50], "height": 10 }
+      ],
+      "spawns": { "start": { "position": [0, 0, 40] } },
+      "zones": {
+        "doorway": { "position": [0, 5, -3.5], "size": [20, 10, 8] },
+        "through": { "position": [0, 5, -13], "size": [20, 10, 10] }
+      }
+    }
+  },
+  "initialWorld": "shut",
+  "task": {
+    "variables": { "tries": { "initial": 0 } },
+    "buttons": {
+      "hold": { "label": "Hold it in the dark", "do": [{ "freeze": true }, { "display": "blank" }] },
+      "goOn": { "label": "Let it go on", "do": [{ "display": "on" }, { "freeze": false }, { "teleport": "start" }] },
+      "drops": {
+        "label": "Two drops, and the next trial",
+        "do": [
+          { "reward": { "durationMs": 40 } }, { "reward": { "durationMs": 40 } }, { "set": { "tries": { "add": 1 } } },
+          { "trial": { "end": "helped" } }, { "trial": "start" }
+        ]
+      },
+      "enough": { "label": "Enough for today", "do": [{ "reward": { "durationMs": 40 } }, { "endSession": {} }] }
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:near": [{ "do": [{ "switchWorld": { "world": "open", "keep": "pose" } }] }],
+            "enter:doorway": [
+              {
+                "if": { "var": "tries", "lt": 1 },
+                "do": [
+                  { "set": { "tries": { "add": 1 } } },
+                  { "switchWorld": { "world": "shut", "keep": "pose" } }
+                ]
+              }
+            ],
+            "enter:through": [
+              {
+                "do": [
+                  {
+                    "switchWorld": {
+                      "world": "shut", "keep": "pose",
+                      "transition": { "type": "fade", "duration": 0.2, "motion": "continue" }
+                    }
+                  }
+                ]
+              }
+            ],
+            "enter:reward": [
+              {
+                "do": [
+                  { "reward": { "durationMs": 50 } },
+                  { "trial": { "end": "through" } },
+                  { "switchWorld": "shut" }
+                ],
+                "goto": "run"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "record": { "perTrial": ["tries"] }
+  }
+}
