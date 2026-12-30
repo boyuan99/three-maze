@@ -1,27 +1,28 @@
-// The motion worker (plan item MOT-12; ADR-0002 Motion worker; ADR-0003 1a): a dedicated Web
+// The motion worker (plan items MOT-12, TS-14; ADR-0002 Motion worker; ADR-0003 1a): a dedicated Web
 // Worker of the scene window that owns the sample socket. Vite bundles it with its imports, Rapier's
 // ES build included, when the scene creates it:
 //
 //   new Worker(new URL('../../motion/worker.ts', import.meta.url), { type: 'module' })
 //
-// The scene window posts one WorkerInit (./port.ts) with the render port. The worker builds the
-// world from the collider manifest (instantiate(), the zones, the hover mover at the start pose),
-// then opens the link to the rig runtime (./link.ts), whose welcome starts the motion core. From
-// then on every sample is applied here, its pose goes to the runtime and over the render port to
-// the render host, and the host's reports come back over the port and go on to the runtime. The
-// worker tells the scene window where it is with WorkerStatus messages; a `stop` closes the link.
+// The scene window posts one init message (./port.ts) with the render port. The worker builds the
+// world, or every world of the experiment (./experiment.ts), then opens the link to the rig runtime
+// (./link.ts), whose welcome starts the motion core, with the experiment's task on it. From then on
+// every sample is applied here, its pose goes to the runtime and over the render port to the render
+// host, and the host's reports come back over the port and go on to the runtime. The worker tells
+// the scene window where it is with WorkerStatus messages. A `stop` closes the link: it comes behind the
+// host's last reports, on the port, or on the worker itself as long as the host has not started.
 //
 // No DOM: the worker uses only what a worker realm has (WebSocket, MessagePort, performance,
 // setInterval), so the same module also runs in a Node worker thread for the tests.
 import RAPIER from '@dimforge/rapier3d-compat'
 import packageJson from '../../package.json'
-import { createMotionCore } from './core.ts'
-import { instantiate } from './instantiate.ts'
+import { prepareCore } from './experiment.ts'
 import { createMotionLink, engineVersions } from './link.ts'
-import type { LinkEnvironment, MotionLink } from './link.ts'
-import { createHoverMover } from './mover.ts'
-import type { FromMotionWorker, ToMotionWorker, ToRenderHost, WorkerInit } from './port.ts'
-import { createZones } from './zones.ts'
+import type { LinkEnvironment, MotionLink, MotionLinkOptions } from './link.ts'
+import type {
+  FromMotionWorker, FromRenderHost, ToMotionWorker, ToRenderHost, WorkerExperimentInit, WorkerInit, WorkerStop,
+} from './port.ts'
+import { provenanceOf } from './provenance.ts'
 
 /** The client named in the hello (rule C5). */
 export const MOTION_CLIENT = 'three-maze-motion-worker'
@@ -49,7 +50,9 @@ const environment: LinkEnvironment = {
     // A connection that fails also closes (code 1006); its error event adds nothing
     ws.onclose = (event) => handlers.close(event.code, event.reason)
     return {
-      send: (text) => ws.send(text),
+      // Between the close of the runtime and the close event a message would go nowhere, with an error in the console. Nothing
+      // of the session is among these: its last poses and frames go out when it is stopping, before its final state
+      send: (text) => { if (ws.readyState === WebSocket.OPEN) ws.send(text) },
       close: (code, reason) => ws.close(code, reason),
     }
   },
@@ -60,29 +63,26 @@ const environment: LinkEnvironment = {
   },
 }
 
-function start(init: WorkerInit): void {
-  const { manifest, motion, start: pose, port } = init
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+function stop({ reason }: WorkerStop): void {
+  stopped = true
+  if (link) link.stop(reason)
+  else post({ type: 'status', state: 'stopped', reason: reason ?? 'the scene closed' })
+}
+
+function start(init: WorkerInit | WorkerExperimentInit): void {
   if (stopped) return // the scene closed while Rapier was starting
   post({ type: 'status', state: 'loading' })
-  let world: ReturnType<typeof instantiate>
-  let mover: ReturnType<typeof createHoverMover>
-  let zones: ReturnType<typeof createZones>
+  let createCore: MotionLinkOptions['createCore'], provenance: MotionLinkOptions['provenance']
   try {
-    if (manifest.rapierVersion !== undefined && manifest.rapierVersion !== RAPIER.version()) {
-      throw new Error(`the manifest was compiled for Rapier ${manifest.rapierVersion}; this `
-        + `worker runs ${RAPIER.version()} (ADR-0001 R8)`)
-    }
-    world = instantiate(RAPIER, manifest)
-    zones = createZones(RAPIER, world)
-    mover = createHoverMover(RAPIER, world.world, {
-      x: pose.x, z: pose.z, feetY: pose.feetY, eyeHeight: motion.eyeHeight,
-      gravity: manifest.motion?.gravity, fall: manifest.motion?.fall,
-    })
+    createCore = prepareCore(RAPIER, init)
+    provenance = provenanceOf(RAPIER, init)
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    post({ type: 'status', state: 'fault', reason: `the world could not be built: ${reason}` })
+    post({ type: 'status', state: 'fault', reason: errorText(error) })
     return
   }
+  const { port } = init
   const versions = {
     ...init.versions,
     ...engineVersions(scope.navigator?.userAgent ?? ''),
@@ -91,16 +91,21 @@ function start(init: WorkerInit): void {
   link = createMotionLink({
     url: init.url,
     session: init.session,
-    world: init.world,
+    world: 'experiment' in init ? init.experiment.initialWorld : init.world,
+    experiment: 'experiment' in init ? init.experiment.id : undefined,
     client: { impl: MOTION_CLIENT, version: packageJson.version },
     versions,
-    createCore: (epoch, onEvent) => createMotionCore({ mover, zones, yaw: pose.yaw, epoch, onEvent }),
+    provenance,
+    createCore,
     postToHost: (message: ToRenderHost) => port.postMessage(message),
     postStatus: post,
     env: environment,
     log: (level, text) => console[level](text),
   })
-  port.onmessage = (event) => link?.fromRenderHost(event.data)
+  port.onmessage = ({ data }: MessageEvent<FromRenderHost>) => {
+    if (data?.type === 'stop') stop(data)
+    else link?.fromRenderHost(data)
+  }
   link.start()
 }
 
@@ -110,12 +115,7 @@ scope.onmessage = (event) => {
     initialised = true
     // Rapier's WebAssembly is inlined (the compat build) and compiled here, off the main thread
     RAPIER.init().then(() => start(message), (error: unknown) => {
-      const reason = error instanceof Error ? error.message : String(error)
-      post({ type: 'status', state: 'fault', reason: `Rapier could not start: ${reason}` })
+      post({ type: 'status', state: 'fault', reason: `Rapier could not start: ${errorText(error)}` })
     })
-  } else if (message?.type === 'stop') {
-    stopped = true
-    if (link) link.stop()
-    else post({ type: 'status', state: 'stopped', reason: 'the scene closed' })
-  }
+  } else if (message?.type === 'stop') stop(message)
 }

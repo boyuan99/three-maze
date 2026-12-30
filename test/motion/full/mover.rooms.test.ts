@@ -7,12 +7,10 @@
 // file runs alone (test/motion/README.md, Cost).
 import { describe, expect, it } from 'vitest'
 import { RAPIER_VERSION } from '../reference/lib/rapier.mjs'
-import { compareAll, forcedUndoRuns, inclinedRuns, soakRuns, totals } from '../equivalence.ts'
+import {
+  compareAll, differences, forcedUndoRuns, inclinedRuns, soakRuns, totals,
+} from '../equivalence.ts'
 import type { RunResult } from '../equivalence.ts'
-
-const differences = (results: RunResult[]) => results
-  .filter((r) => r.identical !== r.samples || Object.keys(r.counters).length > 0)
-  .map((r) => ({ name: r.name, first: r.first, counters: r.counters }))
 
 const RATES = [20, 120, 250, 1000], SEEDS = [1, 7, 21, 99], SECONDS = 30
 const median = (values: number[]) => {

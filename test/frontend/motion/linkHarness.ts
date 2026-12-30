@@ -113,12 +113,17 @@ export function welcome(data: Record<string, unknown> = {}, re = 'h1') {
 
 export const heartbeat = (n: number) => ({ type: 'heartbeat', t: 1000 + n, data: { n } })
 
-export const sessionState = (state: string) => ({
-  type: 'session.state', t: 1, data: { state, session: SESSION },
+export const sessionState = (state: string, more: { experiment?: string, reason?: string } = {}) => ({
+  type: 'session.state', t: 1, data: { state, session: SESSION, ...more },
 })
 
 export const sampleBatch = (samples: Sample[], seqSource: 'device' | 'host' = 'device') => ({
   type: 'sample.batch', t: 1, data: { seq_source: seqSource, samples },
+})
+
+/** An operator's action, for now or for after the sample `applySeq`, for whatever trial or for one of them. */
+export const command = (id: string, action: unknown, applySeq?: number, trial?: number) => ({
+  type: 'command', t: 1, id, data: { action, apply_seq: applySeq, trial },
 })
 
 /** Seeded uniform numbers in [0, 1) (a linear congruential generator, 32 bits). */

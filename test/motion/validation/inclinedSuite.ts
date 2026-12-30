@@ -1,4 +1,5 @@
-// Full tier: ADR-0001 Validation 5, inclined and curved faces approached at 5-90 degrees, on the
+// The test files test/motion/full/validation.inclined-*.test.ts, one per stream, so that they run
+// side by side: ADR-0001 Validation 5, inclined and curved faces approached at 5-90 degrees, on the
 // suite's mover (test/motion/validation/suite.ts DRIVER), on the archived streams and on their
 // rotating variants: t1 Part A and B (slabs of 15-150 degrees), t2 (balls and domes of radius 3,
 // 10 and 25, 256-gon hull cones) and X1 (the proxy study's shapes with their own colliders,
@@ -15,12 +16,11 @@
 // 16:9), and distance changes by at most the distance moved.
 import { describe, expect, it } from 'vitest'
 import { RAPIER_VERSION } from '../reference/lib/rapier.mjs'
-import { CAM_32_9 } from '../validation/camera.ts'
-import { t1PartA, t1PartB, t2Curved, x1Directed } from '../validation/inclined.ts'
-import type { Result } from '../validation/inclined.ts'
-import {
-  DRIVER, STREAMS, archivedRows, costLine, x1Archived, x1Port,
-} from '../validation/suite.ts'
+import { CAM_32_9 } from './camera.ts'
+import { t1PartA, t1PartB, t2Curved, x1Directed } from './inclined.ts'
+import type { Result } from './inclined.ts'
+import type { Stream } from './run.ts'
+import { DRIVER, archivedRows, costLine, x1Archived, x1Port } from './suite.ts'
 
 const fixed = (v: number | null, d = 4) => (v === null ? '-' : v.toFixed(d))
 const summary = (r: Result) => `min gap ${fixed(r.minGap)}, overlaps ${r.overlaps}, undo `
@@ -39,14 +39,14 @@ function thresholds(r: Result) {
   expect(r.eyeMin).toBeGreaterThanOrEqual(0.43)
 }
 
-describe(`ADR-0001 Validation 5, inclined and curved faces, on ${DRIVER.name}`, () => {
-  it('runs on Rapier 0.14.0, the build the archived numbers come from', () => {
-    expect(RAPIER_VERSION).toBe('0.14.0')
-    // eye >= 0.43 keeps the near plane outside every shape up to 32:9 (see the header)
-    expect(CAM_32_9.reach).toBeLessThan(0.43)
-  })
+export function inclinedTests(stream: Stream) {
+  describe(`ADR-0001 Validation 5, inclined and curved faces, ${stream} stream, on ${DRIVER.name}`, () => {
+    it('runs on Rapier 0.14.0, the build the archived numbers come from', () => {
+      expect(RAPIER_VERSION).toBe('0.14.0')
+      // eye >= 0.43 keeps the near plane outside every shape up to 32:9 (see the header)
+      expect(CAM_32_9.reach).toBeLessThan(0.43)
+    })
 
-  describe.each(STREAMS)('%s stream', (stream) => {
     const archived = stream === 'archived'
     // the reference driver must give the motion core's sub-steps (validation/driver.ts): never
     // split again; on the archived stream also no landing between sub-steps. The core driver
@@ -110,4 +110,4 @@ describe(`ADR-0001 Validation 5, inclined and curved faces, on ${DRIVER.name}`, 
       expect(r.minRetention).toBeGreaterThanOrEqual(0.99)
     })
   })
-})
+}

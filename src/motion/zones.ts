@@ -9,8 +9,8 @@
 //
 // Zones never block: they are sensors in their own layer, and every query of the mover passes
 // EXCLUDE_SENSORS and the agent's groups (ADR-0001 R3). A zone thinner than one sample's
-// displacement can be crossed without a sample inside it; the scene check warns about such zones
-// (plan item MOT-10).
+// displacement can be crossed without a sample inside it; the scene check is to warn about such
+// zones (plan item MOT-10).
 //
 // Zones and gates (solid colliders such as invisible barriers) are switched at run time here, with
 // a query refresh and no world.step() (ADR-0001 R1). The switch takes effect for the mover's next

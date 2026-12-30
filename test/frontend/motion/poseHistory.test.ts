@@ -156,6 +156,34 @@ describe("mode 'smooth'", () => {
     expect(h.at(379)).toMatchObject({ x: 100, z: -6.5, epoch: 1, seq_shown: 6, seq_after: 7 })
   })
 
+  it('goes on into an epoch that begins where the agent was, which the pose has from the last record before it on', () => {
+    // told before the first record of the epoch, or after it: nothing is asked of it before a frame is there
+    for (const isTold of ['before', 'after']) {
+      const h = smooth()
+      for (let k = 1; k <= 5; k++) h.push(rec(k), k * 50 + 3)
+      if (isTold === 'before') h.goesOn(1)
+      for (let k = 6; k <= 9; k++) h.push(rec(k, k < 8 ? 1 : 2), k * 50 + 3)
+      if (isTold === 'after') h.goesOn(1)
+      expect(h.at(303)).toMatchObject({ z: -4.98, epoch: 0, seq_shown: 4, seq_after: 5 })
+      expect(h.at(304)).toMatchObject({ z: -5, epoch: 1, seq_shown: 5, seq_after: 6, alpha: 0 })
+      expect(h.at(314)).toMatchObject({ z: -5.2, epoch: 1, seq_shown: 5, seq_after: 6 })
+      expect(h.at(354)).toMatchObject({ z: -6, epoch: 1, seq_shown: 6 })
+      // of the next one nobody has said so
+      expect(h.at(414)).toMatchObject({ z: -7, epoch: 1, seq_shown: 7, seq_after: null })
+    }
+  })
+
+  it('knows of such an epoch as long as its first record is held', () => {
+    const h = smooth({ capacity: 4, delayUs: 0, envelopeLeakPerS: 0 })
+    let epoch = 0
+    for (let k = 1; k <= 40; k++) {
+      if (k % 3 === 0) h.goesOn(++epoch)
+      h.push(rec(k, epoch), k * 50)
+      // the newest four are held: the first and the last pair of them are drawn from one to the other
+      if (k > 4) expect(h.at(k * 50 - 25)).toMatchObject({ z: -k + 0.5, epoch, seq_after: k })
+    }
+  })
+
   it('jumps at the device time of a teleport record pushed between two samples', () => {
     // the render host may push the teleport's own pose at the device time of the last sample
     const h = smooth()

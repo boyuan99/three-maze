@@ -1,6 +1,6 @@
-// Full tier: ADR-0001 Validation 1-3 (docs/adr/0001-player-mover.md, Validation) on the suite's
-// mover (test/motion/validation/suite.ts DRIVER: the TypeScript mover through the motion core
-// since plan item MOT-05b; the vendored reference in MOT-05a), on the archived streams and on their
+// The test files test/motion/full/validation.walls-*.test.ts, one per stream, so that they run side
+// by side: ADR-0001 Validation 1-3 (docs/adr/0001-player-mover.md, Validation) on the suite's
+// mover (test/motion/validation/suite.ts DRIVER), on the archived streams and on their
 // rotating variants (test/motion/validation/streams.ts). The cases are the study's wall suite t3
 // (test/motion/validation/walls.ts); on the archived stream every row must equal the U+RS row of
 // reference/archive/t3_walls_top415_out.txt, so the cases are the evidence's.
@@ -16,13 +16,12 @@
 //     guard undo, no T-junction sample without progress
 import { describe, expect, it } from 'vitest'
 import { RAPIER_VERSION } from '../reference/lib/rapier.mjs'
-import {
-  DRIVER, STREAMS, archivedSection, costLine, deviations, totalsOf,
-} from '../validation/suite.ts'
+import type { Stream } from './run.ts'
+import { DRIVER, archivedSection, costLine, deviations, totalsOf } from './suite.ts'
 import {
   longWalls, raisedPlatform, seams, thinCapped, thinWalls, trimeshWalls,
-} from '../validation/walls.ts'
-import type { GroupResult } from '../validation/walls.ts'
+} from './walls.ts'
+import type { GroupResult } from './walls.ts'
 
 const T3 = 't3_walls_top415_out.txt', HEADERS = ['S1 ', 'S2 ', 'S3a ', 'S3g ', 'Over every run']
 // t3's rows of the mover U+RS, the S1 rows' time per sample masked
@@ -40,12 +39,12 @@ const summary = (r: GroupResult) => {
     + `deviations resplit ${d.resplit} airborne ${d.airborne}`
 }
 
-describe(`ADR-0001 Validation 1-3 on ${DRIVER.name}`, () => {
-  it('runs on Rapier 0.14.0, the build the archived numbers come from', () => {
-    expect(RAPIER_VERSION).toBe('0.14.0')
-  })
+export function wallTests(stream: Stream) {
+  describe(`ADR-0001 Validation 1-3, ${stream} stream, on ${DRIVER.name}`, () => {
+    it('runs on Rapier 0.14.0, the build the archived numbers come from', () => {
+      expect(RAPIER_VERSION).toBe('0.14.0')
+    })
 
-  describe.each(STREAMS)('%s stream', (stream) => {
     const archived = stream === 'archived'
     const undo = (r: GroupResult) => totalsOf(r.outcomes).reverts
     // the reference driver must give the motion core's sub-steps (validation/driver.ts): never
@@ -130,4 +129,4 @@ describe(`ADR-0001 Validation 1-3 on ${DRIVER.name}`, () => {
         expect(r.minRetention).toBeGreaterThanOrEqual(99)
       })
   })
-})
+}

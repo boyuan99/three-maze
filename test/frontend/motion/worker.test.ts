@@ -11,11 +11,14 @@ import { readFileSync } from 'node:fs'
 import { MessageChannel as NodeMessageChannel } from 'node:worker_threads'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { V0SceneConfig } from '../../../src/compat/v0/index.ts'
+import { v0Manifest } from '../../../src/compiler/physics/fromV0.ts'
 import { createFreeMover, createMotionCore } from '../../../src/motion/core.ts'
 import type { MotionEvent, Mover, ZoneSensor } from '../../../src/motion/core.ts'
 import { instantiate } from '../../../src/motion/instantiate.ts'
 import {
-  CLOSE, createMotionLink, engineVersions, HELLO_ID, linkEvent, linkPose, linkText,
+  ARMING_WAIT_MS, RUNNING_WAIT_MS, CLOSE, createMotionLink, engineVersions, experimentId, HELLO_ID, linkEvent,
+  linkPose, linkText,
   MAX_POSE_BATCH,
 } from '../../../src/motion/link.ts'
 import type { MotionLinkOptions } from '../../../src/motion/link.ts'
@@ -29,7 +32,7 @@ import type { EventData, RenderReportData, Sample } from '../../../src/protocol/
 import { linkErrors } from '../../../src/protocol/validate.js'
 import type { HostMessage } from '../../../src/render/index.ts'
 import {
-  batches, heartbeat, makeSamples, mockRuntime, sampleBatch, SESSION, sessionState, welcome, WORLD,
+  batches, command, heartbeat, makeSamples, mockRuntime, sampleBatch, SESSION, sessionState, welcome, WORLD,
 } from './linkHarness.ts'
 import type { MockRuntime, Sent } from './linkHarness.ts'
 import { buildWorkerBundle } from './workerBundle.ts'
@@ -68,7 +71,7 @@ interface Setup {
   logs: string[]
 }
 
-function setup(options: { createCore?: CoreFactory, world?: string,
+function setup(options: { createCore?: CoreFactory, world?: string, experiment?: string,
   postToHost?: (message: ToRenderHost) => void, rt?: MockRuntime } = {}): Setup {
   const rt = options.rt ?? mockRuntime()
   const host: ToRenderHost[] = []
@@ -76,7 +79,7 @@ function setup(options: { createCore?: CoreFactory, world?: string,
   const logs: string[] = []
   const link = createMotionLink({
     url: 'ws://127.0.0.1:52011', session: SESSION, world: options.world ?? WORLD,
-    client: { impl: 'three-maze-motion-worker', version: '0.3.0' },
+    experiment: options.experiment, client: { impl: 'three-maze-motion-worker', version: '0.3.0' },
     versions: { three: '0.169.0', 'rapier3d-compat': '0.14.0' },
     createCore: options.createCore ?? freeCore,
     postToHost: options.postToHost ?? ((message) => host.push(message)),
@@ -164,6 +167,37 @@ describe('handshake (rules C1, C4, C5)', () => {
       expect(link.state).toBe('fault')
       expect(rt.closes).toEqual([expect.objectContaining({ code: CLOSE.protocolError })])
       expect(statuses.at(-1)?.reason).toMatch(/session ses-other|world other_world/)
+    }
+  })
+
+  // The same names and ids as in test/backend/runtime/test_link.py: the two sides must agree
+  it.each([
+    ['three-rooms', 'three-rooms'], ['3-rooms', 'x_3-rooms'], ['3 rooms', 'x_3_rooms'], ['maze (2)', 'x_maze__2_'],
+    ['K\u00e4fig', 'x_K_fig'], ['\u{1F42D}', 'x__'], ['a.py', 'x_a_py'], ['m'.repeat(64), 'm'.repeat(64)],
+    ['m'.repeat(65), `x_${'m'.repeat(62)}`],
+  ])('compares an experiment of any name with the session\'s: %s', (name, id) => {
+    expect(experimentId(name)).toBe(id)
+    const { rt, link } = running({ experiment: name })
+    rt.deliver(sessionState('armed', { experiment: id }))
+    expect(link.state).toBe('running')
+    rt.deliver(sessionState('armed', { experiment: experimentId('4 rooms') }))
+    expect(link.state).toBe('fault')
+  })
+
+  it('fails with 4000 if the session is of another experiment than the scene has opened', () => {
+    const { rt, link, statuses } = running({ experiment: 'linear-track' })
+    rt.deliver(sessionState('armed', { experiment: 'linear-track' }))
+    expect(link.state).toBe('running')
+    rt.deliver(sessionState('armed', { experiment: 'y-maze' }))
+    const reason = 'the session runs the experiment y-maze, but this scene opened linear-track'
+    expect(statuses.at(-1)).toEqual({ type: 'status', state: 'fault', reason, code: CLOSE.protocolError })
+    expect(rt.closes).toEqual([{ code: CLOSE.protocolError, reason }])
+    // A runtime may not know of which it is, and a scene may have opened a v0 maze, which is none
+    const others: Array<[opened: string | undefined, experiment?: string]> = [['linear-track'], [undefined, 'hallway04']]
+    for (const [opened, experiment] of others) {
+      const other = running({ experiment: opened })
+      other.rt.deliver(sessionState('armed', { experiment }))
+      expect(other.link.state).toBe('running')
     }
   })
 
@@ -261,7 +295,7 @@ describe('samples and poses (rules S1, S3, P1, P2)', () => {
     expect(ofType(rt.sent, 'heartbeat').map((m) => m.data.n))
       .toEqual(ofType(rt.sent, 'heartbeat').map((_m, i) => i))
     expect(link.state).toBe('running')
-  }, 60_000)
+  })
 
   it('sends poses about every 20 ms, before the heartbeat, when no event comes', () => {
     const { rt } = running({ createCore: (epoch, onEvent) => createMotionCore({
@@ -440,11 +474,10 @@ describe('samples and poses (rules S1, S3, P1, P2)', () => {
 })
 
 describe('heartbeat and liveness (rules B1, B2)', () => {
-  it('keeps every heartbeat gap under 100 ms on the mock clock, also while one batch keeps the '
-    + 'worker busy for seconds', () => {
-    // Each sample costs 0.5 ms of the mock clock: a batch of 1,000 takes 500 ms inside one message
-    let rt: MockRuntime | null = null
-    const slow: CoreFactory = (epoch, onEvent) => {
+  /** A running link whose samples each take `ms` of the mock clock. */
+  function slow(ms: number) {
+    const rt = mockRuntime()
+    return running({ rt, createCore: (epoch, onEvent) => {
       const free = createFreeMover()
       const mover: Mover = {
         get x() { return free.x },
@@ -453,13 +486,16 @@ describe('heartbeat and liveness (rules B1, B2)', () => {
         airborne: false,
         contact: false,
         subStep: (dx, dz, n, emit) => free.subStep(dx, dz, n, emit),
-        endSample: () => rt!.spend(0.5),
+        endSample: () => rt.spend(ms),
         place: (x, z, feetY) => free.place(x, z, feetY),
       }
       return createMotionCore({ mover, epoch, onEvent })
-    }
-    const s = running({ createCore: slow })
-    rt = s.rt
+    } })
+  }
+
+  it('keeps every heartbeat gap under 100 ms on the mock clock, also while one batch keeps the '
+    + 'worker busy for seconds', () => {
+    const s = slow(0.5) // a batch of 1,000 samples takes 500 ms inside one message
     const samples = makeSamples(10_000, 3)
     let n = 0
     for (const batch of batches(samples, 1000, 9)) {
@@ -479,7 +515,7 @@ describe('heartbeat and liveness (rules B1, B2)', () => {
     expect(posesSent(s.rt.sent).map((p) => p.seq)).toEqual(samples.map((x) => x.seq))
   })
 
-  it('freezes and fails with 4008 when the runtime sends no heartbeat for more than 100 ms, '
+  it('freezes and fails with 4008 when the runtime sends no heartbeat for more than 2 s, '
     + 'and never resumes', () => {
     const { rt, link, host, statuses } = running()
     rt.deliver(sampleBatch(makeSamples(5)))
@@ -488,14 +524,14 @@ describe('heartbeat and liveness (rules B1, B2)', () => {
       rt.deliver(heartbeat(n))
     }
     const lastHeard = rt.now
-    rt.advance(100)
-    expect(link.state).toBe('running') // exactly 100 ms is not yet longer than 100 ms
+    rt.advance(RUNNING_WAIT_MS)
+    expect(link.state).toBe('running') // exactly 2 s is not yet longer than 2 s
     rt.advance(20)
     expect(link.state).toBe('fault')
-    expect(rt.now - lastHeard).toBeLessThanOrEqual(120)
+    expect(rt.now - lastHeard).toBeLessThanOrEqual(RUNNING_WAIT_MS + 20)
     expect(rt.closes).toEqual([expect.objectContaining({ code: CLOSE.heartbeatTimeout })])
     expect(statuses.at(-1)).toMatchObject({ state: 'fault', code: 4008 })
-    expect(statuses.at(-1)?.reason).toMatch(/no heartbeat from the rig runtime for 1[0-2]0 ms/)
+    expect(statuses.at(-1)?.reason).toMatch(/no heartbeat from the rig runtime for 20[0-2]0 ms/)
     expect(host.at(-1)).toEqual({ type: 'render_state',
       change: { seq: 4, epoch: 0, t_dev_us: 1_020_000, freeze: true } })
     const sentAtFault = rt.sent.length
@@ -507,6 +543,135 @@ describe('heartbeat and liveness (rules B1, B2)', () => {
     expect(rt.liveTimers).toBe(0)
     expect(rt.connects).toBe(1)
     expectValid(rt.sent)
+  })
+
+  it('finds that no heartbeat comes also while samples do, counting from the first of them', () => {
+    const { rt, link } = running()
+    const start = rt.now
+    for (const sample of makeSamples(1000)) {
+      if (link.state !== 'running') break
+      rt.deliver(sampleBatch([sample]))
+      rt.advance(4)
+    }
+    expect(rt.closes).toEqual([expect.objectContaining({ code: CLOSE.heartbeatTimeout })])
+    expect(rt.now - start).toBe(RUNNING_WAIT_MS + 20) // the first timer after more than 2 s
+  })
+
+  // Arming the session can hold up the event loop of the runtime, on a computer that loads the scene as well
+  it('bears a longer silence as long as the session is only being armed', () => {
+    /** The state of the link after so many ms without a heartbeat, from the last of these messages on. */
+    const silentFor = (ms: number, ...messages: object[]) => {
+      const { rt, link } = running()
+      for (const message of messages) rt.deliver(message)
+      rt.advance(ms)
+      return link.state
+    }
+    const armed = sessionState('armed')
+    expect([silentFor(200), silentFor(200, armed), silentFor(ARMING_WAIT_MS, armed)])
+      .toEqual(['running', 'running', 'running'])
+    expect(silentFor(ARMING_WAIT_MS + 20, armed)).toBe('fault')
+    // The first samples come a moment before the state
+    for (const begun of [sampleBatch(makeSamples(1)), sessionState('running')]) {
+      expect([silentFor(RUNNING_WAIT_MS, armed, begun), silentFor(RUNNING_WAIT_MS + 20, armed, begun)])
+        .toEqual(['running', 'fault'])
+    }
+  })
+
+  it('does not hold a silence from before the session against a runtime that has begun it', () => {
+    const { rt, link } = running()
+    rt.advance(4000)
+    rt.deliver(sampleBatch(makeSamples(1))) // the timer comes before the heartbeat that is behind it
+    rt.advance(20)
+    expect(link.state).toBe('running')
+    rt.deliver(heartbeat(0))
+    rt.advance(RUNNING_WAIT_MS + 20)
+    expect(rt.closes).toEqual([expect.objectContaining({ code: CLOSE.heartbeatTimeout })])
+  })
+
+  // The runtime's process, or Chromium's that has the socket, may get no processor for a moment. The picture
+  // stands still meanwhile, and the samples come afterwards
+  it.each([110, 400, 1900])('goes on after a silence of the runtime of %i ms, with every sample', (ms) => {
+    const { rt, link, beat, pass } = beating()
+    rt.deliver(sampleBatch(makeSamples(5)))
+    rt.advance(ms)
+    rt.deliver(sampleBatch(makeSamples(500).slice(5))) // what has piled up comes at once
+    beat()
+    pass(400)
+    expect(link.state).toBe('running')
+    expect(posesSent(rt.sent)).toHaveLength(500)
+  })
+
+  /** The link in a session that runs, 15 ms after the last of the heartbeats the runtime sends every 20 ms. */
+  function beating() {
+    const s = running()
+    s.rt.deliver(sessionState('running'))
+    let n = 0
+    const beat = () => s.rt.deliver(heartbeat(n++))
+    const pass = (ms: number) => {
+      for (let t = 0; t < ms; t += 20) {
+        s.rt.advance(20)
+        beat()
+      }
+    }
+    pass(100)
+    s.rt.advance(15)
+    return { ...s, beat, pass }
+  }
+
+  // The worker's thread stands still at times: a garbage collection, or another program has its
+  // core. The runtime goes on, and its heartbeats wait in the socket's queue
+  it.each([60, 90, 150, 2000])('does not take a pause of its own thread, here of %i ms, for '
+    + 'silence of the runtime', (ms) => {
+    const { rt, link, beat, pass } = beating()
+    rt.spend(ms)
+    rt.advance(1) // the overdue timer comes before the messages that waited
+    expect(link.state).toBe('running')
+    rt.deliver(sampleBatch(makeSamples(5)))
+    beat()
+    pass(400)
+    expect(link.state).toBe('running')
+    expect(posesSent(rt.sent)).toHaveLength(5)
+  })
+
+  it.each(['no heartbeat waited', 'a waiting heartbeat came before the overdue timer',
+    'a waiting heartbeat came after the overdue timer'])('finds a runtime that falls silent '
+    + 'during such a pause within 2 s of its end: %s', (order) => {
+    const { rt, link, beat } = beating()
+    rt.spend(2000)
+    if (order.includes('before')) beat()
+    rt.advance(1)
+    if (order.includes('after')) beat()
+    const end = rt.now
+    while (link.state === 'running' && rt.now - end < 5000) rt.advance(20)
+    expect(rt.now - end).toBeLessThanOrEqual(RUNNING_WAIT_MS + 20)
+    expect(rt.closes).toEqual([expect.objectContaining({ code: CLOSE.heartbeatTimeout })])
+  })
+
+  // Samples that waited for the motion client go out in batches of 1,000 with several of them between
+  // two heartbeats, and the timers run between the messages
+  it.each([15, 50, 200])('does not take work on a row of messages, here of %i ms each, for silence '
+    + 'of the runtime, and finds a silent one within 2 s of its end', (ms) => {
+    const { rt, link } = slow(ms)
+    for (const sample of makeSamples(12)) {
+      rt.deliver(sampleBatch([sample]))
+      rt.advance(1)
+    }
+    expect(link.state).toBe('running')
+    const end = rt.now
+    while (link.state === 'running' && rt.now - end < 5000) rt.advance(20)
+    expect(rt.now - end).toBeLessThanOrEqual(RUNNING_WAIT_MS + 20)
+    expect(rt.closes).toEqual([expect.objectContaining({ code: CLOSE.heartbeatTimeout })])
+  })
+
+  it('finds a silent runtime also when every timer comes late', () => {
+    const { rt, link } = beating()
+    let timers = 0
+    for (; link.state === 'running' && timers < 500; timers++) {
+      rt.spend(80)
+      rt.advance(1)
+    }
+    expect(timers).toBeLessThanOrEqual(RUNNING_WAIT_MS / 20 + 1) // each counts as one period
+    expect(rt.closes).toEqual([expect.objectContaining({ code: CLOSE.heartbeatTimeout })])
   })
 
   it('freezes and reports a fault when the socket is lost, without reconnecting', () => {
@@ -581,7 +746,7 @@ describe('render reports and other messages (section 11, rules E5, Q2)', () => {
   it('ignores unknown types, answers an unknown request and bad JSON, and goes on', () => {
     const { rt, link, logs } = running()
     rt.deliver({ type: 'time.sync', t: 1, data: {} })
-    rt.deliver({ type: 'command', t: 1, id: 'c7', data: { action: 'teleport' } })
+    rt.deliver({ type: 'world.load', t: 1, id: 'c7', data: { world: 'field' } })
     rt.deliver('{"type": "heartbeat", ')
     rt.deliver(sampleBatch(makeSamples(2)))
     expect(ofType(rt.sent, 'error').map((m) => m.data.code)).toEqual(['unknown_type', 'bad_json'])
@@ -591,6 +756,18 @@ describe('render reports and other messages (section 11, rules E5, Q2)', () => {
     rt.advance(20)
     expect(posesSent(rt.sent).map((p) => p.seq)).toEqual([0, 1])
     expect(link.state).toBe('running')
+    expectValid(rt.sent)
+  })
+
+  it('refuses an operator\'s command where no task runs, which would do it', async () => {
+    const { rt, host } = running()
+    rt.deliver(sampleBatch(makeSamples(2)))
+    rt.deliver(command('c1', { freeze: true }))
+    await null
+    expect(ofType(rt.sent, 'error')).toMatchObject([{ re: 'c1', data: {
+      code: 'refused', message: 'This session has no task, and only a task can do this.',
+    } }])
+    expect(host.every(({ type }) => type === 'pose')).toBe(true)
     expectValid(rt.sent)
   })
 
@@ -799,7 +976,7 @@ describe('the motion worker bundle (src/motion/worker.ts) on a WebSocket', () =>
     expect(beats.length).toBeGreaterThan(20)
     expect(Math.max(...beats.slice(1).map((t, i) => t - beats[i]))).toBeLessThan(100)
     expect(closes).toEqual([4004])
-  }, 60_000)
+  })
 
   it('reports a world it cannot build as a fault, before connecting', async () => {
     const worker = bundle.start()
@@ -819,7 +996,43 @@ describe('the motion worker bundle (src/motion/worker.ts) on a WebSocket', () =>
     }
     expect(statuses.map((s) => s.state)).toEqual(['loading', 'fault'])
     expect(statuses[1].reason).toMatch(/compiled for Rapier 0\.21\.0; this worker runs 0\.14\.0/)
-  }, 30_000)
+  })
+
+  it('reports a start that overlaps a solid as a fault naming the object, before connecting',
+    async () => {
+      // The v1 scene starts the agent at the origin. In Example01 a sphere hangs there, 1.5 to 2.5
+      // above the floor; the agent could not move. The other mazes' starts are free
+      const starts = async (maze: string) => {
+        const file = maze === 'Example01' ? 'Example01.json' : `${maze}/${maze}.json`
+        const config = JSON.parse(readFileSync(
+          new URL(`../../../public/mazes/${file}`, import.meta.url), 'utf8')) as V0SceneConfig
+        const { manifest } = v0Manifest(config, { rapierVersion: '0.14.0' })
+        const worker = bundle.start()
+        const statuses: WorkerStatus[] = []
+        worker.on('message', (status: WorkerStatus) => statuses.push(status))
+        const channel = new NodeMessageChannel()
+        try {
+          worker.postMessage({
+            type: 'init', manifest, motion: { eyeHeight: 3.7 }, start: START,
+            url: 'ws://127.0.0.1:9', session: SESSION, versions: {}, port: channel.port2,
+          }, [channel.port2])
+          await until(() => statuses.length > 1, 10_000)
+        } finally {
+          channel.port1.close()
+          await worker.terminate()
+        }
+        return statuses.slice(0, 2)
+      }
+      const [example, ...hallways] = await Promise.all(['Example01', 'Hallway01', 'Hallway02',
+        'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog'].map(starts))
+      expect(example).toEqual([{ type: 'status', state: 'loading' }, {
+        type: 'status', state: 'fault',
+        reason: "the world could not be built: the animal at its start (0, 0, 0) overlaps 'sphere'",
+      }])
+      for (const statuses of hallways) {
+        expect(statuses.map((s) => s.state)).toEqual(['loading', 'connecting'])
+      }
+    })
 
   it('does not connect when the scene stops it while Rapier is starting', async () => {
     let connections = 0
@@ -843,5 +1056,5 @@ describe('the motion worker bundle (src/motion/worker.ts) on a WebSocket', () =>
     }
     expect(statuses).toEqual([{ type: 'status', state: 'stopped', reason: 'the scene closed' }])
     expect(connections).toBe(0)
-  }, 30_000)
+  })
 })

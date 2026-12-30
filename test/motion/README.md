@@ -3,16 +3,16 @@
 Tests of the player's motion: the motion module (`src/motion/`), the physics side of the scene
 compiler (`src/compiler/`) and the Rapier build they run on. [ADR-0001](../../docs/adr/0001-player-mover.md)
 (Validation) asks for a CI gate that runs this suite "on every change to the motion module,
-compiler or Rapier" (`docs/adr/0001-player-mover.md:81`). Roadmap phase 1 builds it up in steps:
+compiler or Rapier". Roadmap phase 1 builds it up in steps:
 
 | Item | Adds |
 |---|---|
 | MOT-01 (this folder's start) | the vendored reference mover, the two tiers, the CI job `motion-suite` |
-| MOT-03 | `equivalence.ts`, `fast/mover.equivalence.test.ts`, `full/mover.walls.test.ts`, `full/mover.rooms.test.ts`: the TypeScript mover against the reference, sample for sample |
+| MOT-03 | `equivalence.ts`, `equivalenceSuite.ts`, `fast/mover.equivalence.*.test.ts`, `full/mover.walls.test.ts`, `full/mover.seams.test.ts`, `full/mover.rooms.test.ts`: the TypeScript mover against the reference, sample for sample |
 | MOT-04 | `fast/zones.test.ts`: ADR-0001 Validation 6 (zones and gates) with the TypeScript mover through the motion core |
 | MOT-05a | `validation/`, `full/validation.*.test.ts`, `fast/validation.driver.test.ts`, `fast/validation.measures.test.ts`: ADR-0001 Validation 1-5 cases behind a mover interface, run on the reference on the archived streams and on rotating ones |
 | MOT-05b | the same cases on the TypeScript mover through the motion core, the shipped configuration: the suite's driver switched (`validation/suite.ts`) |
-| Balls and cylinders (owner decision DEC-052) | `validation/instantiated.ts`, `validation/round.ts`, `full/validation.round.test.ts` and the round group of `fast/mover.equivalence.test.ts`: the mover in worlds whose balls and cylinders come from a collider manifest |
+| Balls and cylinders (owner decision DEC-052) | `validation/instantiated.ts`, `validation/round.ts`, `full/validation.round.test.ts` and the round group of `fast/mover.equivalence.rooms.test.ts`: the mover in worlds whose balls and cylinders come from a collider manifest |
 
 The collider tests of `src/motion/instantiate.ts` (MOT-07), the tests of the motion core
 `src/motion/core.ts` with movers that have no collisions (MOT-02), the hover mover's own tests
@@ -32,15 +32,18 @@ its manifest and its hash (`src/compiler/physics/`, MOT-08) in `test/frontend/co
 - `reference/archive/`: outputs the study archived, copied unchanged. The tests reproduce them.
 - `equivalence.ts`: the harness that runs the reference and the TypeScript mover side by side
   (MOT-03), with case generators that rebuild the worlds and inputs of the study's scripts t1-t5,
-  and one run that forces undos after airborne sweeps.
+  and one run that forces undos after airborne sweeps. `equivalenceSuite.ts` is what the fast
+  tier's `mover.equivalence.*.test.ts` files share.
 - `validation/`: ADR-0001 Validation 1-5 (MOT-05a, MOT-05b): the mover interface and its two drivers
   (`driver.ts`), the device-sample streams (`streams.ts`), the cases (`walls.ts`, `inclined.ts`,
   `soaks.ts`), their measures (`measures.ts`, `camera.ts`) and what the test files share
-  (`run.ts`, `suite.ts`, `soakSuite.ts`). See "ADR-0001 Validation 1-5" below. Also the worlds
-  built by `instantiate()` from a case's colliders (`instantiated.ts`) and the head-on runs at
-  upright cylinders (`round.ts`): see "Balls and cylinders" below.
+  (`run.ts`, `suite.ts`, `wallsSuite.ts`, `inclinedSuite.ts`, `soakSuite.ts`). See "ADR-0001
+  Validation 1-5" below. Also the worlds built by `instantiate()` from a case's colliders
+  (`instantiated.ts`) and the head-on runs at upright cylinders (`round.ts`): see "Balls and
+  cylinders" below.
 - `fast/`: the fast tier. `npm test` runs it with the unit tests (CI job `javascript`).
-- `full/`: the long runs of the full tier.
+- `full/`: the long runs of the full tier. The test runner shares out files, so the suite lasts at
+  least as long as its longest one: the longest groups of runs are split over several.
 - `vitest.config.mjs`: the full tier's configuration. `npm run test:motion` runs `fast/` and
   `full/` (CI job `motion-suite`), one test file per logical CPU at a time.
 
@@ -48,7 +51,7 @@ its manifest and its hash (`src/compiler/physics/`, MOT-08) in `test/frontend/co
 
 | File | Source (under `proto/verify/inclined/`) | SHA-256 of the source | Changed |
 |---|---|---|---|
-| `reference/lib/hover.mjs` | `mover_fix/lib/hover.mjs` | `49244bfe8c2b...` | header only |
+| `reference/lib/hover.mjs` | `mover_fix/lib/hover.mjs` | `49244bfe8c2b...` | header, and one line for the amendment of 2026-12-25 to ADR-0001 |
 | `reference/lib/geom.mjs` | `mover_fix/lib/geom.mjs` | `7d424383bbfc...` | header only |
 | `reference/lib/walls.mjs` | `mover_fix/lib/walls.mjs` | `87edc588c941...` | header only |
 | `reference/lib/rooms.mjs` | `mover_fix/lib/rooms.mjs` | `8c3466c76b9b...` | header only |
@@ -97,7 +100,7 @@ Copied 2026-10-22 for the Validation suite (MOT-05a), from the same run of `move
 
 ## The two tiers
 
-**Fast tier** (about 10 s). `fast/reference.test.mjs` (about 1.3 s) checks that the Rapier build
+**Fast tier** (about 5 s). `fast/reference.test.mjs` (about 1.3 s) checks that the Rapier build
 is 0.14.0, the build the archived numbers come from, and recomputes two rows of section S1 (long
 walls) of the t3 study with the U+RS mover at top 4.15, using the code of `t3_walls.mjs` for
 those rows. Both must equal the archived rows in every field except the time per sample:
@@ -112,16 +115,17 @@ time / guard reverts / recoveries / KCC wall contacts, over 15 runs each: 3 spee
 regimes x 5 angles). The first is a capped wall (ADR-0001 R5.2); the second, a 400-unit wall in
 one piece, goes through the recovery of R6 six times.
 
-`fast/mover.equivalence.test.ts` (about 10 s) compares the TypeScript mover with the reference
-(next section) on those two S1 rows, on a thin wall of section S2 hit head-on from 20 start
-phases (the runs that show a query refresh, below), on 10 s per rate in both soak rooms, on
-directed runs at inclined faces, balls, cones, steps, a drop and falls, and on long walls, the
-T-junction, the corner and the wedges in worlds built by `instantiate()`: 163 runs, 61,335
-samples, all identical, no guard undo. Since owner decision DEC-052 also in worlds built by
-`instantiate()` from manifests with balls and cylinders (`equivalence.ts` roundRuns): t2's balls
-of radius 3 and 10 and its dome, the fall onto t5's ball of radius 4, balls of radius 25 and 60,
-X1's cylinder lying on the floor (side and end), and upright cylinders of radius 0.5, 3, 10 and
-20 run into head-on: 121 runs, 4,799 samples, all identical.
+`fast/mover.equivalence.*.test.ts` (three files that run side by side, about 5 s) compare the
+TypeScript mover with the reference (next section) on those two S1 rows, on a thin wall of section
+S2 hit head-on from 20 start phases (the runs that show the agent in the query tree, below), as it
+is and after a zone was switched, on 10 s per rate in both soak rooms, on directed runs at
+inclined faces, balls, cones, steps, a drop and falls, and on long walls, the T-junction, the
+corner and the wedges in worlds built by `instantiate()`: 183 runs, 61,401 samples, all identical,
+no guard undo. Since owner decision DEC-052 also in worlds built by `instantiate()` from manifests
+with balls and cylinders (`equivalence.ts` roundRuns): t2's balls of radius 3 and 10 and its dome,
+the fall onto t5's ball of radius 4, balls of radius 25 and 60, X1's cylinder lying on the floor
+(side and end), and upright cylinders of radius 0.5, 3, 10 and 20 run into head-on: 121 runs,
+4,799 samples, all identical.
 
 `fast/zones.test.ts` (about 2.5 s) is ADR-0001 Validation 6 on Hallway04 as the scene compiler
 partitions it (MOT-08), with zones and an invisible gate added, through the motion core with the
@@ -149,13 +153,15 @@ reference driver against the TypeScript mover through the core on rotating strea
 samples, every pose identical (section "ADR-0001 Validation 1-5"), and that the suite runs on the
 TypeScript mover unless `MOTION_VALIDATION_DRIVER=reference` is set, which CI does not set.
 `fast/validation.measures.test.ts` (milliseconds) checks the wall-crossing measure behind
-Validation 3's "contained" on made-up sample ends.
+Validation 3's "contained" on made-up sample ends. `fast/full.files.test.ts` (milliseconds) checks
+that the files of the full tier hold every stream, room and rate once.
 
-**Full tier** (`full/`; the runtimes are under Runtimes). Runs two study scripts unchanged in a
-fresh Node process, with the archived settings, and compares their whole output with the archive:
+**Full tier** (`full/`; the runtimes are under Runtimes). Runs two study scripts unchanged in
+fresh Node processes, with the archived settings, and compares their whole output with the archive:
 
 - `t3_walls.test.mjs`: the vertical-wall suite t3 (long walls, thin walls, seams, T-junction,
   corner, wedges, trimesh walls; 1,661 runs per mover) for the adopted mover and U+RS at top 4.15.
+  Two processes run half of its sections each; the totals they print last are added up.
   Every line must match except the time-per-sample field of the S1 rows. Among the reproduced
   numbers: on capped long walls U+RS never comes closer than the 0.02 skin (worst depth -0.020)
   and keeps 100.0 % retention; its 7,187 guard reverts all come from the uncapped 1,200-unit thin
@@ -166,18 +172,20 @@ fresh Node process, with the archived settings, and compares their whole output 
 
 It also compares the TypeScript mover with the reference on more inputs:
 
-- `mover.walls.test.ts`: the inputs of all 1,661 t3 runs. Every pose identical; the mover's totals
-  reproduce the archive's last line for U+RS: 7,187 guard undos and 3,352 recoveries, 383 of them
-  clear. This is the tier that reaches the undo path (the uncapped 1,200-unit thin wall).
+- `mover.walls.test.ts` (long, thin and trimesh walls) and `mover.seams.test.ts` (seams, T-junction,
+  corner, wedges): the inputs of all 1,661 t3 runs. Every pose identical; the mover's totals, checked
+  per file and as a sum, reproduce the archive's last line for U+RS: 7,187 guard undos and 3,352
+  recoveries, 383 of them clear. This is the tier that reaches the undo path (the uncapped
+  1,200-unit thin wall).
 - `mover.rooms.test.ts`: both soak rooms, 4 seeds x 30 s at 20, 120, 250 and 1,000 samples/s,
   490 directed runs, and one run that forces undos after airborne sweeps (a lid enabled at run
   time around the falling agent; 4 airborne undos); it prints the cost table below.
 
 And it runs ADR-0001 Validation 1-5 on the TypeScript mover through the motion core (section
-"ADR-0001 Validation 1-5"): `validation.walls`, `validation.inclined`, `validation.floors` and the
-eight soak files `validation.soak-<room>-<stream>`, one room and one stream per file so that the
-soaks spread over the workers; and `validation.round` runs balls and cylinders in worlds built by
-`instantiate()` (section "Balls and cylinders").
+"ADR-0001 Validation 1-5"): `validation.walls-<stream>`, `validation.inclined-<stream>`,
+`validation.floors` and the soaks `validation.soak-<room>-<stream>`, with the inclined room's runs at
+250 samples/s in files of their own, `validation.soak-inclined-<stream>-250`; and `validation.round`
+runs balls and cylinders in worlds built by `instantiate()` (section "Balls and cylinders").
 
 On 2026-10-09 both tiers reproduced the archive exactly on Rapier 0.14.0. The archive was written
 with Node 22.16.0 (V8 12.4). Run with Electron 44.7.0's Node 24.21.0 (V8 15.2,
@@ -212,26 +220,31 @@ the end.
 - Not compared: `fall: 'none'`, which the reference does not have. The TypeScript mover rejects
   a sub-step whose ground ray finds no floor, so the agent stops at the edge and, unlike along a
   wall, does not slide along it (`test/frontend/motion/mover.test.ts`).
-- Found while porting: the mover must not refresh the scene queries after adding its own collider. A
-  refresh puts it into Rapier's query tree, which changes which of two contacts at the same distance
-  a cast reports first at the seam of two flush pieces; with it, 80 of the 1,661 t3 runs no longer
-  matched, 10 of them among the 20 runs of the fast tier's thin-wall group. No query of the mover
-  sees its own collider, so nothing needs it.
+- The agent's own collider must stay out of Rapier's query tree. In it, it changes which of two
+  contacts at the same distance a cast reports first at the seam of two flush pieces: 80 of the
+  1,661 t3 runs then differ, 10 of them among the 20 runs of the fast tier's thin-wall group. No
+  query needs it there, so the mover creates it disabled, and the refresh of the scene queries
+  that every switch of a gate or zone makes leaves it out: the thin-wall group stays identical
+  after such a switch.
 
 ### Cost
 
 `full/mover.rooms.test.ts` measures the time per sample of both movers, interleaved sample by
-sample on the same inputs, as the study's t6 did. Development PC, 2026-10-09, the file run alone
+sample on the same inputs, as the study's t6 did. Development PC, 2026-12-24, the file run alone
 (`npx vitest run --config test/motion/vitest.config.mjs test/motion/full/mover.rooms.test.ts`;
-other work on the PC, CPU load 21-28 % before and after); median over 4 seeds x 30 s of the run
-means, µs per sample, reference / TypeScript mover through the core:
+other work on the PC, CPU load 50 % on average); median over 4 seeds x 30 s of the run means, µs
+per sample, reference / TypeScript mover through the core:
 
 | Room | 20/s | 120/s | 250/s | 1,000/s |
 |---|---|---|---|---|
-| walls only | 792.7 / 791.1 | 158.0 / 158.3 | 87.6 / 87.4 | 49.0 / 49.1 |
-| inclined room | 889.6 / 888.1 | 170.9 / 170.8 | 99.6 / 99.6 | 56.3 / 56.2 |
+| walls only | 834.7 / 403.6 | 159.3 / 75.4 | 92.8 / 44.9 | 56.3 / 26.6 |
+| inclined room | 1,059.7 / 466.2 | 202.7 / 89.6 | 130.1 / 57.9 | 70.8 / 31.6 |
 
-The two agree within 1 % in every cell. The study's own figures for the reference, from runs of
+The TypeScript mover takes less than half the reference's time for the same poses. The difference
+is the overlap guard: the reference asks Rapier's `intersectionWithShape`, which on 0.14.0 tests
+every collider of the world; the TypeScript mover tests only those near the agent
+(`src/motion/rapierCompat.ts` overlapQuery), so its time does not grow with the scene either
+(`test/frontend/motion/mover.test.ts`). The study's own figures for the reference, from runs of
 60 s with three movers interleaved (t6, `mover_fix/out/t6_cost_ratios_out.txt`): 1,196 / 257 /
 148 / 82 µs (walls only) and 1,502 / 290 / 168 / 94 µs (inclined room); 52 µs at 1,000 samples/s
 in X13 (`verify/README.md`).
@@ -291,10 +304,10 @@ Every case runs on two streams (`validation/streams.ts`):
 
 | Test file (`full/`) | ADR-0001 Validation | Cases (study script) | Rows compared with the archive on the archived stream |
 |---|---|---|---|
-| `validation.walls.test.ts` | 1, 2, 3 | long walls of 200, 400, 600 in 40-unit pieces at 1-75 degrees (t3 S1: 45 runs); thin walls 0.1 thick, 40/400/1,200 long, one piece and 40-unit pieces, 141-1,000 units/s, up to 50 units per sample, 5/20/90 degrees, up to 20 start phases (S2: 1,420 runs); coplanar seams, the T-junction, the 90-degree corner, wedges of 30/60/90 degrees, retention near head-on, the seam trap (S3a-S3e: 115 runs); trimesh walls (S3g: 36 runs); the side of a 200-unit raised platform 2 high, in 40-unit pieces, run along from the floor below (new: 15 runs) | t3's U+RS rows of S1 (the split-40 rows, time per sample masked), S2, S3a-S3e and S3g |
-| `validation.inclined.test.ts` | 5 | a 20 x 20 slab of 15-90 degrees head-on (t1 Part A: 33 runs); 400-unit slabs of 31-150 degrees at 5-90 degrees (t1 Part B: 588); balls of radius 3, 10, 25 on the floor and as domes, hull cones upright and inverted (t2: 336); the proxy study's shapes with their own colliders: balls of radius 3-60, hull cones, slabs and wedges of 35-75 degrees, a lying cylinder, a tumbled cube, the twisted 50-unit slab (X1: 1,302) | t1 Part A, t1 Part B, t2 (not Rapier's cone primitive, which R5.2 rules out), X1 at 16:9 and 32:9 |
+| `validation.walls-<stream>.test.ts` | 1, 2, 3 | long walls of 200, 400, 600 in 40-unit pieces at 1-75 degrees (t3 S1: 45 runs); thin walls 0.1 thick, 40/400/1,200 long, one piece and 40-unit pieces, 141-1,000 units/s, up to 50 units per sample, 5/20/90 degrees, up to 20 start phases (S2: 1,420 runs); coplanar seams, the T-junction, the 90-degree corner, wedges of 30/60/90 degrees, retention near head-on, the seam trap (S3a-S3e: 115 runs); trimesh walls (S3g: 36 runs); the side of a 200-unit raised platform 2 high, in 40-unit pieces, run along from the floor below (new: 15 runs) | t3's U+RS rows of S1 (the split-40 rows, time per sample masked), S2, S3a-S3e and S3g |
+| `validation.inclined-<stream>.test.ts` | 5 | a 20 x 20 slab of 15-90 degrees head-on (t1 Part A: 33 runs); 400-unit slabs of 31-150 degrees at 5-90 degrees (t1 Part B: 588); balls of radius 3, 10, 25 on the floor and as domes, hull cones upright and inverted (t2: 336); the proxy study's shapes with their own colliders: balls of radius 3-60, hull cones, slabs and wedges of 35-75 degrees, a lying cylinder, a tumbled cube, the twisted 50-unit slab (X1: 1,302) | t1 Part A, t1 Part B, t2 (not Rapier's cone primitive, which R5.2 rules out), X1 at 16:9 and 32:9 |
 | `validation.floors.test.ts` | 5 | floor T-junctions and the 20-unit drop (t5 a, b); steps of 0.1-0.5 (t5 c); falls onto a 45-degree slab, a ball and a hull cone (t5 d) and toward a ball (X7); the ledge scene with balls and an overhang (X3), plus steps of 0.2-0.31 under the overhang (new); railed ramps of 20 and 28 degrees, up and down head-on and 30 degrees off-axis (down off-axis new), at their sides (X15, X16, X2); the cast-miss census, 6,000 trials per obstacle (t7) | t5 (a)-(c), t7, X2's 20-degree railed row |
-| `validation.soak-<room>-<stream>.test.ts` (8 files) | 4, 5 | 4 seeds x 5 min of the study's random running at 20, 120, 250 samples/s in four rooms: the closed 400 x 120 room with cuboid walls in 40-unit pieces (t4 Part 1) and with trimesh walls of segments up to 40 (s7); the same room with the 13 inclined obstacles (t4 Part 2); the proxy study's room with a platform, two railed 20-degree ramps and 18 objects (X9 with rails) | t4 Part 1 and Part 2 |
+| `validation.soak-<room>-<stream>.test.ts`, `validation.soak-inclined-<stream>-250.test.ts` | 4, 5 | 4 seeds x 5 min of the study's random running at 20, 120, 250 samples/s in four rooms: the closed 400 x 120 room with cuboid walls in 40-unit pieces (t4 Part 1) and with trimesh walls of segments up to 40 (s7); the same room with the 13 inclined obstacles (t4 Part 2); the proxy study's room with a platform, two railed 20-degree ramps and 18 objects (X9 with rails) | t4 Part 1 and Part 2 |
 
 Not compared with an archive: falls (t5 d, X7, the proxy room), because whole-µs device time
 changes them in the last digits; X3's and X15/X16's tables, whose columns the port does not print;
@@ -375,15 +388,15 @@ application builds them: `validation/instantiated.ts` reads every collider of a 
 from Rapier into a manifest (cuboids, balls, cylinders) and `instantiate()` builds the world the
 TypeScript mover runs in, through the motion core.
 
-- Fast tier: the round group of `fast/mover.equivalence.test.ts` (above), bit for bit against the
-  reference in the study's worlds.
+- Fast tier: the round group of `fast/mover.equivalence.rooms.test.ts` (above), bit for bit
+  against the reference in the study's worlds.
 - Full tier, `full/validation.round.test.ts`, on the shipped configuration:
   - t2's balls of radius 3, 10 and 25, on the floor and as domes, archived and rotating streams:
     on the archived stream the six rows equal t2's archived rows.
   - X1's balls of radius 3, 10, 25 and 60 and its cylinder of radius 3 lying on the floor (three
     pieces 40 long), archived stream: the six rows equal X1's archived rows at 16:9 and 32:9. Equal
     rows show that these worlds give the study's runs; the rotating variants of the same runs
-    are `validation.inclined`'s, in the study's worlds.
+    are `validation.inclined-rotating`'s, in the study's worlds.
   - Upright cylinders, which Validation 5 does not have (`validation/round.ts`). Rapier 0.14.0's
     sweeps miss an upright cylinder near head-on: the proxy study's head-on stress
     (three-maze-notes `proto/verify/inclined/proxy/headon_pillar.mjs`, `out/headon_pillar_out.txt`)
@@ -424,8 +437,9 @@ clear.
 ```
 npm test                    # unit tests and the fast tier
 npm run test:motion         # fast and full tier (about 2.5 min on the development PC)
+npx vitest run --config test/motion/vitest.config.mjs test/motion/full/validation.walls-archived.test.ts
+# in a Unix shell, on Windows Git Bash:
 MOTION_VALIDATION_DRIVER=reference npm run test:motion   # Validation 1-5 on the reference
-npx vitest run --config test/motion/vitest.config.mjs test/motion/full/validation.walls.test.ts
 cd test/motion/reference && TOP=4.15 MOVERS='[["U+RS",{"fix":true}]]' node t3_walls.mjs s1
 ```
 
@@ -439,11 +453,8 @@ hook in `lib/geom.mjs`), `EYE` and `ASPECT` (camera settings in `proxy/checks.mj
 `t3_walls.mjs` takes an optional section list (`s1,s2,s3,s3g`). `full/runReference.mjs` clears
 them before setting the archived values.
 
-Node runs the reference (`.mjs`) directly. TypeScript modules under `src/motion/` run under Vitest
-until the owner decides how Node runs TypeScript (decision D4 of the phase-1 plan). They use
-relative `.ts` imports and erasable syntax only, so Node 22.16.0 also runs them with
-`--experimental-strip-types` (checked on 2026-10-09 with `src/motion/instantiate.ts`,
-`src/motion/core.ts` and `src/motion/mover.ts`).
+Node runs the reference (`.mjs`) directly, and the TypeScript modules under `src/motion/`, which use
+relative `.ts` imports and erasable syntax only, with `--experimental-strip-types` (decision D4).
 
 ## Runtimes
 
@@ -512,8 +523,8 @@ time, and the reference mover's mean time per sample (the rest of the wall time 
 | V5 t7 census | 10 x 6,000 trials | 60,000 | 20.9 / 21.3 | 172.4 / 175.1 |
 
 The thin walls' archived stream spends most of its time in the 7,187 undos of the uncapped
-1,200-unit wall, outside R5.2. The time per sample is the reference's; the TypeScript mover's was
-within 1 % of it in the cost table above.
+1,200-unit wall, outside R5.2. The time per sample is the reference's; the cost table above compares
+the TypeScript mover's with it.
 
 With MOT-05b and the balls and cylinders (owner decision DEC-052), 2026-10-26, same PC and Node,
 each file alone with one worker in a window of its own under both bench locks
@@ -539,6 +550,21 @@ more about the load than about the suite. Two comparisons separate the changes f
   21.3 min (1,242.8 s + 31.2 s + 1 s), and three times that plus 5 minutes 68.8 min: the job's
   70-minute timeout holds, with little to spare (section "CI job `motion-suite`").
 
+With the TypeScript mover's guard testing only the colliders near the agent (section "Cost"),
+2026-12-24, same PC and Node, other work on the PC (CPU load 48 % on average), each file alone
+with one worker, in brackets the time of 2026-10-22: `validation.soak-cuboid-rotating` 35.5 s
+(65.0 s), `validation.soak-proxy-archived` 53.1 s (80.5 s), `validation.soak-inclined-archived`
+97.5 s (126.3 s). `xanalytic`, which runs no mover, took 66.0 s (58.5 s), so the PC was slower than
+then. The whole suite took 159.7 s with 12 workers at a CPU load of 74 %, as long as its longest
+files.
+
+Since then the longest groups of runs are spread over several files (29 files, 126 tests). In
+processor time, with the PC busy, the suite needs 1,840-1,980 s in all and its longest file,
+`xanalytic`, 126-128 s; the inclined faces in one file took 182-219 s. So with 24 workers or more
+the suite lasts as long as `xanalytic`, and with 12 or fewer little longer than the whole divided by
+their number. In two runs one after the other on the busy PC, with 12 workers, it took 235 s, and
+352 s with the files as they were.
+
 GitHub-hosted runner: not measured yet. The owner relays the motion-suite job's time from the
 first runs (plan item OA-17); it is informational. A runner runs as many files at a time as it has
 logical CPUs (`vitest.config.mjs`), so with 4 CPUs it needs at least a quarter of the one-worker
@@ -549,9 +575,9 @@ been measured.
 ## CI job `motion-suite`
 
 Defined in `.github/workflows/ci.yml`, on `windows-latest` like the other jobs, with the same
-pinned action versions. It runs on every push, pull request and manual run, and a step compares
-the changed files with the base commit (the pull request's base, or the commit before the push).
-It runs `npm run test:motion` only when one of these changed:
+pinned action versions. It runs on pushes to `main`, on pull requests and on manual runs, and a
+step compares the changed files with the base commit (the pull request's base, or the commit
+before the push). It runs `npm run test:motion` only when one of these changed:
 
 - `src/motion/**` (the motion module)
 - `src/compiler/**` (all of the compiler: ADR-0001 names the compiler as a whole)
@@ -559,11 +585,10 @@ It runs `npm run test:motion` only when one of these changed:
 - `package.json`, `package-lock.json` (Rapier and the other dependencies)
 - `.github/workflows/ci.yml` (the job itself)
 
-Without a base commit to compare with (manual run, first push of a branch, force push) it runs
-the suite. When nothing relevant changed it passes without testing. The filter is a step and not
-`on: paths` on purpose: a required check whose workflow is skipped by `on: paths` stays pending
-and blocks the merge, so this way `motion-suite` can be made a required check of `main` (plan
-item OA-04).
+Without a base commit to compare with (manual run, force push) it runs the suite. When nothing
+relevant changed it passes without testing. The filter is a step and not `on: paths` on purpose: a
+required check whose workflow is skipped by `on: paths` stays pending and blocks the merge, so this
+way `motion-suite` can be made a required check of `main` (plan item OA-04).
 
 Timeout: 70 minutes, by the rule this job started with: three times the one-worker runtime above
 (20.7 min with the Validation cases, so 62 min; 21.3 min with the balls and cylinders on

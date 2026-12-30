@@ -13,3 +13,5 @@ export const SKIN = 0.02
 export const TOP_ABOVE_EYE = 0.45
 /** Largest horizontal sub-step, scene units (ADR-0001 R3). */
 export const SUB_STEP = 0.25
+/** The only eye height that ADR-0001's validation covers, scene units (its R3). */
+export const VALIDATED_EYE_HEIGHT = 3.7

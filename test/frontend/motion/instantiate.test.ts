@@ -187,7 +187,7 @@ describe('instantiate in a worker bundle', () => {
   it('gives the same collider set and the same query results as in Node', async () => {
     expect(bundle.code()).not.toMatch(/from\s*["']@dimforge/) // Rapier is inside the bundle
     expect(await bundle.run<CheckResults>(fixture())).toEqual(node)
-  }, 60_000)
+  })
 })
 
 describe('rejected manifests', () => {

@@ -10,7 +10,7 @@
 // - X1's balls of radius 3, 10, 25 and 60 and its cylinder of radius 3 lying on the floor, in
 //   three pieces 40 long, on the archived stream: every row must equal X1's archived row, at 16:9
 //   and at 32:9. Equal rows mean that these worlds give the study's runs; the rotating variants
-//   of these runs, in the study's worlds, are validation.inclined.test.ts's.
+//   of these runs, in the study's worlds, are validation.inclined-rotating.test.ts's.
 // - Upright cylinders of radius 0.5, 3, 10 and 20 run into head-on (validation/round.ts), a case
 //   Validation 5 does not have: the proxy study's 2,505 starts per radius (its random directions
 //   restarted for each radius) on the archived stream, 1,005 of them (the 201 first random
@@ -19,7 +19,7 @@
 //
 // Thresholds (ADR-0001 Validation 5): no overlap with the true shapes (deeper than the 0.02 skin),
 // no guard undo, eye-point clearance >= 0.43, and near-plane clearance > 0 at 16:9 and 32:9 where
-// X1 measures it (elsewhere the eye clearance implies it: validation.inclined.test.ts).
+// X1 measures it (elsewhere the eye clearance implies it: validation/inclinedSuite.ts).
 // MOTION_VALIDATION_DRIVER does not apply here: a world built by instantiate() has the
 // application's collision groups, which only the TypeScript mover's queries meet.
 import { describe, expect, it } from 'vitest'

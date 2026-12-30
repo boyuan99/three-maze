@@ -536,5 +536,5 @@ describe('the motion core in a worker bundle', () => {
     expect(node.events.map((e) => e.type)).toEqual(
       ['params', 'teleport', 'seq_gap', 'params', 'seq_regression', 'params'])
     expect(await bundle.run<ScriptResult>(samples)).toEqual(node)
-  }, 60_000)
+  })
 })

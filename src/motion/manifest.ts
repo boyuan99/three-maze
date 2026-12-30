@@ -339,8 +339,8 @@ export function validateManifest(value: unknown): ColliderManifest {
     const path = `manifest.colliders[${i}]`
     const c = object(item, path, [...PLACED, 'body', 'layer', 'shape'], ['why', 'piece', 'notes'])
     placed(c, path, ids)
-    // TODO(D11): v1.0 rejects dynamic and kinematic bodies, as owner decision D11 (v) recommends
-    // (pending): moving colliders were never validated (ADR-0001 Caveats).
+    // v1.0 rejects dynamic and kinematic bodies: moving colliders were never tested (ADR-0001,
+    // amendment on the phase-1 clarifications, item 5)
     if (c.body !== 'fixed') {
       fail(`${path}.body`, `'${String(c.body)}' is not supported: v1.0 builds only fixed colliders`)
     }

@@ -11,6 +11,8 @@ export default mergeConfig(viteConfig, defineConfig({
   test: {
     include: ['test/motion/**/*.test.{js,mjs,ts,mts}'],
     environment: 'node',
+    // Without it a run could end with exit code 1 though every test had passed
+    runner: fileURLToPath(new URL('./runner.ts', import.meta.url)),
     // Full-tier cases run for minutes each (README, Runtimes); the CI job's timeout is the real
     // limit.
     testTimeout: 30 * 60 * 1000,

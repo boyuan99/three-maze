@@ -13,9 +13,8 @@
 //   file's motion.displayDelayUs overrides it, and a session records the D it used.
 //
 // Which mode a session uses is the caller's choice; there is no default. The mode for paper data is
-// the owner's decision D17 (three-maze-notes plan/phase1-plan.md), still open; the design's rule
-// (latest when a sample period is at most half a frame), which docs/rig-file-v1.md names for a rig
-// file without motion.displayMode, is not applied here for that reason.
+// the owner's decision D17 (docs/plan-items.md), still open, so the design's rule (latest when a
+// sample period is at most half a frame) is not applied here.
 //
 // devToLocal is a leaky lower envelope of (local arrival time - device time): the smallest offset
 // seen, rising by at most envelopeLeakPerS ms per second of local time (default 0.2), so that it
@@ -25,8 +24,10 @@
 //
 // The history never interpolates across an epoch (a teleport or reset, ADR-0001 R4; core.ts): the
 // shown pose holds the old epoch's last record until the shown device time reaches the new
-// epoch's first record and then jumps to it exactly. It never extrapolates: past the newest record
-// it holds that record. The shown device time never decreases, so the shown pose never moves
+// epoch's first record and then jumps to it exactly. The one exception is an epoch that begins where the
+// agent was, because it has kept its place while another world came around it (goesOn()): the way between
+// the two records was walked in the new epoch, and is shown as any other. It never extrapolates: past the
+// newest record it holds that record. The shown device time never decreases, so the shown pose never moves
 // backward along the trajectory.
 //
 // Pure: no clock, no DOM, no worker API. Times come in as arguments: local times in milliseconds
@@ -74,7 +75,7 @@ export interface ShownPose {
   t_dev_us: number
   /** The newest record at or before the shown device time: the frame log's seq_shown. */
   seq_shown: number
-  /** The records the pose is drawn from: seq_shown and the next record of its epoch, or null. */
+  /** The records the pose is drawn from: seq_shown and the next one, if the two go on from each other, or null. */
   seq_before: number
   seq_after: number | null
   /** Weight of seq_after's record, 0 to 1 (0 when there is none). */
@@ -95,6 +96,11 @@ export interface PoseHistory {
    * come in seq order: device time never decreases, and neither does the epoch.
    */
   push(pose: HistoryPose, tLocalMs: number): void
+  /**
+   * An epoch that is still to come begins where the agent is now: the shown pose goes on from the last record
+   * before it to its first one, and has this epoch from the last one before it on.
+   */
+  goesOn(epoch: number): void
   /** The pose to show at local time tLocalMs (a frame's time); null before the first record. */
   at(tLocalMs: number): ShownPose | null
 }
@@ -127,6 +133,8 @@ export function createPoseHistory(options: PoseHistoryOptions): PoseHistory {
   let envelope: number | null = null, lastLocal = 0
   // the shown device time never decreases (see at())
   let shownUs = -Infinity
+  /** The epochs that go on from the one before them (goesOn()), as far as their records are held */
+  const unbroken = new Set<number>()
 
   const get = (i: number) => ring[(head + i) % capacity]
 
@@ -159,6 +167,7 @@ export function createPoseHistory(options: PoseHistoryOptions): PoseHistory {
     } else {
       ring[head] = record
       head = (head + 1) % capacity
+      for (const known of unbroken) if (known <= get(0).epoch) unbroken.delete(known)
     }
   }
 
@@ -188,11 +197,11 @@ export function createPoseHistory(options: PoseHistoryOptions): PoseHistory {
     if (lo === size - 1) return held(a)
     const b = get(lo + 1)
     // never across an epoch: hold the old epoch's last pose until the new epoch's first record
-    if (b.epoch !== a.epoch) return held(a)
+    if (b.epoch !== a.epoch && !unbroken.has(b.epoch)) return held(a)
     const alpha = (t - a.t_dev_us) / (b.t_dev_us - a.t_dev_us)
     return {
       x: a.x + alpha * (b.x - a.x), feetY: a.feetY + alpha * (b.feetY - a.feetY),
-      z: a.z + alpha * (b.z - a.z), yaw: a.yaw + alpha * (b.yaw - a.yaw), epoch: a.epoch,
+      z: a.z + alpha * (b.z - a.z), yaw: a.yaw + alpha * (b.yaw - a.yaw), epoch: b.epoch,
       t_dev_us: t, seq_shown: a.seq, seq_before: a.seq, seq_after: b.seq, alpha,
     }
   }
@@ -204,6 +213,7 @@ export function createPoseHistory(options: PoseHistoryOptions): PoseHistory {
     get devToLocalMs() { return envelope },
     get size() { return size },
     push,
+    goesOn(epoch) { unbroken.add(epoch) },
     at,
   }
 }

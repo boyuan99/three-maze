@@ -6,7 +6,7 @@
 // (ELECTRON_RUN_AS_NODE), whose V8 is the one the renderer runs.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { constants, setPriority, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
@@ -19,7 +19,9 @@ export interface WorkerBundle {
   run<T>(message: unknown): Promise<T>
   /**
    * Starts the bundle in a new worker thread and leaves it running: the caller talks to it with
-   * postMessage (its messages arrive as `message` events) and terminates it.
+   * postMessage (its messages arrive as `message` events) and terminates it. On Windows this process
+   * goes before other programs from then on: each side of the link takes the other for dead after
+   * 100 ms without a heartbeat, and on a busy computer a process can wait for its turn longer.
    */
   start(): Worker
   /**
@@ -91,9 +93,12 @@ export async function buildWorkerBundle(entry: URL): Promise<WorkerBundle> {
         worker.postMessage(message)
       }).finally(() => worker.terminate())
     },
-    start: () => new Worker(join(dir, 'host.mjs'), {
-      workerData: { bundle: pathToFileURL(bundle).href },
-    }),
+    start: () => {
+      if (process.platform === 'win32') setPriority(constants.priority.PRIORITY_HIGH) // elsewhere for root only
+      return new Worker(join(dir, 'host.mjs'), {
+        workerData: { bundle: pathToFileURL(bundle).href },
+      })
+    },
     runIn<T>(program: string, env: NodeJS.ProcessEnv, message: unknown) {
       const input = join(dir, `message-${process.pid}-${Date.now()}.json`)
       writeFileSync(input, JSON.stringify(message))

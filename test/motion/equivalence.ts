@@ -22,8 +22,11 @@ import { inclinedAdditions } from './reference/lib/rooms.mjs'
 import { LyingCyl } from './reference/proxy/geom.mjs'
 import { createMotionCore } from '../../src/motion/core.ts'
 import { instantiate } from '../../src/motion/instantiate.ts'
+import type { QueryWorld } from '../../src/motion/instantiate.ts'
+import type { ColliderManifest } from '../../src/motion/manifest.ts'
 import { createHoverMover } from '../../src/motion/mover.ts'
 import type { HoverStats } from '../../src/motion/mover.ts'
+import { createZones } from '../../src/motion/zones.ts'
 import { manifestOf } from './validation/instantiated.ts'
 
 // geom.mjs's makeWorld reads this test hook; it must not change the slope angles here
@@ -171,12 +174,46 @@ export async function compareAll(runs: Run[]): Promise<RunResult[]> {
  * cylinders, as the manifests of v1.0-rc scenes (owner decisions D12 a and DEC-052).
  */
 export function viaManifest(run: Run): Run {
-  const w = run.world()
-  const manifest = manifestOf(R, w, run.name)
-  w.free()
+  const manifest = manifestOfRun(run)
   const moverWorld = () => instantiate(R, manifest).world
   return { ...run, name: `${run.name} (instantiate)`, moverWorld }
 }
+
+/**
+ * viaManifest() with a zone far away, which is switched off before the first sample: the query
+ * refresh of every switch of a zone or gate, with the agent already in the world.
+ */
+export function withZoneSwitch(run: Run): Run {
+  const manifest = manifestOfRun(run)
+  manifest.zones.push({
+    id: 'far', zone: 'far', tags: [], shape: { kind: 'cuboid', halfExtents: [1, 1, 1] },
+    translation: [0, 1, 5000], rotation: [0, 0, 0, 1], enabled: true, sources: ['far'],
+  })
+  let q: QueryWorld
+  return {
+    ...run,
+    name: `${run.name} (a zone switched)`,
+    moverWorld: () => {
+      q = instantiate(R, manifest)
+      return q.world
+    },
+    before: (i, world) => {
+      if (i === 0 && world === q.world) createZones(R, q).setZoneEnabled('far', false)
+    },
+  }
+}
+
+function manifestOfRun(run: Run): ColliderManifest {
+  const w = run.world()
+  const manifest = manifestOf(R, w, run.name)
+  w.free()
+  return manifest
+}
+
+/** The runs with any difference, where it starts, and the counters that differ. */
+export const differences = (results: RunResult[]) => results
+  .filter((r) => r.identical !== r.samples || Object.keys(r.counters).length > 0)
+  .map((r) => ({ name: r.name, first: r.first, counters: r.counters }))
 
 /** Sums the mover's numeric counters over several runs. */
 export function totals(results: RunResult[]): Record<string, number> {
