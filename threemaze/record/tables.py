@@ -13,6 +13,8 @@ LF. Values are written so that reading them back gives exactly what was written:
     bool    1 or 0
     token   an id or a name: letters, digits and _ . : + - only, so it never holds a TAB or a line
             end
+    json    an object as a log has it: compact, with every character outside ASCII escaped, and so
+            is a TAB or a line end in one of its texts, so the cell never holds one
     empty   a value that is absent, in a column whose description says it may be
 
 NaN and infinity are refused, as the link protocol refuses them (protocol/v1/SPEC.md, E2). A value
@@ -33,7 +35,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-KINDS = ("int", "float", "number", "bool", "token")
+KINDS = ("int", "float", "number", "bool", "token", "json")
 MAX_EXACT_INT = 2 ** 53  # an int a float column holds exactly
 _TOKEN = re.compile(r"[A-Za-z0-9_.:+-]{1,128}")
 _INT_TEXT = re.compile(r"-?(0|[1-9][0-9]*)")
@@ -117,6 +119,9 @@ def cell(column: Column, value: Any) -> str:
             return value
         if isinstance(value, str):
             raise RecordError(f"{column.name}: {value!r} is not an id (letters, digits, _ . : + -)")
+    elif kind == "json":
+        if isinstance(value, Mapping):
+            return json_text(value)
     raise RecordError(f"{column.name}: {type(value).__name__} {value!r} is not a {kind}")
 
 
@@ -132,7 +137,10 @@ def parse_cell(column: Column, text: str) -> Any:
             raise ValueError(f"{column.name}: {text!r} is not an integer")
         return int(text)
     if kind == "float":
-        value = float(text)
+        try:
+            value = float(text)
+        except ValueError:
+            value = math.nan
         if not math.isfinite(value):
             raise ValueError(f"{column.name}: {text!r} is not a finite number")
         return value
@@ -144,9 +152,23 @@ def parse_cell(column: Column, text: str) -> Any:
         if text not in ("0", "1"):
             raise ValueError(f"{column.name}: {text!r} is not 0 or 1")
         return text == "1"
+    if kind == "json":
+        value = parse_json(text)
+        if not isinstance(value, dict):
+            raise ValueError(f"{column.name}: {text!r} is not a JSON object")
+        return value
     if not _TOKEN.fullmatch(text):
         raise ValueError(f"{column.name}: {text!r} is not an id")
     return text
+
+
+def _no_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a JSON number")
+
+
+def parse_json(text: str) -> Any:
+    """JSON text as the recorder writes it; ValueError for anything else, NaN and infinity too."""
+    return json.loads(text, parse_constant=_no_constant)
 
 
 def _json_value(value: Any) -> Any:
@@ -155,10 +177,14 @@ def _json_value(value: Any) -> Any:
     raise TypeError(f"{type(value).__name__} is not a JSON value")
 
 
-def json_line(record: Mapping[str, Any]) -> str:
-    """One log line: compact JSON, ASCII only, floats in shortest round-trip form, NaN refused."""
+def json_text(record: Mapping[str, Any]) -> str:
+    """Compact JSON, ASCII only, floats in shortest round-trip form, NaN refused."""
     try:
-        return json.dumps(record, separators=(",", ":"), allow_nan=False,
-                          default=_json_value) + "\n"
+        return json.dumps(record, separators=(",", ":"), allow_nan=False, default=_json_value)
     except (TypeError, ValueError) as exc:
         raise RecordError(f"not recordable as JSON: {exc}") from None
+
+
+def json_line(record: Mapping[str, Any]) -> str:
+    """One log line."""
+    return json_text(record) + "\n"

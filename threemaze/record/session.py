@@ -11,15 +11,16 @@ the thread that makes them (the runtime's). What arrives from elsewhere (the hel
 report and the alarms from the link server, the rig information and the build from the launcher)
 is written a moment later by the record's own thread, so that the link server never waits for an
 fsync, nor for a rename that Windows refuses while a virus scanner has the file open: its event
-loop also carries the samples and the heartbeats, and a stall of about 80 ms trips the motion
-worker's watchdog (link protocol, B1 and B2).
+loop also carries the samples and the heartbeats, and a stall of 0.1 s closes the valve and makes
+the open trial void (link protocol, B2).
 
 `status` says whether the session was closed properly:
 
     running    from arming until the session has ended: its runtime holds the session's lock
-    complete   ended as planned, and the recorder has closed its files
-    aborted    ended early or after a failure (abort_reason says why), and the recorder has closed
-               its files (if it was open)
+    complete   ended by its task, an operator or the launcher (the reason of the state stopping says
+               which), and the recorder has closed its files
+    aborted    ended by a failure, before it ran, or after its scene had gone (abort_reason says
+               why), and the recorder has closed its files (if it was open)
     crashed    its runtime ended while the session was open: a later session found the record still
                "running" with nobody holding its lock, and marked it (`crash` says when and who)
 
@@ -33,14 +34,18 @@ session still open in another runtime is never taken for a crashed one.
 
 What is recorded (DPR-08a): the status and every state with its clock anchor; the session clock;
 the three-maze version, git commit and dirty flag; Python and every installed package; the
-operating system; the rig file (its copy, hash and the defaults in force) and the task; every
-device's identity, protocol profile and guarantee level (device protocol v1, section 8.3); the
-motion worker's versions from its hello (link protocol, C5: Electron, Chromium, V8, three.js,
-Rapier, Ajv); the render host and its warm-up report (render.report ready); the rig-information
-probe's displays and GPU (plan item REN-1, when the launcher passes them); the build kind and
-dist hash (REN-26: from the environment the launcher started the runtime with, or set_build());
-the free-disk check; every session alarm; the recorder's summary. The subject is open (owner
-decision D16): `subject` stays null until it is decided and entered (plan items DPR-08b, TS-29).
+operating system; the rig file (its copy, hash and the defaults in force), the task and the
+experiment file (its copy and hash); every device's identity, protocol profile and guarantee level
+(device protocol v1, section 8.3); the motion worker's versions from its hello (link protocol, C5:
+Electron, Chromium, V8, three.js, Rapier, Ajv), the code and settings that move the agent, what the
+experiment was compiled to and what the operator had chosen for it; the render host and its warm-up
+report (render.report ready); the displays and the GPU of this computer (plan item REN-1, when the
+launcher passes them); the build
+kind and dist hash (REN-26: from the environment the launcher started the runtime with, or
+set_build()); the free-disk check; every session alarm; the recorder's summary, and what it has
+counted of the motion (statistics.py); and why each part of all this is null that is not known
+(unknown.py). `subject` is what the operator said of the animal, if
+anything (threemaze/config/subject.py; which fields that has is owner decision D16, open).
 """
 import importlib.metadata
 import json
@@ -60,10 +65,15 @@ from typing import Any
 from .. import __version__ as RUNTIME_VERSION
 from ..core.clock import ClockAnchor
 from .formats import FORMAT, FORMAT_VERSION
-from .session_dir import RIG_COPY
+from .session_dir import EXPERIMENT_COPY, RIG_COPY
+from .unknown import why_unknown
 
 SESSION_JSON = "session.json"
 LOCK_FILE = "session.lock"
+# Room that a session keeps for its last record: a disk that is full takes no other file, and without
+# its last record a session that has ended as it should would be taken for a crashed one
+RESERVE_FILE = "session.reserve"
+RESERVE_BYTES = 256 * 1024
 STATUSES = ("running", "complete", "aborted", "crashed")
 REPO = Path(__file__).resolve().parents[2]
 # How long finish() waits for a write the record's thread has begun, and then for its own turn
@@ -72,8 +82,10 @@ FINISH_WAIT_S = 10.0
 # the environment of the backend it starts, the dist hash only in rig mode (README.md, Rig mode)
 BUILD_KIND_ENV = "THREEMAZE_BUILD_KIND"
 DIST_SHA256_ENV = "THREEMAZE_DIST_SHA256"
+BUILD_COMMIT_ENV = "THREEMAZE_BUILD_COMMIT"
 _BUILD_KIND = re.compile(r"[a-z][a-z0-9-]{0,31}\Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+_COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?\Z")
 
 log = logging.getLogger("threemaze.record")
 
@@ -216,7 +228,11 @@ def build_from_environment(environ: Mapping[str, str] | None = None) -> dict[str
     if sha is not None and not _SHA256.match(sha):
         log.warning("%s=%r is not a SHA-256; not recorded", DIST_SHA256_ENV, sha)
         sha = None
-    return {"kind": kind, "dist_sha256": sha}
+    commit = environ.get(BUILD_COMMIT_ENV) or None
+    if commit is not None and not _COMMIT.match(commit):
+        log.warning("%s=%r is not a commit; not recorded", BUILD_COMMIT_ENV, commit)
+        commit = None
+    return {"kind": kind, "dist_sha256": sha, "git_commit": commit}
 
 
 def clock_info() -> dict[str, Any]:
@@ -265,11 +281,24 @@ def _anchor(anchor: ClockAnchor | None) -> dict[str, Any] | None:
 
 
 def alarm_entry(alarm: Mapping[str, Any]) -> dict[str, Any]:
-    """A session alarm ({t_ns, source, reason, **fields}) as session.json's alarms and the alarm
-    event of events.jsonl hold it: t_host_ns, source, reason, and the other fields as data."""
+    """A session alarm ({t_ns, source, reason, **fields}) as session.json's alarms hold it:
+    t_host_ns, source, reason, and the other fields as data."""
     data = {key: value for key, value in alarm.items() if key not in ("t_ns", "source", "reason")}
     return {"t_host_ns": alarm["t_ns"], "source": alarm["source"], "reason": alarm["reason"],
             "data": data}
+
+
+def _experiment_entry(task) -> dict[str, Any] | None:
+    file = None if task is None else task.file
+    return file and {"source": str(file.source), "copy": EXPERIMENT_COPY, "sha256": file.sha256}
+
+
+def _compiled_entry(compiled: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """What the hello leaves out, because the experiment has none, is null here."""
+    if compiled is None:
+        return None
+    trials = compiled.get("trials")
+    return {**compiled, "trials": trials and {"seed": None, **trials}}
 
 
 # --- the record -----------------------------------------------------------------------------------
@@ -281,14 +310,15 @@ class SessionRecord:
         open()            take the lock, write the first record, start the record's thread
         state_changed()   a change of state, written before it returns (the runtime's thread)
         update()          new sections, also through client_hello(), render_ready(),
-                          set_alarms(), set_rig_info() and set_build(): returns at once, and the
-                          record's thread writes the record a moment later
+                          set_alarms() and set_build(): returns at once, and the record's thread
+                          writes the record a moment later
         flush()           wait until every update made so far is on disk
         finish()          the last record, written before it returns; then the lock is released.
                           An update that arrives later is logged and not recorded.
     """
 
-    def __init__(self, folder: Path, *, session_id: str, rig, task, data_root: Path):
+    def __init__(self, folder: Path, *, session_id: str, rig, task, data_root: Path,
+                 subject: Mapping[str, Any] | None = None):
         self.folder = Path(folder)
         self.path = self.folder / SESSION_JSON
         self._mutex = threading.Lock()                   # guards data, _asked, _covered, _ending
@@ -316,9 +346,13 @@ class SessionRecord:
                     "data_root": str(data_root), "bindings": dict(rig.bindings),
                     "in_force": {"motion": rig_data["motion"], "backend": rig_data["backend"]}},
             "task": None if task is None else {"kind": task.kind, "ref": task.ref},
-            "subject": None,
+            "experiment": _experiment_entry(task),
+            "subject": subject,
             "devices": {},
             "client": None,
+            "motion": None,
+            "compiled": None,
+            "settings": None,
             "render": None,
             "rig_info": None,
             "build": build_from_environment(),
@@ -326,6 +360,8 @@ class SessionRecord:
             "crashed_sessions": [],
             "alarms": [],
             "recording": None,
+            "statistics": None,
+            "unknown": {},
         }
         self.closed = False
 
@@ -335,6 +371,10 @@ class SessionRecord:
         self._lock.acquire()
         try:
             self.write()
+            with open(self.folder / RESERVE_FILE, "wb") as fh:
+                fh.write(bytes(RESERVE_BYTES))
+                fh.flush()
+                os.fsync(fh.fileno())
         except BaseException:
             self._lock.release()
             raise
@@ -349,6 +389,7 @@ class SessionRecord:
             return False
         try:
             with self._mutex:
+                self.data["unknown"] = why_unknown(self.data)
                 text = _dumps(self.data)
                 asked = self._asked
             _write_text(self.path, text)
@@ -412,13 +453,17 @@ class SessionRecord:
 
     def client_hello(self, data: Mapping[str, Any], t_host_ns: int | None = None) -> None:
         """The data of the motion worker's hello (link protocol, C5): the client program, the
-        protocol version it speaks and the versions of what it runs. Its token is not kept."""
+        protocol version it speaks and the versions of what it runs; the code and the settings that
+        move the agent; what the experiment was compiled to; and what the operator chose for it. Its
+        token is not kept."""
         client = data.get("client") or {}
         self.update(client={"role": data.get("role"), "impl": client.get("impl"),
                             "version": client.get("version"),
                             "protocol_version": data.get("version"),
                             "versions": dict(data.get("versions") or {}),
-                            "t_host_ns": t_host_ns})
+                            "t_host_ns": t_host_ns},
+                    motion=data.get("motion"), compiled=_compiled_entry(data.get("compiled")),
+                    settings=data.get("settings"))
 
     def render_ready(self, data: Mapping[str, Any], t_host_ns: int | None = None) -> None:
         """The data of render.report ready: which render host draws, why it fell back if it did,
@@ -433,15 +478,11 @@ class SessionRecord:
         and the fields of its source): t_host_ns, source, reason and data."""
         self.update(alarms=[alarm_entry(alarm) for alarm in alarms])
 
-    def set_rig_info(self, info: Mapping[str, Any]) -> None:
-        """What `npm run rig:info` (plan item REN-1) found on this computer: the displays, the
-        GPU, the operating system and the renderer's versions."""
-        self.update(rig_info=dict(info))
-
     def set_build(self, kind: str, dist_sha256: str | None) -> None:
         """How the renderer was built and served (plan item REN-26), for example rig or
         dev-server, and the hash of the build it loaded."""
-        self.update(build={"kind": kind, "dist_sha256": dist_sha256})
+        self.update(build={"kind": kind, "dist_sha256": dist_sha256,
+                           "git_commit": self.data["build"]["git_commit"]})
 
     def finish(self, status: str, **sections: Any) -> None:
         """The last record, once the session has ended and its files are closed; then the lock is
@@ -458,6 +499,7 @@ class SessionRecord:
         try:
             if thread is not None:
                 thread.join(FINISH_WAIT_S)  # a write it has begun ends first
+            (self.folder / RESERVE_FILE).unlink(missing_ok=True)
             if not self.write(timeout_s=FINISH_WAIT_S):
                 raise TimeoutError(f"a write still in progress after {FINISH_WAIT_S:g} s")
         except Exception as exc:  # noqa: BLE001 - ending the session must not fail here
@@ -495,9 +537,9 @@ def find_crashed_sessions(data_root: Path) -> list[Path]:
 
 
 def mark_crashed(folder: Path, *, detected_by: str) -> bool:
-    """Mark a crashed session's record (status crashed, and when and by which session it was
-    found) and remove its stale lock file; everything else in the record stays as it was. Returns
-    whether it marked the record.
+    """Mark a crashed session's record (status crashed, when and by which session it was found, and
+    that this is why it does not know its end) and remove its stale lock file; everything else in the
+    record stays as it was. Returns whether it marked the record.
 
     It takes the session's lock first and reads the record again under it, so a session that is
     open, that another runtime is marking, or that was closed after find_crashed_sessions() read
@@ -513,10 +555,13 @@ def mark_crashed(folder: Path, *, detected_by: str) -> bool:
         record = _read_record(path)
         if record is None or record.get("status") != "running":
             return False
+        (folder / RESERVE_FILE).unlink(missing_ok=True)
         record["status"] = "crashed"
         record["crash"] = {"detected_wall_utc": datetime.now(timezone.utc).isoformat(
             timespec="microseconds"), "detected_by": detected_by,
             "last_state": record.get("state")}
+        if "unknown" in record:   # not in a record of an older draft of the format
+            record["unknown"] = why_unknown(record)
         _write_json(path, record)
         return True
     finally:

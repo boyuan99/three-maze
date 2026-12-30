@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:three-maze:session:1",
   "title": "three-maze session record, data format v1 (session.json)",
-  "description": "The record of one session: its status, clock anchors and states, the software and the system it ran on, the rig file, the task, every device with its protocol guarantees, what the motion worker and the renderer reported, the free-disk check and the recorder's summary. Written by threemaze/record/session.py (plan item DPR-08a). Reference: docs/data-format-v1.md, section 10.",
+  "description": "The record of one session: its status, clock anchors and states, the software and the system it ran on, the rig file, the task and its experiment file, every device with its protocol guarantees, what the motion worker and the renderer reported, the free-disk check, the recorder's summary, and why whatever is not known is not. Written by threemaze/record/session.py (plan item DPR-08a). Reference: docs/data-format-v1.md, section 10.",
   "type": "object",
-  "required": ["format", "format_version", "session", "status", "state", "abort_reason", "states", "clock", "runtime", "rig", "task", "subject", "devices", "client", "render", "rig_info", "build", "preflight", "crashed_sessions", "alarms", "recording"],
+  "required": ["format", "format_version", "session", "status", "state", "abort_reason", "states", "clock", "runtime", "rig", "task", "experiment", "subject", "devices", "client", "motion", "compiled", "settings", "render", "rig_info", "build", "preflight", "crashed_sessions", "alarms", "recording", "statistics", "unknown"],
   "additionalProperties": false,
   "properties": {
     "format": { "const": "three-maze-session" },
@@ -15,7 +15,7 @@
     },
     "session": { "$ref": "#/$defs/session_id" },
     "status": {
-      "description": "running: the runtime holds the session open (from arming until it has ended). complete: ended as planned; aborted: ended early or after a failure (abort_reason). In both the recorder has closed its files (if it was open), and recording.errors says if any rows did not reach them. crashed: the runtime ended while the session was open; set by a later session that found it.",
+      "description": "running: the runtime holds the session open (from arming until it has ended). complete: ended by its task, an operator or the launcher (the reason of the state stopping says which); aborted: ended by a failure, before it ran, or because its picture was lost (abort_reason). In both the recorder has closed its files (if it was open), and recording.errors says if any rows did not reach them. crashed: the runtime ended while the session was open; set by a later session that found it.",
       "enum": ["running", "complete", "aborted", "crashed"]
     },
     "state": {
@@ -147,9 +147,28 @@
         }
       ]
     },
+    "experiment": {
+      "description": "The experiment file that the launcher gave: its copy in the session folder, the exact bytes, and their SHA-256. Null without one (unknown says so).",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["source", "copy", "sha256"],
+          "additionalProperties": false,
+          "properties": {
+            "source": { "description": "The file that was copied.", "type": "string" },
+            "copy": { "const": "experiment.json" },
+            "sha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      ]
+    },
     "subject": {
-      "description": "Null until the owner decides which subject fields every session records (D16) and plan items DPR-08b and TS-29 enter them.",
-      "type": ["object", "null"]
+      "description": "What the operator said of the animal before the start, by the fields of schema/subject-v1.schema.json, and any other field as it was given (which fields every session is to have is owner decision D16, open); null if nobody said anything.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "required": ["id"], "properties": { "id": { "type": "string", "minLength": 1 } } }
+      ]
     },
     "devices": {
       "description": "Every device the session opened, by its name in the rig file.",
@@ -178,6 +197,62 @@
           }
         }
       ]
+    },
+    "motion": {
+      "description": "What made poses and events of the samples, as the motion worker says in its hello (link protocol, C5): the motion core with its number, its settings, and the hash of the colliders that it has built.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["core", "validated", "settings", "colliders"],
+          "properties": {
+            "core": { "type": "string" },
+            "validated": { "type": "boolean" },
+            "settings": { "type": "object", "additionalProperties": { "type": "number" } },
+            "colliders": {
+              "type": "object",
+              "required": ["builder", "sha256"],
+              "properties": { "builder": { "type": "string" }, "sha256": { "$ref": "#/$defs/sha256" } }
+            }
+          }
+        }
+      ]
+    },
+    "compiled": {
+      "description": "What the scene compiler made of the experiment file, from the same hello; the hashes are of canonical JSON (RFC 8785).",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["format_version", "compiler", "source_sha256", "sha256", "trials"],
+          "properties": {
+            "format_version": { "type": "string" },
+            "compiler": { "type": "string" },
+            "source_sha256": { "$ref": "#/$defs/sha256" },
+            "sha256": { "$ref": "#/$defs/sha256" },
+            "trials": {
+              "description": "The table of planned trials, into which everything that is left to chance is drawn before the session begins, from this seed.",
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "required": ["planned", "seed", "sha256"],
+                  "properties": {
+                    "planned": { "$ref": "#/$defs/count" },
+                    "seed": { "$ref": "#/$defs/count_or_null" },
+                    "sha256": { "$ref": "#/$defs/sha256" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "settings": {
+      "description": "What the operator chose for settings of the experiment before the session, by the ids of their variables; empty if everything started as in the file, null if the motion worker did not say.",
+      "type": ["object", "null"],
+      "additionalProperties": { "type": "number" }
     },
     "render": {
       "description": "The render host's ready report (render.report ready; ADR-0003, Decision 3); null before it arrives.",
@@ -209,11 +284,15 @@
     "build": {
       "description": "How the renderer was built and served, and the hash of what it loaded (plan item REN-26); null fields until the launcher says.",
       "type": "object",
-      "required": ["kind", "dist_sha256"],
+      "required": ["kind", "dist_sha256", "git_commit"],
       "additionalProperties": false,
       "properties": {
         "kind": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9-]{0,31}(?![\\s\\S])" },
-        "dist_sha256": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }] }
+        "dist_sha256": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }] },
+        "git_commit": {
+          "description": "The commit of the checkout when three-maze was started and read the pages; runtime.three_maze has that of the session.",
+          "type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?(?![\\s\\S])"
+        }
       }
     },
     "preflight": {
@@ -254,7 +333,7 @@
       }
     },
     "recording": {
-      "description": "The recorder's summary once it has closed its files; null before.",
+      "description": "The summary of the recording once the session's files are closed; null before.",
       "oneOf": [
         { "type": "null" },
         {
@@ -264,14 +343,16 @@
           "properties": {
             "flush_interval_s": { "type": "number", "exclusiveMinimum": 0 },
             "files": {
+              "description": "Every table and log of the session folder by its path in it, for example samples.tsv, link.jsonl or raw/ball.tsv: the lines handed over (rows) and, of them, those that the file does not hold because it could no longer be written (dropped); and the SHA-256 of what it holds, null for such a file.",
               "type": "object",
               "additionalProperties": {
                 "type": "object",
-                "required": ["rows", "dropped"],
+                "required": ["rows", "dropped", "sha256"],
                 "additionalProperties": false,
                 "properties": {
                   "rows": { "$ref": "#/$defs/count" },
-                  "dropped": { "$ref": "#/$defs/count" }
+                  "dropped": { "$ref": "#/$defs/count" },
+                  "sha256": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }] }
                 }
               }
             },
@@ -279,10 +360,42 @@
             "seq_mismatches": { "$ref": "#/$defs/count" },
             "rewards_outside_trials": { "$ref": "#/$defs/count" },
             "trial_warnings": { "$ref": "#/$defs/count" },
-            "errors": { "type": "array", "items": { "type": "string" } }
+            "errors": {
+              "description": "Each file that could not be written, and why; empty when all were.",
+              "type": "array",
+              "items": { "type": "string" }
+            }
           }
         }
       ]
+    },
+    "statistics": {
+      "description": "The motion of the whole session in numbers, counted by the recorder; null before the session's files are closed.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "required": ["samples", "gaps", "samples_lost", "poses", "distance_cm", "path_cm", "max_speed_cm_per_s", "max_speed_seq", "wall_contact_us"],
+          "additionalProperties": false,
+          "properties": {
+            "samples": { "description": "Samples received.", "$ref": "#/$defs/count" },
+            "gaps": { "description": "Times that samples were lost before one.", "$ref": "#/$defs/count" },
+            "samples_lost": { "description": "Samples lost in these gaps.", "$ref": "#/$defs/count" },
+            "poses": { "description": "Poses received; fewer than samples if the motion worker had gone.", "$ref": "#/$defs/count" },
+            "distance_cm": { "description": "How far the animal ran on the ball, forwards, backwards and sideways.", "type": "number", "minimum": 0 },
+            "path_cm": { "description": "How far the agent came on the floor of its worlds, without its teleports.", "type": "number", "minimum": 0 },
+            "max_speed_cm_per_s": { "description": "Of the fastest sample of the ball.", "type": ["number", "null"], "minimum": 0 },
+            "max_speed_seq": { "description": "Which sample that was, the first of several.", "$ref": "#/$defs/count_or_null" },
+            "wall_contact_us": { "description": "Time of the samples in which the mover met a wall.", "$ref": "#/$defs/count" }
+          }
+        }
+      ]
+    },
+    "unknown": {
+      "description": "Why whatever is null and stands for something not known is not known: a sentence by the path of the field, for example compiled.trials.seed.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*(?![\\s\\S])" },
+      "additionalProperties": { "type": "string", "minLength": 1 }
     },
     "crash": {
       "description": "Only in a crashed session's record: when and by which session the crash was found, and the state the session was last in.",
@@ -340,10 +453,14 @@
       "type": "object",
       "required": ["roles"],
       "properties": {
-        "roles": { "type": "array", "items": { "enum": ["motion", "reward"] } },
+        "roles": { "type": "array", "items": { "enum": ["motion", "reward", "lick"] } },
         "driver": { "type": "string" },
         "driver_version": { "type": "string" },
-        "profile": { "enum": ["v1", "legacy-v0.3"] },
+        "profile": {
+          "description": "How the runtime read the device: the name of a device profile, for example v1 or legacy-v0.3, as the link protocol carries it.",
+          "type": "string",
+          "pattern": "^(?![\\s\\S]*\\.[Pp][Yy][CcDdOoWw]?(?![A-Za-z0-9_]))[A-Za-z][A-Za-z0-9_.:-]{0,63}(?![\\s\\S])"
+        },
         "hello": {
           "oneOf": [
             { "type": "null" },
@@ -380,7 +497,20 @@
         "seq_source": { "enum": ["device", "host"] },
         "time_source": { "enum": ["device", "host"] },
         "counters": { "type": "object", "additionalProperties": { "$ref": "#/$defs/count" } },
-        "output_timing": { "enum": ["hardware", "software", "unreported"] }
+        "output_timing": { "enum": ["hardware", "software", "unreported"] },
+        "quality": {
+          "description": "What the stream of the device cannot show, in words; absent if it counts its losses and has a checksum.",
+          "type": "string"
+        },
+        "lick_timing": {
+          "description": "How fine the times of its licks are, of a device that has lick channels. edge: each edge has a time of its own, which the device measured; sample: it has that of the sample at which it was seen, so it was up to one sample period earlier.",
+          "enum": ["edge", "sample"]
+        },
+        "messages": {
+          "description": "How many diagnostic messages (E lines) the device sent, by their code; absent when it sent none.",
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/count" }
+        }
       },
       "dependentRequired": {
         "profile": ["hello", "guarantees", "completeness", "integrity", "seq_source", "time_source"]

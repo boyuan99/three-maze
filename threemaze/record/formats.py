@@ -14,9 +14,10 @@ from dataclasses import dataclass
 from .tables import Column, TableSpec
 
 FORMAT = "three-maze-session"
-FORMAT_VERSION = "1.0.0-draft.2"
+FORMAT_VERSION = "1.0.0-draft.9"
 
 SAMPLES = "samples.tsv"
+LICKS = "licks.tsv"
 POSES = "pose.tsv"
 FRAMES = "frames.tsv"
 TRIALS = "trials.tsv"
@@ -31,8 +32,9 @@ def _c(name, kind, doc, unit=None, optional=False):
     return Column(name, kind, unit, doc, optional)
 
 
-def samples_spec(n_axes: int) -> TableSpec:
-    """samples.tsv for a motion device with n_axes sensor axes (1 to 16)."""
+def samples_spec(n_axes: int, n_licks: int = 0) -> TableSpec:
+    """samples.tsv for a motion device with n_axes sensor axes (1 to 16), of which the session records
+    n_licks lick channels."""
     if not 1 <= n_axes <= MAX_AXES:
         raise ValueError(f"a motion device has 1 to {MAX_AXES} sensor axes, not {n_axes}")
     raw = tuple(
@@ -41,6 +43,12 @@ def samples_spec(n_axes: int) -> TableSpec:
            " a v1 device (the difference of its running totals, device protocol v1, D6 and"
            " section 7.2).", "counts")
         for j in range(n_axes))
+    licks = tuple(
+        _c(f"lick_{c}", "int",
+           f"Lick channel {c} at this sample: 1 if the device reported contact at the end of the"
+           " sample's window, else 0; of a legacy-v0.3 device the value that it sent with the sample,"
+           " 0 without contact.")
+        for c in range(n_licks))
     return TableSpec(SAMPLES, (
         _c("seq", "int",
            "Sample number, uint32: the device's own (seq_source device) or numbered by the runtime"
@@ -54,7 +62,8 @@ def samples_spec(n_axes: int) -> TableSpec:
            " (device protocol v1, H1): when the runtime received it.", "ns"),
         _c("dt_us", "int",
            "Time the displacement covers: t_dev_us minus the previous sample's, so longer than one"
-           " period after a gap; an estimate for a stream's first sample when flags bit 8 is set.",
+           " period after a gap. An estimate if flags bit 8 is set, as for a stream's first sample; for"
+           " a device without a clock it is always one, the period of the rig file.",
            "us"),
         _c("gap", "int",
            "Samples lost just before this one: counted from seq (seq_source device) or inferred"
@@ -71,15 +80,33 @@ def samples_spec(n_axes: int) -> TableSpec:
         _c("d_left_cm", "float", "Leftward displacement, left positive: row 1 of C * raw.", "cm"),
         _c("d_yaw_rad", "float",
            "Heading change, counter-clockwise seen from above positive: row 2 of C * raw.", "rad"),
+        *licks,
     ), "One row per device sample the runtime accepted, written when it was received, whatever the"
        " renderer does.")
+
+
+LICKS_SPEC = TableSpec(LICKS, (
+    _c("seq", "int",
+       "The sample the edge belongs to: the first one whose window ends at or after it; empty if the"
+       " stream ended before that sample came.", optional=True),
+    _c("t_dev_us", "int",
+       "Device time of the edge, on the clock of samples.tsv. With lick_timing edge the device measured"
+       " it; with lick_timing sample it is the time of sample seq, at which the edge was seen, up to one"
+       " sample period after it.", "us"),
+    _c("t_host_ns", "int", "Session clock at the read that completed the edge's line: when the runtime"
+                           " received it.", "ns"),
+    _c("channel", "int", "The lick channel, from 0."),
+    _c("level", "bool", "1: contact began (onset); 0: it ended (offset)."),
+), "One row per lick edge, in the order received; only if the rig file binds the role lick.")
 
 
 POSES_SPEC = TableSpec(POSES, (
     _c("seq", "int",
        "The sample this pose follows: the motion core's pose after it processed sample seq (one"
        " pose per sample, link protocol P1); joins pose.tsv to samples.tsv."),
-    _c("epoch", "int", "Teleport and reset counter in force after the sample (ADR-0002)."),
+    _c("epoch", "int",
+       "Teleport and reset counter of this pose (ADR-0002); a teleport that the task makes at this"
+       " sample begins the next one."),
     _c("t_dev_us", "int", "t_dev_us of sample seq.", "us"),
     _c("x_cm", "float", "Agent position x (scene units, 1 unit = 1 cm).", "cm"),
     _c("feet_y_cm", "float",
@@ -91,7 +118,7 @@ POSES_SPEC = TableSpec(POSES, (
        " above positive (ADR-0001 R1).", "rad"),
     _c("contact", "bool", "The mover met a wall during this sample."),
     _c("airborne", "bool", "No floor under the agent after this sample (falling)."),
-    _c("world", "token", "The world of the pose (phase 1: the experiment's only world)."),
+    _c("world", "token", "The world of the pose, whose coordinates these are."),
     _c("t_host_ns", "int", "Session clock when the pose's batch reached the runtime.", "ns"),
 ), "One row per pose the motion worker sent (pose.batch), in the order received.")
 
@@ -112,19 +139,31 @@ FRAMES_SPEC = TableSpec(FRAMES, (
        "The later of the two samples when the frame interpolated between poses; empty"
        " otherwise.", optional=True),
     _c("t_dev_us", "int",
-       "The device time the drawn pose stands for; empty before the first pose.", "us",
-       optional=True),
+       "The device time the frame stands at: that of the pose drawn. A fade between two worlds"
+       " holds the last pose of the old one, and this time goes on meanwhile, past that of sample"
+       " seq; empty before the first pose.", "us", optional=True),
     _c("flags", "int",
        "The frame record's flags as sent: bit 0 blank, bit 1 frozen, bit 2 hidden, bit 3 context"
-       " lost, bit 4 programs or textures rose after ready; bits 5-7 reserved (link protocol,"
-       " section 11). The next five columns repeat bits 0-4."),
-    _c("blank", "bool", "flags bit 0: the screen was blanked."),
-    _c("frozen", "bool", "flags bit 1: motion was frozen."),
+       " lost, bit 4 programs or textures rose after ready, bit 5 veiled, bit 6 covered; bit 7"
+       " reserved (link protocol, section 11). The next seven columns repeat bits 0-6."),
+    _c("blank", "bool",
+       "flags bit 0: the screen was black, because the task or an operator had blanked it or, at"
+       " the first sample, because the task sent the agent elsewhere at once. The colour of a"
+       " transition between two worlds is not meant."),
+    _c("frozen", "bool",
+       "flags bit 1: the animal's running did not move the agent, because the task, an operator or"
+       " a transition between two worlds held it."),
     _c("hidden", "bool", "flags bit 2: the document was hidden."),
     _c("context_lost", "bool", "flags bit 3: the WebGL context was lost."),
     _c("post_ready_rise", "bool",
        "flags bit 4: shader programs or textures rose after ready (ADR-0003 1b)."),
-    _c("world", "token", "The world the frame showed."),
+    _c("veiled", "bool",
+       "flags bit 5: the colour of a transition between two worlds was mixed into the picture, or"
+       " hid it."),
+    _c("covered", "bool", "flags bit 6: it hid the picture: nothing but the colour was seen."),
+    _c("world", "token",
+       "The world of the pose drawn. Nothing of it was seen if blank or covered is 1, nor before"
+       " the first pose, while seq is empty and the screen black."),
     _c("time_origin_us", "int",
        "performance.timeOrigin of the render host's realm in whole us: names the clock of"
        " raf_us, entry_us and exit_us; not itself a time stamp (link protocol, R1).", "us"),
@@ -133,10 +172,17 @@ FRAMES_SPEC = TableSpec(FRAMES, (
    " frame, raf_us, entry_us, exit_us, hidden, context_lost and post_ready_rise are the input of"
    " the gate analysis (docs/timing/gate-analysis.md, section 2).")
 
-FRAME_FLAG_COLUMNS = ("blank", "frozen", "hidden", "context_lost", "post_ready_rise")
+# The columns of bit 0, bit 1 and so on
+FRAME_FLAG_COLUMNS = ("blank", "frozen", "hidden", "context_lost", "post_ready_rise", "veiled",
+                      "covered")
 
 TRIALS_SPEC = TableSpec(TRIALS, (
     _c("trial", "int", "Trial index, as the task numbers its trials."),
+    _c("block", "token", "The trial's block in the experiment file; empty for a trial that is not"
+       " planned.", optional=True),
+    _c("world", "token",
+       "The world the trial took place in: the one the agent was in when it started, or the one it"
+       " was sent to at the sample that started it."),
     _c("start_seq", "int", "Sample at which the trial started (the trial_start event's seq)."),
     _c("start_epoch", "int", "Epoch at the start."),
     _c("start_t_dev_us", "int", "Device time of the start sample.", "us"),
@@ -150,24 +196,39 @@ TRIALS_SPEC = TableSpec(TRIALS, (
     _c("end_t_host_ns", "int", "Session clock when the trial_end event reached the runtime.", "ns",
        optional=True),
     _c("outcome", "token",
-       "The outcome the task gave when it ended the trial (a name from the experiment file);"
-       " empty if the trial had not ended when the session ended.", optional=True),
-    _c("ended", "bool", "1 if the task ended the trial; 0 if the session ended first."),
-    _c("rewards_requested", "int", "Reward requests that belong to this trial."),
+       "The outcome that the task gave when it ended the trial, a name from the experiment file, or"
+       " an operator, any name; empty if the next trial was started without ending this one or the"
+       " session ended first.", optional=True),
+    _c("ended", "bool", "1 if the task or an operator ended the trial or started the next one; 0 if"
+       " the session ended first."),
+    _c("operator", "bool", "1 if an operator had a part in the trial: they started or ended it, did"
+       " something while it was open, such as give water, or held the agent or the screen black as"
+       " it began."),
+    _c("void", "token",
+       "Why the trial does not count, whatever its outcome is: worker_silent, nothing was heard of the"
+       " motion worker for too long; samples_silent, no sample came from the ball; picture_lost, the"
+       " session has lost its picture in it. Empty for a trial that counts.", optional=True),
+    _c("rewards_requested", "int", "Rewards that the task asked for in this trial."),
     _c("reward_requested_us", "int",
-       "Pulse width commanded by those requests, summed.", "us"),
-    _c("rewards_done", "int", "Requests whose outcome is done: delivered and acknowledged."),
+       "How long the valve was to be open for them, summed (one in microlitres adds nothing if the"
+       " calibration does not tell its width).", "us"),
+    _c("rewards_done", "int", "Those whose outcome is done: given as they were asked for."),
     _c("rewards_truncated", "int",
-       "Requests whose pulse was cut short (the session stopped during it)."),
+       "Those for which the valve closed too early: the session ended, or its device did not hold"
+       " it open."),
     _c("rewards_refused", "int",
-       "Requests refused (safety envelope, or the device refused the pulse)."),
-    _c("rewards_failed", "int", "Requests that failed in the output device."),
+       "Those refused, by the limits of the rig file or by the device: no water came."),
+    _c("rewards_failed", "int",
+       "Those that failed in the device: nobody knows how much water came."),
     _c("rewards_unresolved", "int",
-       "Requests without an acknowledgement: outcome unresolved, or no outcome at all when the"
-       " session ended."),
+       "Those of which the device has said nothing: outcome unresolved, or no outcome at all when"
+       " the session ended."),
     _c("reward_delivered_us", "int",
-       "Pulse width reported with the done and truncated outcomes, summed (outcomes that report"
-       " no width add nothing).", "us"),
+       "How long the valve was open for those that are done or truncated, summed as it was measured"
+       " (one that nobody has measured adds nothing).", "us"),
+    _c("values", "json",
+       "What the experiment records of every trial (record.perTrial of its file), each value by its"
+       " name, as in the trial_end event; {} if it records nothing, or the session ended first."),
 ), "One row per trial, written once the trial has ended, the next trial has started (or the"
    " session ended) and every reward of the trial has an outcome, so that it states commanded"
    " against acknowledged reward.")
@@ -194,6 +255,17 @@ class LogSpec:
 
 
 EVENT_SOURCES = ("motion", "task", "render", "runtime", "device", "operator")
+# The link protocol's events (SPEC.md, section 10) that are the task's; the others are the motion
+# core's
+TASK_EVENTS = ("task_state", "task_event", "timer", "variables", "display", "freeze", "reward",
+               "world_switch", "trial_start", "trial_end", "trial_ignored", "task_fault",
+               "task_end")
+# ... and those that the runtime makes itself, which nobody else may send: what became of water, which is
+# in commands.jsonl, and a trial that does not count
+RUNTIME_EVENTS = ("output", "trial_void")
+# Why a trial does not count
+VOID_REASONS = (WORKER_SILENT, SAMPLES_SILENT, PICTURE_LOST) = (
+    "worker_silent", "samples_silent", "picture_lost")
 
 EVENTS_SPEC = LogSpec(EVENTS, (
     Field("t_host_ns", True, "Session clock when the event reached the runtime, or happened in"
@@ -201,13 +273,16 @@ EVENTS_SPEC = LogSpec(EVENTS, (
     Field("src", True, "Who reported it: " + ", ".join(EVENT_SOURCES) + "."),
     Field("kind", True, "What happened: for example zone, fall, land, teleport_applied, seq_gap"
                         " or guard (motion), trial_start or trial_end (task), ready or clock"
-                        " (render), state or warning (runtime)."),
+                        " (render), state, alarm or warning (runtime), warning (device), command"
+                        " (operator: what one asked for, and what became of it)."),
     Field("seq", False, "Stamp: the sample the event belongs to (ADR-0002, Stamps)."),
-    Field("epoch", False, "Stamp: the epoch after the event."),
+    Field("epoch", False, "Stamp: the epoch in force at the event: of a world_switch the one it"
+                          " ends, of a teleport_applied the one it begins, of a stale crossing its"
+                          " own."),
     Field("t_dev_us", False, "Stamp: t_dev_us of sample seq."),
     Field("world", False, "Stamp: the world the event happened in."),
     Field("stale", False, "true: the event carries an epoch older than the runtime's, so it was"
-                          " logged and not acted on (plan item DPR-06b)."),
+                          " logged and not acted on."),
     Field("data", False, "Every other field of the event, as reported."),
 ), "Every non-stream event, one JSON object per line, in the order the runtime received them (for"
    " the motion worker's events: dispatch order, link protocol V2).")
@@ -220,30 +295,34 @@ COMMANDS_SPEC = LogSpec(COMMANDS, (
     Field("t_host_ns", True, "Session clock when the record reached the runtime, or was sent by"
                              " it."),
     Field("src", True, "Who sent it: motion (the motion worker), runtime, device or operator."),
-    Field("kind", True, "command: a command to the motion worker; ack: the motion worker's"
-                        " acknowledgement of one; request: an output request, such as a reward;"
-                        " outcome: the one terminal outcome of a request."),
+    Field("kind", True, "command: a command of a code task to the motion worker; ack: the motion"
+                        " worker's acknowledgement of one; request: an output request, such as a"
+                        " reward; outcome: the one terminal outcome of a request."),
     Field("cmd_id", True, "The command's id: unique within a session, shared by a command and"
                           " its ack, and by a request and its outcome."),
-    Field("action", False, "What is commanded or requested: reward, teleport, freeze, display or"
-                           " setGain."),
-    Field("trial", False, "Request: the trial a reward belongs to, when the requester names it."),
+    Field("action", False, "What is asked for: reward, or prime, a flush of the valve's line; what"
+                           " is commanded: teleport, freeze, display or setGain."),
+    Field("trial", False, "Request: the trial a reward of the task belongs to, when the requester"
+                          " names it."),
     Field("seq", False, "Stamp of the sample that triggered the request or command."),
     Field("epoch", False, "Stamp: the epoch, or for a command, the epoch it brings in."),
     Field("t_dev_us", False, "Stamp: t_dev_us of sample seq."),
     Field("apply_seq", False, "Command: the sample after which it is to be applied (ADR-0002,"
                               " Code tasks)."),
     Field("applied_seq", False, "Ack: the sample after which it was applied."),
-    Field("width_us", False, "Request: the pulse width commanded. Outcome: the width the device"
-                             " measured or the runtime timed, when reported."),
+    Field("width_us", False, "Request: how long the valve was to be open; without it"
+                             " data.volume_ul, a volume that nobody has measured, or"
+                             " data.duration_ms, the value of the task that says how long. Outcome:"
+                             " how long it was open, as its device or the runtime has measured it;"
+                             " absent if nobody has, or if it was not opened."),
     Field("outcome", False, "Outcome: " + ", ".join(OUTCOMES) + "."),
     Field("timing", False, "Outcome: the timing class of the width, "
                            + ", ".join(TIMING_CLASSES) + " (device protocol v1, section 8.4)."),
     Field("device", False, "The output device, by its name in the rig file."),
-    Field("data", False, "Any other field."),
-), "Every command and acknowledgement, every output request and its outcome, one JSON object per"
-   " line, in the order the runtime received or sent them: what a replay needs besides the"
-   " samples (plan item DPR-26).")
+    Field("data", False, "Any other field, of an outcome above all reason and volume_ul."),
+), "Every output request and its outcome, every command of a code task and its acknowledgement, one"
+   " JSON object per line, in the order the runtime received or sent them: with an operator's"
+   " requests (events.jsonl) what a replay needs besides the samples.")
 
 LONG_TASKS_SPEC = LogSpec(LONG_TASKS, (
     Field("type", True, "longtask or long-animation-frame (PerformanceEntry.entryType), or handler"
@@ -260,14 +339,16 @@ LONG_TASKS_SPEC = LogSpec(LONG_TASKS, (
 ), "Long tasks of the stimulus window's main thread (render.report long_tasks), one JSON object"
    " per line, in the order received: the second input of the gate analysis.")
 
-TABLE_SPECS = {POSES: POSES_SPEC, FRAMES: FRAMES_SPEC, TRIALS: TRIALS_SPEC}
+TABLE_SPECS = {LICKS: LICKS_SPEC, POSES: POSES_SPEC, FRAMES: FRAMES_SPEC, TRIALS: TRIALS_SPEC}
 LOG_SPECS = {EVENTS: EVENTS_SPEC, COMMANDS: COMMANDS_SPEC, LONG_TASKS: LONG_TASKS_SPEC}
 
 
 def table_spec(file: str, header: list[str] | None = None) -> TableSpec:
-    """The spec of a table by its file name; samples.tsv takes its axis count from its header."""
+    """The spec of a table by its file name; samples.tsv takes its axes and its lick channels from its
+    header."""
     if file == SAMPLES:
         if header is None:
             raise ValueError("samples.tsv: the header gives the number of axes")
-        return samples_spec(sum(1 for name in header if name.startswith("raw_")))
+        return samples_spec(*(sum(name.startswith(prefix) for name in header)
+                              for prefix in ("raw_", "lick_")))
     return TABLE_SPECS[file]

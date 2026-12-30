@@ -22,6 +22,7 @@ from threemaze.record import session as record_module
 from threemaze.record.formats import EVENTS, FORMAT_VERSION
 from threemaze.record.session import (LOCK_FILE, SESSION_JSON, build_from_environment,
                                       find_crashed_sessions, lock_is_free, mark_crashed)
+from threemaze.record.unknown import CRASHED, OPEN
 from threemaze.runtime import Session, SessionError, TaskSource
 from threemaze.runtime import session as runtime_module
 
@@ -116,7 +117,6 @@ def test_the_record_is_valid_at_every_stage(sim_rig_path, tmp_path):
             "start" if state == "running" else "stop"]
     assert done["recording"] == session.recording and done["recording"]["errors"] == []
     assert not (folder / LOCK_FILE).exists() and not (folder / "session.json.tmp").exists()
-    assert done["subject"] is None  # D16 open
 
 
 def test_the_rig_file_and_the_task(sim_rig_path, tmp_path):
@@ -128,7 +128,8 @@ def test_the_rig_file_and_the_task(sim_rig_path, tmp_path):
     assert (folder / rig["copy"]).read_bytes() == sim_rig_path.read_bytes()
     assert Path(rig["source"]) == sim_rig_path.resolve()
     assert rig["bindings"] == {"motion": "ball", "reward": "valve"}
-    assert rig["in_force"]["motion"] == {"eyeHeight": 3.7, "maxSpeed": 141}  # maxSpeed: default
+    assert rig["in_force"]["motion"] == {
+        "eyeHeight": 3.7, "displayMode": "smooth", "maxSpeed": 141}  # maxSpeed: default
     assert record_of(folder)["task"] == {"kind": "declarative", "ref": "test-task"}
 
 
@@ -205,16 +206,16 @@ def test_the_render_host_comes_from_the_ready_report(sim_rig_path, tmp_path, rea
 
 def test_rig_information_and_build(sim_rig_path, tmp_path):
     session = new_session(sim_rig_path, tmp_path)
-    folder = session.arm()
     info = {"schema": "three-maze/rig-info@1", "primary_display_id": 1,
             "displays": [{"id": 1, "primary": True, "refresh_hz": 60, "scale_factor": 1}],
             "gpu": {"webgl": {"default": {"renderer": "ANGLE (NVIDIA)"}}}}
-    session.record.set_rig_info(info)
+    session.rig_info = info
+    folder = session.arm()
     session.record.set_build("rig", "ab" * 32)
     session.abort("test over")
     record = valid(record_of(folder))
     assert record["rig_info"] == info
-    assert record["build"] == {"kind": "rig", "dist_sha256": "ab" * 32}
+    assert record["build"] == {"kind": "rig", "dist_sha256": "ab" * 32, "git_commit": None}
 
 
 def test_the_build_comes_from_the_launchers_environment(sim_rig_path, tmp_path, monkeypatch):
@@ -223,9 +224,9 @@ def test_the_build_comes_from_the_launchers_environment(sim_rig_path, tmp_path, 
     monkeypatch.setenv("THREEMAZE_DIST_SHA256", "9e" * 32)
     session = new_session(sim_rig_path, tmp_path)
     folder = session.arm()
-    assert record_of(folder)["build"] == {"kind": "rig", "dist_sha256": "9e" * 32}
+    assert record_of(folder)["build"] == {"kind": "rig", "dist_sha256": "9e" * 32, "git_commit": None}
     session.abort("test over")
-    assert valid(record_of(folder))["build"] == {"kind": "rig", "dist_sha256": "9e" * 32}
+    assert valid(record_of(folder))["build"] == {"kind": "rig", "dist_sha256": "9e" * 32, "git_commit": None}
 
 
 @pytest.mark.parametrize("kind, sha, expected", [
@@ -417,8 +418,10 @@ def test_a_killed_runtime_leaves_running_and_the_next_session_detects_it(sim_rig
     assert crashed["status"] == "crashed"
     assert (crashed["crash"]["detected_by"], crashed["crash"]["last_state"]) == ("ses-next",
                                                                                   "running")
-    assert {k: v for k, v in crashed.items() if k not in ("status", "crash")} == {
-        k: v for k, v in left.items() if k != "status"}  # nothing else changes
+    # Nothing else changes, but for the reason why the end of the session is not known
+    assert {k: v for k, v in crashed.items() if k not in ("status", "crash", "unknown")} == {
+        k: v for k, v in left.items() if k not in ("status", "unknown")}
+    assert left["unknown"]["recording"] == OPEN and crashed["unknown"]["recording"] == CRASHED
     assert not (folder / LOCK_FILE).exists()
     assert session.crashed_sessions == ["ses-killed"]
     assert valid(record_of(new_folder))["crashed_sessions"] == ["ses-killed"]

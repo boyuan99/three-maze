@@ -6,6 +6,9 @@ against acknowledged reward, the writer's flush about every second, and the free
 Crash durability (kills) and recording through a render stall are in test_recorder_crash.py and
 test_recorder_stall.py.
 """
+import csv
+import hashlib
+import io
 import json
 import math
 import os
@@ -22,9 +25,9 @@ import pytest
 
 from threemaze.devices.simulated import SimulatedDevice
 from threemaze.link.validate import link_errors
-from threemaze.record import (DataFileError, PreflightError, RecordError, SessionRecorder,
-                              estimate_bytes_per_hour, read_log, read_table)
-from threemaze.record import formats, recorder as recorder_module
+from threemaze.record import (DataFileError, FileWriter, PreflightError, RecordError,
+                              SessionRecorder, estimate_bytes_per_hour, read_log, read_table)
+from threemaze.record import formats, recorder as recorder_module, writer as writer_module
 from threemaze.record.formats import (COMMANDS, EVENTS, FRAMES, LONG_TASKS, POSES, SAMPLES,
                                       TRIALS)
 from threemaze.runtime import Session, SessionError, TaskSource
@@ -51,14 +54,16 @@ class FakeClock:
 
 @pytest.fixture
 def rec(tmp_path):
-    """rec(n_axes=4, **kw) -> a recorder on a fresh folder, closed when the test ends."""
+    """rec(n_axes=4, writer={}, **kw) -> a recorder on a fresh folder (recorder.folder), closed when
+    the test ends; writer: options of its FileWriter."""
     made = []
 
-    def make(n_axes=4, **kwargs):
+    def make(n_axes=4, writer={}, **kwargs):
         folder = tmp_path / f"session{len(made)}"
         folder.mkdir()
         kwargs.setdefault("clock", FakeClock())
-        recorder = SessionRecorder(folder, n_axes=n_axes, **kwargs)
+        recorder = SessionRecorder(FileWriter(folder, **writer), n_axes=n_axes, **kwargs)
+        recorder.folder = folder
         made.append(recorder)
         return recorder
 
@@ -78,10 +83,11 @@ def sample(seq, t_host_ns=None, **fields):
 # --- headers, units, integer device time ----------------------------------------------------------
 
 UNITLESS = {"seq", "epoch", "gap", "flags", "frame", "seq_next", "contact", "airborne", "world",
-            "blank", "frozen", "hidden", "context_lost", "post_ready_rise", "trial", "start_seq",
-            "start_epoch", "end_seq", "end_epoch", "outcome", "ended", "rewards_requested",
-            "rewards_done", "rewards_truncated", "rewards_refused", "rewards_failed",
-            "rewards_unresolved"}
+            "blank", "frozen", "hidden", "context_lost", "post_ready_rise", "veiled", "covered",
+            "trial", "block", "values",
+            "start_seq", "start_epoch", "end_seq", "end_epoch", "outcome", "ended",
+            "operator", "void", "rewards_requested", "rewards_done", "rewards_truncated", "rewards_refused",
+            "rewards_failed", "rewards_unresolved"}
 
 
 def test_every_table_has_a_header_and_every_log_exists(rec):
@@ -348,9 +354,10 @@ def test_poses_events_and_render_reports_from_the_protocol_examples(rec):
               "event--guard.json"]
     for name in events:
         recorder.motion_event(example(name), t_host_ns=12)
-    for name in ("render.report--ready.json", "render.report--frames.json",
-                 "render.report--long-tasks.json", "render.report--clock.json"):
-        recorder.render_report(example(name), t_host_ns=13)
+    frame_rows = [recorder.render_report(example(name), t_host_ns=13) for name in (
+        "render.report--ready.json", "render.report--frames.json", "render.report--long-tasks.json",
+        "render.report--clock.json")]
+    assert frame_rows == [0, 3, 0, 0]
     recorder.close()
 
     poses = read_table(recorder.folder / POSES).rows
@@ -388,16 +395,27 @@ def test_poses_events_and_render_reports_from_the_protocol_examples(rec):
     assert tasks[1]["blocking_us"] == 24800 and "blocking_us" not in tasks[0]
 
 
+def test_poses_and_frames_say_when_their_table_takes_no_more_rows(rec):
+    """Then the link server keeps them whole in the link log."""
+    recorder, poses = rec(), {"world": "w", "poses": [POSE]}
+    assert (recorder.poses(poses), recorder.render_report(frames_report())) == (1, 1)
+    for name in (POSES, FRAMES):
+        recorder.files._fail(recorder.files._files[name], OSError(28, "No space left on device"))
+    assert (recorder.poses(poses), recorder.render_report(frames_report())) == (0, 0)
+
+
 def test_frame_flags_split_into_columns(rec):
     recorder = rec()
     recorder.render_report({"kind": "frames", "time_origin_us": 5, "world": "w", "frames": [
         {"frame": k, "t_raf_us": k, "t_start_us": k, "t_end_us": k, "epoch": 0, "flags": 1 << k}
-        for k in range(5)]})
+        for k in range(8)]})
     recorder.close()
     rows = read_table(recorder.folder / FRAMES).rows
+    names = ["blank", "frozen", "hidden", "context_lost", "post_ready_rise", "veiled", "covered"]
+    assert list(formats.FRAME_FLAG_COLUMNS) == names
     for k, row in enumerate(rows):
-        assert [row[name] for name in formats.FRAME_FLAG_COLUMNS] == [b == k for b in range(5)]
-        assert row["seq"] is None and row["t_dev_us"] is None
+        assert [name for name in names if row[name]] == names[k:k + 1]     # bit 7 has no name yet
+        assert row["flags"] == 1 << k and row["seq"] is None and row["t_dev_us"] is None
 
 
 def test_events_in_the_order_received_with_stamps_and_stale(rec):
@@ -426,7 +444,8 @@ def frames_report(world="w", **frame):
 
 
 def trial_end(outcome):
-    return {"seq": 1, "epoch": 0, "t_dev_us": 1, "data": {"trial": 0, "outcome": outcome}}
+    return {"seq": 1, "epoch": 0, "t_dev_us": 1, "world": "w",
+            "data": {"trial": 0, "outcome": outcome}}
 
 
 @pytest.mark.parametrize("call, message", [
@@ -525,10 +544,10 @@ class Task:
         return {"seq": self.seq, "epoch": self.epoch, "t_dev_us": 1000 * self.seq}
 
     def start(self, trial):
-        self.r.event("task", "trial_start", data={"trial": trial}, **self.stamp())
+        self.r.event("task", "trial_start", data={"trial": trial}, world="w", **self.stamp())
 
     def end(self, trial, outcome="rewarded"):
-        self.r.event("task", "trial_end", data={"trial": trial, "outcome": outcome},
+        self.r.event("task", "trial_end", data={"trial": trial, "outcome": outcome}, world="w",
                      **self.stamp())
         self.epoch += 1
 
@@ -595,7 +614,7 @@ def test_trials_show_commanded_against_acknowledged_reward(rec):
 
 
 def test_a_trial_row_waits_for_the_next_trial_and_for_every_outcome(rec):
-    recorder = rec(flush_interval_s=0.05)
+    recorder = rec(writer={"flush_interval_s": 0.05})
     task = Task(recorder)
     task.start(0)
     c1 = task.reward()
@@ -632,6 +651,70 @@ def test_reward_attribution(rec):
     assert summary["rewards_outside_trials"] == 2 and summary["trial_warnings"] == 1
 
 
+def test_a_trial_says_whether_an_operator_had_a_part_in_it(rec):
+    recorder = rec()
+    task, by = Task(recorder), {"source": "operator"}
+
+    def says(kind, **data):
+        recorder.event("task", kind, data=data, world="w", **task.stamp())
+
+    task.start(0)
+    says("freeze", freeze=True)                     # the task's own
+    task.end(0)
+    says("freeze", freeze=True, **by)
+    task.start(1)                                   # held as it begins
+    task.end(1)
+    says("freeze", freeze=False, **by)
+    task.start(2)
+    task.end(2)
+    task.start(3)
+    says("teleport_applied", spawn="start", **by)
+    task.end(3)
+    task.start(5)
+    says("trial_end", trial=5, outcome=None, **by)  # "next trial"
+    says("trial_start", trial=6, **by)
+    says("freeze", freeze=True, button="hold", **by)   # what a button holds is the task's own
+    task.end(6)
+    task.start(7)
+    task.end(7)
+    recorder.close()
+    rows = trial_rows(recorder)
+    assert [rows[k]["operator"] for k in (0, 1, 2, 3, 5, 6, 7)] == [
+        False, True, False, True, True, True, False]
+
+
+def test_an_operators_water_is_in_no_trials_count_but_the_trial_says_that_there_was_some(rec):
+    """Nobody has earned it. The row of the trial that was open waits for what came of it: water
+    that was refused has not reached the animal, and that of which nobody knows may have."""
+    recorder = rec()
+    task, by = Task(recorder), {"source": "operator"}
+    task.reward(data=by)                            # before the first trial: of no trial at all
+    cases = [("reward", "done"), ("prime", "done"), ("reward", "refused"), ("prime", "refused"),
+             ("reward", "truncated"), ("reward", "failed"), ("prime", "unresolved")]
+    for k, (action, outcome) in enumerate(cases):
+        task.start(k)
+        task.outcome(task.reward(), "done", 70_000)
+        given = task.reward(width_us=9000, action=action, data=by)
+        task.end(k)
+        task.reward(data=by)                        # between two trials: in none of them
+        task.start(10 + k)
+        task.end(10 + k)
+        task.start(20 + k)                          # the row of 10 + k is written, that of k waits
+        task.outcome(given, outcome, 9000 if outcome in ("done", "truncated") else None)
+        task.end(20 + k)
+    summary = recorder.close()
+    rows = trial_rows(recorder)
+    assert list(rows) == [trial for k in range(7) for trial in (10 + k, k, 20 + k)]
+    assert [rows[k]["operator"] for k in range(7)] == [
+        outcome != "refused" for _, outcome in cases]
+    assert {counts(rows[k]) for k in range(7)} == {(1, 70_000, 1, 0, 0, 0, 0, 70_000)}
+    assert {(counts(row)[0], row["operator"]) for k, row in rows.items() if k >= 10} == {(0, False)}
+    assert summary["rewards_outside_trials"] == summary["trial_warnings"] == 0
+    # The control window's numbers have every reward, but no flush
+    assert recorder.counts() == {"trials": 21, "rewards_commanded": 1 + 7 + 4 + 7,
+                                 "rewards_acknowledged": 7 + 1}
+
+
 def test_trial_events_out_of_order_are_ignored_and_counted(rec):
     recorder = rec()
     task = Task(recorder)
@@ -643,6 +726,38 @@ def test_trial_events_out_of_order_are_ignored_and_counted(rec):
     summary = recorder.close()
     assert list(trial_rows(recorder)) == [0] and summary["trial_warnings"] == 3
     assert len(read_log(recorder.folder / EVENTS).records) == 5  # every event is still logged
+
+
+def test_a_trial_row_has_what_the_experiment_records_of_every_trial(rec):
+    """The values of its trial_end event, and the text in the cell is that of the event, whatever a
+    value holds: a TAB, a quote or a line end would else break the row. {} for a trial that records
+    nothing, and for one that the end of the session cut short."""
+    recorder = rec()
+    values = {"choice": "left", "said": 'a "b" \\ c\td\r\ne', "word": "Tür 左 \u2028", "empty": "",
+              "ratio": 0.1, "laps": 3, "late": False, "contrast": None, "most": 1e300}
+
+    def event(kind, trial, **fields):
+        recorder.motion_event({"kind": kind, "seq": trial, "epoch": 0, "t_dev_us": 1, "world": "w",
+                               "trial": trial, "block": None, **fields})
+
+    for trial, recorded in ((1, {"values": values}), (2, {"values": {}}), (3, {})):
+        event("trial_start", trial)
+        event("trial_end", trial, outcome="rewarded", **recorded)
+    event("trial_start", 4)
+    recorder.close()
+    rows = read_table(recorder.folder / TRIALS).rows
+    assert [row["values"] for row in rows] == [values, {}, {}, {}]
+    text = (recorder.folder / TRIALS).read_text(encoding="ascii")
+    cell = text.split("\n")[1].split("\t")[-1]
+    assert f'"values":{cell}}}' in (recorder.folder / EVENTS).read_text(encoding="ascii")
+    # Any other tool gets the same text, if it is told that a table has no quoting (section 11)
+    lines = text.splitlines()
+    names, first, *others = csv.reader(lines, delimiter="\t", quoting=csv.QUOTE_NONE)
+    assert len(first) == len(names) and first[-1] == cell and len(others) == 3
+    for damage in ("[1]", '{"ratio":NaN}', '{"ratio"', ""):
+        (recorder.folder / TRIALS).write_text(text.replace(cell, damage), encoding="ascii")
+        with pytest.raises(DataFileError, match=r"trials\.tsv:2: "):
+            read_table(recorder.folder / TRIALS)
 
 
 # --- the writer -----------------------------------------------------------------------------------
@@ -669,7 +784,7 @@ def test_the_writer_fsyncs_what_it_wrote_about_once_a_second(rec, monkeypatch):
 
     monkeypatch.setattr(os, "fsync", fsync)
     recorder = rec()
-    fd = recorder._writer._files[SAMPLES].fh.fileno()
+    fd = recorder.files._files[SAMPLES].fh.fileno()
     header = len(recorder.samples_spec.header())
     assert [size for f, size, _ in synced if f == fd] == [header]  # the header, at creation
     put = time.monotonic()
@@ -683,15 +798,51 @@ def test_the_writer_fsyncs_what_it_wrote_about_once_a_second(rec, monkeypatch):
     assert after and after[0][0] == header + row and after[0][1] - put < 2.0
 
 
+def test_a_killed_process_leaves_no_row_without_the_event_before_it(tmp_path):
+    """A process that is killed while it writes loses what is in its buffers. A table's rows leave theirs
+    whenever it is full: what an operator did, or a teleport, must then be in its log already, or nobody
+    could say why the poses behind it are where they are."""
+    left = {}
+
+    class Killed(FileWriter):
+        def _sync(self):   # all is written, nothing flushed: what is on the disk now, a kill leaves
+            left.update({name: (tmp_path / name).read_text() for name in (EVENTS, POSES)
+                         if (tmp_path / name).exists()})
+            super()._sync()
+
+    files = Killed(tmp_path)
+    files.put(EVENTS, '{"kind":"command"}\n')
+    for seq in range(5000):
+        files.put(POSES, f"{seq}\t0\n")
+    assert files.close()
+    assert left[POSES].startswith("0\t0\n1\t0\n") and left[EVENTS] == '{"kind":"command"}\n'
+
+
+def test_the_writer_counts_what_is_on_the_disk(tmp_path):
+    """By this number an operator sees that the data is being written."""
+    files, header = FileWriter(tmp_path, flush_interval_s=0.01), "seq\tnote\n"
+    files.create("a.tsv", header)
+    assert files.bytes_on_disk == 0
+    for i in range(300):
+        files.put("a.tsv", f"{i}\t70 \u00b5l\n")
+        files.put("b.jsonl", "{}\n")
+        if i % 100 == 0:
+            time.sleep(0.02)
+    files.close()
+    assert files.bytes_on_disk == sum(
+        path.stat().st_size for path in tmp_path.iterdir()) - len(header)
+
+
 def test_a_line_after_close_is_counted_logged_once_and_not_written(rec, caplog):
     recorder = rec()
     recorder.close()
     recorder.sample(sample(0))
     recorder.poses({"world": "w", "poses": [POSE]})
     assert recorder.close()["late"] == 0  # the summary was made at the first close
-    assert recorder._writer.late == 2
+    assert recorder.files.late == 2
     assert caplog.text.count("arrived after the files were closed") == 1
     assert read_table(recorder.folder / SAMPLES).rows == []
+    assert all(file.fh.closed for file in recorder.files._files.values())
 
 
 def test_a_partial_last_line_is_dropped_and_other_damage_is_an_error(rec):
@@ -718,34 +869,106 @@ def test_a_partial_last_line_is_dropped_and_other_damage_is_an_error(rec):
         read_table(path)
 
 
-def test_a_failing_disk_is_reported_and_counted(rec, monkeypatch):
+@pytest.mark.parametrize("failure", [OSError(28, "No space left on device"),
+                                     ValueError("write to closed file")], ids=["full", "closed"])
+def test_a_failing_disk_is_reported_and_counted(rec, failure):
+    """The other files go on, whatever went wrong, and even if whoever is told of it fails too."""
     failures = []
-    recorder = rec(on_error=lambda name, exc: failures.append((name, str(exc))))
-    handle = recorder._writer._files[SAMPLES].fh
+
+    def on_error(name, exc):
+        failures.append((name, exc))
+        raise RuntimeError("the callback fails too")
+
+    recorder = rec(writer={"on_error": on_error})
+    handle = recorder.files._files[SAMPLES].fh
 
     class Full:
         def __getattr__(self, name):
             return getattr(handle, name)
 
         def write(self, text):
-            raise OSError(28, "No space left on device")
+            raise failure
 
-    recorder._writer._files[SAMPLES].fh = Full()
+    recorder.files._files[SAMPLES].fh = Full()
     recorder.samples(sample(k) for k in range(5))
     recorder.event("runtime", "state", data={"state": "running"})
     summary = recorder.close()
     handle.close()
-    assert failures == [(SAMPLES, "[Errno 28] No space left on device")]
-    assert summary["files"][SAMPLES] == {"rows": 5, "dropped": 5}
-    assert summary["errors"] == [f"{SAMPLES}: OSError: [Errno 28] No space left on device"]
-    assert len(read_log(recorder.folder / EVENTS).records) == 1  # the other files go on
+    assert failures == [(SAMPLES, failure)]
+    # What of it is on the disk nobody can say, so it has no hash; those of the others hold
+    assert summary["files"][SAMPLES] == {"rows": 5, "dropped": 5, "sha256": None}
+    for name in set(summary["files"]) - {SAMPLES}:
+        on_disk = hashlib.sha256((recorder.folder / name).read_bytes()).hexdigest()
+        assert summary["files"][name]["sha256"] == on_disk, name
+    assert summary["errors"] == [f"{SAMPLES}: {type(failure).__name__}: {failure}"]
+    assert len(read_log(recorder.folder / EVENTS).records) == 1
+
+
+@pytest.mark.parametrize("synced", [0, 5], ids=["at-once", "later"])
+def test_every_line_that_a_full_disk_did_not_take_is_counted_once(rec, synced):
+    """Not only those that came after it was full, but also those that waited in the file's buffer
+    until then, down to the one of which a part still had room."""
+    recorder = rec(writer={"flush_interval_s": 0.01})
+    path, file = recorder.folder / SAMPLES, recorder.files._files[SAMPLES]
+    for seq in range(synced):
+        recorder.sample(sample(seq))
+    give_up = time.monotonic() + 10
+    while (len(read_table(path)) < synced or file.ends) and time.monotonic() < give_up:
+        time.sleep(0.01)
+    assert file.ends == []   # they are on the disk, and nobody has to remember them any more
+
+    class NearlyFull(io.FileIO):
+        room = 1000
+
+        def write(self, data):
+            fits = bytes(data[:self.room])
+            if not fits:
+                raise OSError(28, "No space left on device")
+            self.room -= len(fits)
+            return super().write(fits)
+
+    file.fh.close()
+    file.fh = io.BufferedWriter(NearlyFull(path, "ab"))
+    for seq in range(synced, 100):
+        recorder.sample(sample(seq))
+    # A log, whose lines go to the disk one by one: there is room for five of them, to the last byte
+    log = recorder.files._files[EVENTS]
+    log.fh.close()
+    log.fh = io.BufferedWriter(NearlyFull(recorder.folder / EVENTS, "ab"))
+    line = '{"t_host_ns":1,"src":"runtime","kind":"warning","data":{"code":"test"}}\n'
+    log.fh.raw.room = 5 * len(line)
+    for _ in range(100):
+        recorder.event("runtime", "warning", data={"code": "test"}, t_host_ns=1)
+    files = recorder.close()["files"]
+    table = read_table(path)
+    assert table.partial and synced < len(table) < 50
+    assert files[SAMPLES] == {"rows": 100, "dropped": 100 - len(table), "sha256": None}
+    assert (recorder.folder / EVENTS).read_text(encoding="utf-8") == 5 * line
+    assert files[EVENTS] == {"rows": 100, "dropped": 95, "sha256": None}
+
+
+def test_a_drive_that_is_gone_keeps_no_other_file_from_its_end(rec):
+    recorder = rec()
+    file = recorder.files._files[SAMPLES]
+    file.fh.close()   # every write to it fails from now on
+    (recorder.folder / SAMPLES).unlink()
+    recorder.samples(sample(k) for k in range(5))
+    files = recorder.close()["files"]
+    assert files[SAMPLES] == {"rows": 5, "dropped": 5, "sha256": None}
+    assert all(entry["sha256"] for name, entry in files.items() if name != SAMPLES)
+    assert all(each.fh.closed for each in recorder.files._files.values())
 
 
 def test_existing_files_are_never_overwritten(tmp_path):
-    (tmp_path / SAMPLES).write_text("keep\n", encoding="utf-8")
+    kept = "keep what somebody has written here\n"
+    (tmp_path / SAMPLES).write_text(kept, encoding="utf-8")
+    files = FileWriter(tmp_path)
     with pytest.raises(FileExistsError):
-        SessionRecorder(tmp_path, n_axes=3)
-    assert (tmp_path / SAMPLES).read_text(encoding="utf-8") == "keep\n"
+        SessionRecorder(files, n_axes=3)
+    files.put(SAMPLES, "a line\n")               # nor does a line that comes without create()
+    assert files.close() and files.errors[0].startswith(f"{SAMPLES}: FileExistsError")
+    assert files.counts()[SAMPLES] == {"rows": 1, "dropped": 1, "sha256": None}
+    assert (tmp_path / SAMPLES).read_text(encoding="utf-8") == kept
 
 
 # --- the gate analysis reads frames.tsv and longtasks.jsonl ---------------------------------------
@@ -787,7 +1010,7 @@ def test_the_gate_analysis_reads_the_frame_log_without_conversion(rec, tmp_path)
     result = subprocess.run([node, "--experimental-strip-types",
                              "--disable-warning=ExperimentalWarning", "tools/timing/gate.ts",
                              str(recorder.folder), "--out", str(out)],
-                            cwd=REPO, capture_output=True, text=True, timeout=120)
+                            cwd=REPO, capture_output=True, encoding="utf-8", timeout=120)
     assert result.returncode == 0, result.stderr + result.stdout
     session = json.loads(out.read_text(encoding="utf-8"))["sessions"][0]
     assert session["frames"] == 600
@@ -806,8 +1029,9 @@ def test_estimate_grows_with_rate_and_axes():
     wide = estimate_bytes_per_hour(period_us=1000, n_axes=16)
     assert slow < fast < wide
     # At 1 kHz the samples, poses and raw lines alone are some hundreds of MB per hour (the
-    # experiment-data design estimated 189 MB per hour for its narrower samples table)
-    assert 189e6 < fast < 2e9
+    # experiment-data design estimated 189 MB per hour for its narrower samples table); what a
+    # session really writes is compared with the estimate in test_link_recording.py
+    assert 189e6 < fast < 3e9
 
 
 def test_preflight_refuses_to_arm_without_room(sim_rig_path, tmp_path, monkeypatch):
@@ -837,6 +1061,33 @@ def test_without_a_sample_period_the_preflight_is_logged_as_skipped(sim_rig_path
     session.abort("test over")
     assert session.preflight is None and session.recording["errors"] == []
     assert "states no sample period, so the free disk space was not checked" in caplog.text
+
+
+def test_a_session_says_once_that_its_disk_is_nearly_full(sim_rig_path, tmp_path, monkeypatch):
+    """While there is time to make room: when a file can no longer be written it is too late."""
+    room, looks = [10 ** 12], []
+    monkeypatch.setattr(writer_module, "LOOK_S", 0)
+    monkeypatch.setattr(shutil, "disk_usage", lambda path: looks.append(path) or
+                        SimpleNamespace(free=room[0]))
+    session = Session()
+    session.configure(sim_rig_path, data_root=tmp_path)
+    session.set_task(TaskSource("declarative", "test-task"))
+    session.arm()
+    session.files.flush_interval_s = 0.01
+    per_hour, said = session.preflight["estimate_bytes_per_hour"], []
+    for minutes in (16, 14):
+        room[0], before = per_hour * minutes // 60 + 1, len(looks)
+        deadline = time.monotonic() + 30
+        while len(looks) < before + 3 and not session.alarms and time.monotonic() < deadline:
+            time.sleep(0.01)
+        said.append(len(session.alarms))
+    time.sleep(0.1)        # for a second one
+    session.abort("test over")
+    assert said == [0, 1]
+    [alarm] = session.alarms
+    assert (alarm["code"], alarm["free_bytes"]) == ("disk_nearly_full", per_hour * 14 // 60 + 1)
+    assert alarm["reason"].startswith(
+        "the data disk is nearly full: it has room for about 14 min more of this session, ")
 
 
 # --- in a session ---------------------------------------------------------------------------------
