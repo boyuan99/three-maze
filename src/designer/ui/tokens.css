@@ -1,0 +1,77 @@
+/* What the scene designer adds to the design tokens of the program (src/ui/tokens.css): the sizes of its own
+   drawings, green for zones and yellow for spawns, and the colours of the 3D view (--scene-*), which
+   src/designer/viewport reads from the page. */
+[data-theme] {
+  --text-state: 18px;          /* states in the graph */
+  --caption: 32px;
+}
+
+[data-theme="light"] {
+  --zone-field: #DDE9DC; --spawn-field: #FBEEC9;
+
+  --scene-floor: #EFEEEA;
+  --scene-top: #FFFFFF;        /* faces up */
+  --scene-x: #FFFFFF;          /* faces left and right */
+  --scene-z: #F4F3F0;          /* faces to the front and back */
+  --scene-hatch: #111111;      /* a pattern's dark parts, at the strength below */
+  --scene-hatch-strength: 0.3;
+  --scene-edge: rgb(17 17 17 / 0.72);
+  --scene-seam: rgb(17 17 17 / 0.16);
+  --scene-shade: rgb(58 54 44 / 0.085);
+  --scene-ghost: rgb(17 17 17 / 0.12);   /* what stood above a cut */
+  --scene-cut-top: #3B3A37;
+  --scene-cut-x: #D8D6D0;
+  --scene-cut-z: #CBC9C2;
+  --scene-pick-top: #C3E3F7;
+  --scene-pick-x: #E9F6FE;
+  --scene-pick-z: #E1F3FE;
+  --scene-pick-hatch: #1F6C9F;
+  --scene-pick-hatch-strength: 0.72;
+  --scene-pick-edge: #1F6C9F;
+  --scene-hover-edge: rgb(31 108 159 / 0.7);
+  --scene-zone: rgb(82 145 88 / 0.13);
+  --scene-zone-edge: rgb(52 101 56 / 0.62);
+  --scene-zone-pick: rgb(31 108 159 / 0.14);
+  --scene-spawn-fill: #FBF3DB;
+  --scene-body: rgb(149 100 0 / 0.32);
+  --scene-light: #956400;
+  --scene-collider: rgb(159 47 45 / 0.75);
+  --scene-walkable: rgb(31 108 159 / 0.12);
+  --scene-grid: rgb(60 56 46 / 0.15);
+  --scene-grid-fine: rgb(60 56 46 / 0.045);
+}
+
+[data-theme="dark"] {
+  --zone-field: #2C4735; --spawn-field: #3A2F14;
+
+  --scene-floor: #38352F;
+  --scene-top: #6A665C;
+  --scene-x: #5A564D;
+  --scene-z: #4E4A42;
+  --scene-hatch: #100F0E;
+  --scene-hatch-strength: 0.62;
+  --scene-edge: rgb(237 235 230 / 0.62);
+  --scene-seam: rgb(237 235 230 / 0.14);
+  --scene-shade: rgb(0 0 0 / 0.26);
+  --scene-ghost: rgb(237 235 230 / 0.13);
+  --scene-cut-top: #B9B5AA;
+  --scene-cut-x: #4A463F;
+  --scene-cut-z: #403D36;
+  --scene-pick-top: #7FB4D3;
+  --scene-pick-x: #447A9C;
+  --scene-pick-z: #3D708F;
+  --scene-pick-hatch: #122B3A;
+  --scene-pick-hatch-strength: 0.92;
+  --scene-pick-edge: #8FC7EA;
+  --scene-hover-edge: rgb(143 199 234 / 0.7);
+  --scene-zone: rgb(130 190 136 / 0.13);
+  --scene-zone-edge: rgb(163 201 166 / 0.62);
+  --scene-zone-pick: rgb(143 199 234 / 0.16);
+  --scene-spawn-fill: #322912;
+  --scene-body: rgb(224 188 108 / 0.32);
+  --scene-light: #E0BC6C;
+  --scene-collider: rgb(235 165 161 / 0.75);
+  --scene-walkable: rgb(143 199 234 / 0.14);
+  --scene-grid: rgb(237 230 214 / 0.12);
+  --scene-grid-fine: rgb(237 230 214 / 0.04);
+}
