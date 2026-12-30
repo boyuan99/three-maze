@@ -63,9 +63,10 @@ export interface V0SceneConfig {
   objects?: V0Object[]
   /**
    * Folder the asset paths are relative to, without a leading slash ('mazes/Hallway04/').
-   * v0.3's scene store sets it when a maze is loaded (src/stores/scenes.js:274): the folder of the
-   * file the Electron dialog returns, relative to the served root (electron/main.js:676-682), else
-   * the JSON's own `basePath` key, else ''.
+   * It is set when a maze is read (src/console/mazes.ts, mazesOf): the
+   * folder of the file the Electron dialog returns, relative to the served root (electron/main.js, the
+   * handler of select-maze-file), else the JSON's own `basePath` key, else ''. For a maze that has its images in it
+   * it is these, base64 by name (src/services/mazeText.ts).
    */
-  _basePath?: string
+  _basePath?: string | Record<string, string>
 }

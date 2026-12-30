@@ -1,6 +1,7 @@
 // DOM-free port of v0.3's experiment-scene construction (src/scenes/serial/PythonCustomScene.vue):
 // the skybox, camera and lights of onMounted (:544-617), the meshes of createSceneFromConfig
-// (:349-450) and the camera rig (:642-667, src/utils/FixedCam.js:4-12, FixedFollowCam.js:4-9).
+// (:349-450) and the camera rig (:642-667, src/utils/FixedCam.js:4-12 and its FixedFollowCam,
+// which followed the player's heading as well and is in the history of the repository only).
 // It builds the same three.js objects in the same order, quirks included (README.md). The caller
 // passes the asset loaders, because three's TextureLoader needs an <img> element; the one deliberate
 // difference is that a skybox that fails to load does not hang the build (README.md, deviation 1).
@@ -37,7 +38,7 @@ export interface V0BuildOptions {
   loaders: V0AssetLoaders
 }
 
-/** The camera's parents: v0.3's FixedFollowCam turns `yaw` and never moves `pitch` */
+/** The camera's parents, as in v0.3: `yaw` follows the player and its heading, `pitch` never moves */
 export interface V0CameraRig {
   yaw: THREE.Object3D
   pitch: THREE.Object3D
@@ -108,7 +109,8 @@ export async function buildV0Scene(config: V0SceneConfig, options: V0BuildOption
     for (const [objectIndex, objConfig] of config.objects.entries()) {
       const name = objConfig.name ?? null
       const label = `object ${objectIndex} (${name ?? 'unnamed'})`
-      if (!objConfig.geometry) throw new TypeError(`${label} has no geometry (v0.3 fails here too, :357)`)
+      // v0.3 fails here too (:357)
+      if (!objConfig.geometry) throw new TypeError(`${label} has no geometry`)
       const geometry = createGeometry(objConfig)
       if (!geometry) {
         diagnostics.push(`${label}: geometry type '${objConfig.geometry.type}' is not supported, skipped`)
@@ -164,7 +166,7 @@ export async function buildV0Scene(config: V0SceneConfig, options: V0BuildOption
 }
 
 /**
- * Places the rig as v0.3 does every frame (:231-240, FixedCam.js:45-47, FixedFollowCam.js:4-9):
+ * Places the rig as v0.3 did every frame (:231-240, FixedCam.js:45-47 and its FixedFollowCam):
  * at the player body's centre plus V0_RIG_HEIGHT, turned by the heading theta (radians, about +y).
  * The camera sits V0_CAMERA_HEIGHT_IN_RIG higher inside the rig.
  */
