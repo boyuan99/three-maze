@@ -1,7 +1,7 @@
 // The collider manifest the scene compiler writes (ADR-0001 R5.5; plan item MOT-08): the
 // partitioned colliders with their sources, the zones, the builder and Rapier versions and the
-// scene's motion settings, plus its hash, which enters every session record (MOT-14). The
-// manifest's types and validator are shared with instantiate() (src/motion/manifest.ts).
+// scene's motion settings, plus its hash, which session records are to hold (plan item MOT-14). The
+// types and the validator are shared with instantiate() (src/motion/manifest.ts).
 import { MANIFEST_FORMAT, MANIFEST_VERSION, validateManifest } from '../../motion/manifest.ts'
 import type { ColliderManifest, ManifestMotion } from '../../motion/manifest.ts'
 import { canonicalJson, sha256Hex } from '../hash.ts'

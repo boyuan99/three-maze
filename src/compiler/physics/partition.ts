@@ -7,8 +7,8 @@
 // scenes are built from boxes only (no walkable ramps, convex hulls or cones in v1.0-rc) and the
 // owner's decision DEC-052 that v1.0-rc supports balls and cylinders as R5.2 allows them:
 //
-// - Each box keeps its full world rotation. v0.3 drops it (src/scenes/serial/
-//   PythonCustomScene.vue:464-468, quirk 1 of src/compat/v0/README.md).
+// - Each box keeps its full world rotation. v0.3 drops it (createPhysicsFromConfig in
+//   src/scenes/serial/PythonCustomScene.vue; quirk 1 of src/compat/v0/README.md).
 // - Sweepable geometry (R5.2): no cuboid extent over 40 units. A box over 40 is split into equal
 //   flush pieces along its local axes, ceil(extent / 40) per axis.
 // - Walkable floors (R5.1): a box whose top face is horizontal (an upright box) is a walkable
@@ -179,6 +179,9 @@ interface Rect {
   b: Vec2
   ha: number
   hb: number
+  /** Half sizes along x and z of the axis-aligned box around it. */
+  hx: number
+  hz: number
 }
 
 interface Box {
@@ -300,7 +303,11 @@ function analyse(solid: BoxSolid, index: number, path: string): Box {
       const l = Math.hypot(v[0], v[2])
       return [v[0] / l, v[2] / l]
     }
-    box.foot = { c: [c[0], c[2]], a: unit(column(m, i)), b: unit(column(m, j)), ha: h[i], hb: h[j] }
+    const a = unit(column(m, i)), b = unit(column(m, j)), ha = h[i], hb = h[j]
+    box.foot = {
+      c: [c[0], c[2]], a, b, ha, hb,
+      hx: ha * Math.abs(a[0]) + hb * Math.abs(b[0]), hz: ha * Math.abs(a[1]) + hb * Math.abs(b[1]),
+    }
     box.top = c[1] + h[vertical]
     box.bottom = c[1] - h[vertical]
     return box
@@ -316,8 +323,8 @@ function analyse(solid: BoxSolid, index: number, path: string): Box {
         + ' degrees of vertical, so give quarter turns exactly'
       : ''
     throw new PartitionError(`${path}.rotation`, `tilted ${shown} degrees from upright, so its `
-      + 'top face is a walkable ramp; walkable ramps are not supported in v1.0-rc (owner decision '
-      + `D12 a; ADR-0001 R5.3, phase 2)${hint}`)
+      + 'top face is a walkable ramp; walkable ramps are not supported yet '
+      + `(docs/movement-and-collision-limits.md)${hint}`)
   }
   const half = up.reduce((sum, y, k) => sum + Math.abs(y) * h[k], 0)
   box.top = c[1] + half
@@ -369,8 +376,8 @@ function analyseRound(solid: RoundSolid, index: number, path: string): Round {
         + `${UPRIGHT_TILT.toPrecision(2)} degrees of vertical or level, so give quarter turns `
         + 'exactly'
       : ''
-    throw new PartitionError(`${path}.rotation`, `${message}; walkable ramps are not supported in `
-      + `v1.0-rc (owner decision D12 a; ADR-0001 R5.3, phase 2)${hint}`)
+    throw new PartitionError(`${path}.rotation`, `${message}; walkable ramps are not supported yet `
+      + `(docs/movement-and-collision-limits.md)${hint}`)
   }
   const stands: number[] = []
   if (a >= WALKABLE) {
@@ -405,6 +412,15 @@ function corners(r: Rect): Vec2[] {
   ])
 }
 
+/**
+ * Whether two footprints are certainly more than SIDE_REACH apart: the axis-aligned boxes around
+ * them are more than twice that apart. It is cheap, so that in a large scene the exact tests below
+ * run for neighbours only.
+ */
+const far = (p: Rect, q: Rect) =>
+  Math.abs(p.c[0] - q.c[0]) > p.hx + q.hx + 2 * SIDE_REACH
+  || Math.abs(p.c[1] - q.c[1]) > p.hz + q.hz + 2 * SIDE_REACH
+
 // Whether two footprints overlap or touch (separating-axis test with tolerance EPS)
 function overlap(p: Rect, q: Rect): boolean {
   for (const n of [p.a, p.b, q.a, q.b]) {
@@ -433,8 +449,9 @@ function circleDistance(p: Rect, centre: Vec2, radius: number): number {
   return Math.max(0, gap - radius)
 }
 
-/** Horizontal distance between two footprints, 0 if they overlap or touch. */
+/** Horizontal distance between two footprints, 0 if they overlap or touch, Infinity if far(). */
 function distance(p: Rect, q: Rect): number {
+  if (far(p, q)) return Infinity
   if (overlap(p, q)) return 0
   // Between disjoint convex polygons: from a corner of one to an edge of the other
   let best = Infinity
@@ -488,18 +505,21 @@ function distinct(values: number[]): number[] {
 }
 
 // Whether the union of the intervals is their bounding box: every cell of the grid their edges
-// make is covered
+// make is covered. Each column of cells is walked upward with the parts in the order of their low
+// ends; once a part begins above the first uncovered cell, so do all later ones.
 function unionIsBox(parts: Interval[]): boolean {
-  const ps = distinct(parts.flatMap((u) => [u.p0, u.p1]))
-  const qs = distinct(parts.flatMap((u) => [u.q0, u.q1]))
-  const covered = (p: number, q: number) => parts.some((u) =>
-    u.p0 - EPS <= p && p <= u.p1 + EPS && u.q0 - EPS <= q && q <= u.q1 + EPS)
-  for (let i = 0; i + 1 < ps.length; i++) {
-    for (let j = 0; j + 1 < qs.length; j++) {
-      if (!covered((ps[i] + ps[i + 1]) / 2, (qs[j] + qs[j + 1]) / 2)) return false
+  const middles = (edges: number[]) => edges.slice(1).map((v, i) => (edges[i] + v) / 2)
+  const ps = middles(distinct(parts.flatMap((u) => [u.p0, u.p1])))
+  const qs = middles(distinct(parts.flatMap((u) => [u.q0, u.q1])))
+  const upward = [...parts].sort((u, v) => u.q0 - v.q0)
+  return ps.every((p) => {
+    let next = 0 // the first uncovered cell of the column
+    for (const u of upward) {
+      if (next === qs.length || u.q0 - EPS > qs[next]) break
+      if (u.p0 - EPS <= p && p <= u.p1 + EPS) while (qs[next] <= u.q1 + EPS) next++
     }
-  }
-  return true
+    return next === qs.length
+  })
 }
 
 // The rotation about +Y that turns +X into (e1x, 0, e1z), with the yaw t: cos t = e1x,
@@ -523,7 +543,7 @@ function merge(members: Box[], notes: string[]): ManifestCollider | null {
   const parts = members.map((b) => inFrame(b.foot as Rect, e1))
   if (parts.some((u) => u === null) || !unionIsBox(parts as Interval[])) {
     notes.push(`${names}: coplanar walkable boxes whose union is not a box, kept as they are `
-      + '(triangle-mesh floors are phase 2: owner decision D12 a, plan item MOT-09)')
+      + '(triangle-mesh floors are not supported yet)')
     return null
   }
   const all = parts as Interval[]
@@ -627,6 +647,7 @@ export function partition(input: PartitionInput): Partition {
       const u = floors[i], v = floors[j]
       if (Math.abs(u.top - v.top) > EPS || Math.abs(u.bottom - v.bottom) > EPS) continue
       const ru = u.foot as Rect, rv = v.foot as Rect
+      if (far(ru, rv) || find(i) === find(j)) continue // apart, or connected already
       const iu = inFrame(ru, ru.a), iv = inFrame(rv, ru.a)
       // footprints not along one frame never form a box with each other; any contact connects
       // them, so that their component stays boxes

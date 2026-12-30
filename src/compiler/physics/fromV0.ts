@@ -76,10 +76,10 @@ export interface V0Solids {
 export function v0Solids(config: V0SceneConfig, options: V0BridgeOptions = {}): V0Solids {
   const physics = v0Physics(config)
   const notes: string[] = []
-  const names = (config.objects ?? []).map((o) => o.name)
+  const uses = new Map<string | undefined, number>()
+  for (const { name } of config.objects ?? []) uses.set(name, (uses.get(name) ?? 0) + 1)
   const idOf = (index: number, name: string | null) => {
-    const usable = name !== null && ID.test(name) && !INDEX_ID.test(name)
-      && names.indexOf(name) === names.lastIndexOf(name)
+    const usable = name !== null && ID.test(name) && !INDEX_ID.test(name) && uses.get(name) === 1
     return usable ? name : `object${index}`
   }
   const solids: Solid[] = []
@@ -89,8 +89,7 @@ export function v0Solids(config: V0SceneConfig, options: V0BridgeOptions = {}): 
     if (s.body === 'dynamic') {
       notes.push(`${label}: a dynamic ${s.shape.kind}, made fixed where v0.3 created it, at `
         + `(${s.position.join(', ')}); in v0.3 it fell under gravity ${physics.gravity[1]}. v1.0 `
-        + 'builds fixed colliders only (ADR-0001, amendment of 2026-10-09, item 5, from plan '
-        + 'decision D11 v), and the maze migrator (TS-10) does the same')
+        + 'builds fixed colliders only (ADR-0001, amendment of 2026-10-09, item 5)')
     }
     const id = idOf(s.objectIndex, s.name)
     if (id !== s.name) notes.push(`${label}: id ${id}`)

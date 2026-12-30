@@ -1,9 +1,9 @@
 // The scene compiler's collider partitioner (src/compiler/physics/partition.ts), its manifest and
 // hash (manifest.ts) and the v0 bridge (fromV0.ts), plan item MOT-08: ADR-0001's Follow-up counts
-// on the shipped mazes, the 40-unit cap and the exemption of walkable floors, merging and where it
-// stops, rotated boxes against the meshes v0.3 draws, the union of the solids kept, balls and
-// cylinders within ADR-0001 R5.2's limits (owner decision DEC-052), rejected input, and the same
-// manifest hash in every run, in Node, in a Vite worker bundle and in Electron's Node.
+// on the shipped mazes, what holds for every maze of public/mazes, the 40-unit cap and the exemption
+// of walkable floors, merging and where it stops, rotated boxes against the meshes v0.3 draws, the
+// union of the solids kept, balls and cylinders within ADR-0001 R5.2's limits, rejected input, and
+// the same manifest hash in every run, in Node, in a Vite worker bundle and in Electron's Node.
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -30,7 +30,7 @@ import type {
 } from '../../../src/motion/manifest.ts'
 import { buildWorkerBundle } from '../motion/workerBundle.ts'
 import type { WorkerBundle } from '../motion/workerBundle.ts'
-import { readMaze, REPO_ROOT, shippedMazes } from '../v0Reference/harness.ts'
+import { allMazes, readMaze, REPO_ROOT, shippedMazes } from '../v0Reference/harness.ts'
 import { buildManifests, ROTATED, ROUND, TURNED } from './partitionChecks.ts'
 import type { ManifestResult, WorkerAnswer } from './partitionChecks.ts'
 
@@ -176,11 +176,6 @@ const HASHES: Record<string, string> = {
 }
 
 describe('the shipped mazes (ADR-0001 Follow-up)', () => {
-  it('are the six mazes the Follow-up counts', () => {
-    expect(mazes.map((m) => m.name)).toEqual(['Example01', 'Hallway01', 'Hallway02', 'Hallway04',
-      'HallwaySerialMigrated', 'Hallway_fog'])
-  })
-
   it('turn the six walls over 40 units into 26 pieces', () => {
     const split: Record<string, Record<string, number>> = {}
     for (const m of mazes) {
@@ -242,40 +237,12 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
     })
   })
 
-  it('cap every sweepable collider at 40; only floors not reachable from the side exceed it', () => {
-    const over: string[] = []
-    for (const m of mazes) {
-      for (const c of manifestOf(m.name).colliders) {
-        if (c.shape.kind === 'ball') {
-          expect(c.shape.radius).toBeLessThanOrEqual(MAX_BALL_RADIUS)
-          expect(c.why).toBe(WHY.ball)
-          continue
-        }
-        const extents = cuboidOf(c).map((h) => 2 * h)
-        if (c.why === WHY.swept || c.why === WHY.piece) {
-          expect(Math.max(...extents)).toBeLessThanOrEqual(MAX_EXTENT)
-        } else {
-          expect([WHY.floor, WHY.mergedFloor]).toContain(c.why)
-        }
-        if (Math.max(...extents) > MAX_EXTENT) over.push(`${m.name}/${c.id}`)
-      }
-    }
-    // ADR-0001 R5.2 caps sweepable geometry; R5.1 exempts a walkable floor that is not reachable
-    // from the side, such as a hallway's floor, which nothing lower borders
+  it("exceed 40 units only with the hallways' floors, which nothing lower borders", () => {
+    const over = mazes.flatMap((m) => cuboids(manifestOf(m.name).colliders)
+      .filter((c) => 2 * Math.max(...cuboidOf(c)) > MAX_EXTENT).map((c) => `${m.name}/${c.id}`))
     expect(over).toEqual(['Hallway01/mainFloor.merged', 'Hallway02/mainFloor.merged',
       'Hallway04/mainFloor.merged', 'HallwaySerialMigrated/mainFloor.merged',
       'Hallway_fog/mainFloor.merged'])
-  })
-
-  it('keep the union of the solids', () => {
-    for (const [i, m] of mazes.entries()) {
-      const { solids } = v0Solids(readMaze(m))
-      const { colliders } = manifestOf(m.name)
-      expectSameUnion(boxesOf(solids), cuboids(colliders), 20_000, 1 + i)
-      // a ball or cylinder is its own collider
-      expect(colliders.filter((c) => c.shape.kind !== 'cuboid').map(placement))
-        .toEqual(solids.filter(isRound).map(placement))
-    }
   })
 
   it("make Example01's dynamic sphere a fixed ball where v0.3 created it, and say so (D11 v)",
@@ -283,25 +250,13 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
       const { notes } = built.get('Example01')!
       expect(notes[0]).toBe('objects[1] (sphere): a dynamic ball, made fixed where v0.3 created '
         + 'it, at (0, 2, 0); in v0.3 it fell under gravity -500. v1.0 builds fixed colliders only '
-        + '(ADR-0001, amendment of 2026-10-09, item 5, from plan decision D11 v), and the '
-        + 'maze migrator (TS-10) does the same')
+        + '(ADR-0001, amendment of 2026-10-09, item 5)')
       expect(manifestOf('Example01').colliders[1]).toEqual({
         id: 'sphere', body: 'fixed', layer: 'world', shape: { kind: 'ball', radius: 0.5 },
         translation: [0, 2, 0], rotation: IDENTITY, enabled: true, sources: ['sphere'],
         why: WHY.ball,
       })
     })
-
-  it('write the builder, the Rapier version and the motion settings', () => {
-    for (const m of mazes) {
-      const manifest = manifestOf(m.name)
-      expect(manifest.builder).toBe(BUILDER)
-      expect(manifest.rapierVersion).toBe(RAPIER_VERSION)
-      expect(manifest.motion).toEqual({ gravity: -981, fall: 'gravity' })
-      expect(manifest.zones).toEqual([])
-      expect(validateManifest(JSON.parse(JSON.stringify(manifest)))).toEqual(manifest)
-    }
-  })
 
   it('build in Rapier: rays with the agent groups hit the analytic faces', async () => {
     await RAPIER.init()
@@ -334,6 +289,52 @@ describe('the shipped mazes (ADR-0001 Follow-up)', () => {
       .toEqual({ id: 'sphere', toi: expect.closeTo(5 - Math.sqrt(0.25 - 0.09), 5) })
     expect(ray([2, 10, 0], [0, -1, 0])).toEqual({ id: 'floor', toi: expect.closeTo(9.95, 5) })
     e.world.free()
+  })
+})
+
+// ---- every maze ----
+
+describe.each(allMazes())('the maze $name', (maze) => {
+  // Built in each test, so that a maze the compiler refuses fails its own tests only
+  const build = () => v0Manifest(readMaze(maze), { rapierVersion: RAPIER_VERSION }).manifest
+
+  it('keeps the union of its solids', () => {
+    const { solids } = v0Solids(readMaze(maze))
+    const { colliders } = build()
+    const boxes = boxesOf(solids)
+    // each point is tested against every box: fewer points for a maze of more than 100
+    const points = Math.min(20_000, Math.ceil(2_000_000 / boxes.length))
+    if (boxes.length) expectSameUnion(boxes, cuboids(colliders), points, 1)
+    // a ball or cylinder is its own collider
+    expect(colliders.filter((c) => c.shape.kind !== 'cuboid').map(placement))
+      .toEqual(solids.filter(isRound).map(placement))
+  })
+
+  it('caps every sweepable collider; only a floor not reachable from the side exceeds 40', () => {
+    // ADR-0001 R5.2 caps sweepable geometry; R5.1 exempts a walkable floor that is not reachable
+    // from the side
+    for (const c of build().colliders) {
+      if (c.shape.kind === 'ball') {
+        expect(c.shape.radius).toBeLessThanOrEqual(MAX_BALL_RADIUS)
+        expect(c.why).toBe(WHY.ball)
+      } else if (c.shape.kind === 'cylinder') {
+        expect(2 * Math.max(c.shape.radius, c.shape.halfHeight)).toBeLessThanOrEqual(MAX_EXTENT)
+        expect(c.why).toBe(WHY.cylinder)
+      } else if (c.why === WHY.swept || c.why === WHY.piece) {
+        expect(2 * Math.max(...cuboidOf(c))).toBeLessThanOrEqual(MAX_EXTENT)
+      } else {
+        expect([WHY.floor, WHY.mergedFloor]).toContain(c.why)
+      }
+    }
+  })
+
+  it('writes the builder, the Rapier version and the motion settings', () => {
+    const manifest = build()
+    expect(manifest.builder).toBe(BUILDER)
+    expect(manifest.rapierVersion).toBe(RAPIER_VERSION)
+    expect(manifest.motion).toEqual({ gravity: -981, fall: 'gravity' })
+    expect(manifest.zones).toEqual([])
+    expect(validateManifest(JSON.parse(JSON.stringify(manifest)))).toEqual(manifest)
   })
 })
 
@@ -399,7 +400,8 @@ describe('rotated boxes', () => {
     const error = thrown(() => v0Manifest(ramp, { rapierVersion: RAPIER_VERSION }))
     expect(error).toBeInstanceOf(PartitionError)
     expect((error as PartitionError).path).toBe('objects[2].rotation')
-    expect((error as Error).message).toMatch(/tilted 11\.459 degrees .* walkable ramp; .*D12 a/)
+    expect((error as Error).message).toMatch(new RegExp('tilted 11\\.459 degrees .* walkable ramp; '
+      + 'walkable ramps are not supported yet \\(docs/movement-and-collision-limits\\.md\\)$'))
     expect((error as Error).message).not.toMatch(/upright only/) // a hint for tiny tilts only
     // up to 30 degrees a face is walkable; beyond it, a wall
     const about = (degrees: number): Quat => {
@@ -468,7 +470,7 @@ describe('partition', () => {
     expect(ids(p)).toEqual(['a', 'b', 'c'])
     expect(p.colliders.every((c) => c.why === WHY.floor)).toBe(true)
     expect(p.notes).toEqual(['a, b, c: coplanar walkable boxes whose union is not a box, kept as '
-      + 'they are (triangle-mesh floors are phase 2: owner decision D12 a, plan item MOT-09)'])
+      + 'they are (triangle-mesh floors are not supported yet)'])
     // boxes of different thickness, or turned by another angle, never form one box
     const thick = partition({ solids: [floorAt('a', [20, 1, 20], 0, 0), floorAt('b', [20, 2, 20], 20, 0)] })
     expect(ids(thick)).toEqual(['a', 'b'])
@@ -710,11 +712,11 @@ describe('balls and cylinders (owner decision DEC-052; ADR-0001 R5.2)', () => {
         + 'counts as upright or lying only if its axis is within 0\\.000081 degrees of vertical '
         + 'or level, so give quarter turns exactly$'))
     expect(messageOf(ramp(20))).toBe('solids[0].rotation: a cylinder tilted 20.000 degrees from '
-      + 'upright, so its top face is a walkable ramp; walkable ramps are not supported in v1.0-rc '
-      + '(owner decision D12 a; ADR-0001 R5.3, phase 2)')
+      + 'upright, so its top face is a walkable ramp; walkable ramps are not supported yet '
+      + '(docs/movement-and-collision-limits.md)')
     expect(messageOf(ramp(80))).toBe('solids[0].rotation: a cylinder whose axis is tilted 10.000 '
       + 'degrees from level, so the top of its side is a walkable ramp; walkable ramps are not '
-      + 'supported in v1.0-rc (owner decision D12 a; ADR-0001 R5.3, phase 2)')
+      + 'supported yet (docs/movement-and-collision-limits.md)')
   })
 
   it("count a ball's and a cylinder's walkable top as ground from which a box's side is reached",
@@ -768,8 +770,7 @@ describe('balls and cylinders (owner decision DEC-052; ADR-0001 R5.2)', () => {
           + '(PythonCustomScene.vue:486-489); its mesh has radiusBottom 3',
         'objects[4] (boulder): a dynamic ball, made fixed where v0.3 created it, at (0, 5, 20); in '
           + 'v0.3 it fell under gravity -500. v1.0 builds fixed colliders only (ADR-0001, '
-          + 'amendment of 2026-10-09, item 5, from plan decision D11 v), and the maze migrator '
-          + '(TS-10) does the same',
+          + 'amendment of 2026-10-09, item 5)',
         "gravity -981, ADR-0001 R3's default; v0.3's ball fell under -500 "
           + '(PythonCustomScene.vue:623)',
         "fall 'gravity': the agent falls off open edges, as v0.3's ball did",
@@ -878,7 +879,7 @@ describe('manifest hash', () => {
     const worker = await bundle.run<WorkerAnswer>(job)
     expect(worker.manifests).toEqual(node)
     expect(worker.versions?.v8).toBe(process.versions.v8)
-  }, 60_000)
+  })
 
   // Electron's own Node runs the V8 the renderer runs (Electron 44.7.0: Node 24.21.0, V8 15.2).
   // The binary is fetched by `npx --no install-electron`, which the javascript CI job does not run.
@@ -894,5 +895,5 @@ describe('manifest hash', () => {
     expect(worker.versions?.electron).toBe('44.7.0')
     expect(worker.versions?.v8).not.toBe(process.versions.v8)
     expect(worker.manifests).toEqual(node)
-  }, 60_000)
+  })
 })
