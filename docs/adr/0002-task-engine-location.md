@@ -1,6 +1,6 @@
 # ADR-0002: Interpret declarative tasks in the motion worker; the Python rig runtime serves devices, supervises and hosts code tasks
 
-- Status: Accepted (2026-10-08); amended 2026-10-09
+- Status: Accepted (2026-10-08); amended 2026-10-09 and 2026-12-25
 - Date: 2026-10-07
 - Deciders: project owner
 - Related: [0001-player-mover.md](0001-player-mover.md), [0003-render-worker-priority.md](0003-render-worker-priority.md)
@@ -63,7 +63,7 @@ A runtime in another language must pass the conformance suite (black-box tests a
 
 **Code tasks** get the same events, action names and timer clock (in lockstep, the same order). They may not sleep, read the wall clock, do input/output or use randomness except the session-seeded `ctx.rng` (seed logged); an abstract-syntax-tree (AST) lint rejects violating Python tasks at load. Reader, writer and watchdog run on their own threads (†new). Each teleport or reset command carries the next epoch, which the worker adopts on applying it; from issuing it, the runtime logs lower-epoch events as stale and never delivers them (†protocol design). Renderer commands carry apply_seq, which the runtime sets to the answered event's seq (†new); the worker applies each after sample max(apply_seq, last processed seq) and logs the seq used.
 
-**Gaps** (†new; amended 2026-10-09). Every seq gap is logged (`gap` column of `samples.tsv`, warning event). With no sample for over T_fault (open), timers stop by construction, the open trial is invalidated and the session faults.
+**Gaps** (†new; amended 2026-10-09 and 2026-12-25). Every seq gap is logged (`gap` column of `samples.tsv`, warning event). With no sample for over T_fault (open), timers stop by construction, the open trial is invalidated and the session faults.
 
 **Amendment 2026-10-09.** Both changes follow the project owner's decision of 2026-10-09 that device firmware is the rig builder's own code, so three-maze specifies what devices send and receive ([device protocol v1](../protocol/device-v1.md)) instead of writing firmware.
 
@@ -71,6 +71,11 @@ A runtime in another language must pass the conformance suite (black-box tests a
 - Gaps: the rule above assumes a device that numbers its samples. For a device that does not, such as today's v0.3 stream read through the `legacy-v0.3` profile, the rig runtime numbers the samples as they arrive, infers gaps from jumps in the device clock where the device sends one, and records the device's guarantee level in every session, so that a paper states which completeness claim its data support (device protocol v1, Guarantee levels). No words of the rule are replaced.
 
 The decision itself (option C) is unchanged.
+
+**Amendment 2026-12-25 (silence).** The watchdog is built (plan item DPR-11), and with it two things are settled that the text above leaves open; the project owner approves them by merging this amendment. The decision itself (option C) is unchanged.
+
+- Gaps: T_fault is 3 s, or 60 sample periods if these are longer. The open trial is invalidated and the valve closed after a third of that, 1 s or 20 periods, so that a device that is back in time costs a trial and not the session ([link protocol v1](../../protocol/v1/SPEC.md#8-samples), S4).
+- Rig runtime: "no worker heartbeat arrives" means that nothing at all is heard of the worker. All that it says comes in one queue, and a heartbeat behind thousands of events of one sample, as when a task passes over its last trials, shows a runtime that is behind and not a silent worker (link protocol v1, B2).
 
 ## Consequences
 
