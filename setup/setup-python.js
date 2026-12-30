@@ -1,7 +1,8 @@
 // Creates the Python virtual environment .venv for the backend and installs the pinned packages
 // into it. Runs as the npm postinstall script; run it again with `node setup/setup-python.js`.
 //
-// The pins (requirements.txt) need Python 3.11 or newer (numpy 2.3); development and CI use 3.12.
+// The pins (requirements.txt) need Python 3.11 to 3.14: numpy 2.3 comes built for these only, and most
+// computers have no compiler to build it for another. Development and CI use 3.12.
 // If the setup fails, it says why in a box at the end of the output and exits with code 1, so
 // `npm install` fails too instead of leaving a .venv without the backend's packages.
 import { fileURLToPath } from 'url'
@@ -13,8 +14,9 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
 
 const MIN_PYTHON = [3, 11]
+const MAX_PYTHON = [3, 14]
 const RECOMMENDED_PYTHON = '3.12'
-const PYTHON_NEEDED = `Python ${MIN_PYTHON.join('.')} or newer (${RECOMMENDED_PYTHON} recommended)`
+const PYTHON_NEEDED = `Python ${MIN_PYTHON.join('.')} to ${MAX_PYTHON.join('.')} (${RECOMMENDED_PYTHON} recommended)`
 
 const venvPath = join(__dirname, '..', '.venv')
 // The interpreter that creates the venv: the first one on PATH
@@ -64,7 +66,9 @@ const run = (command, args, { echo = true } = {}) => new Promise((resolve) => {
   let output = ''
   let child
   try {
-    child = spawn(command, args)
+    // Into a pipe Python writes in the code page of Windows, which lacks the letters of many a folder:
+    // pip then fails
+    child = spawn(command, args, { env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
   } catch (error) {
     resolve({ code: null, output, error })
     return
@@ -99,7 +103,7 @@ const getPythonVersion = async (command, label, hint) => {
 }
 
 const isSupported = ([major, minor]) =>
-  major > MIN_PYTHON[0] || (major === MIN_PYTHON[0] && minor >= MIN_PYTHON[1])
+  major === MIN_PYTHON[0] && minor >= MIN_PYTHON[1] && minor <= MAX_PYTHON[1]
 
 const setupPython = async () => {
   const interpreter = getVenvInterpreter()

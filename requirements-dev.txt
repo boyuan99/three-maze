@@ -8,8 +8,12 @@
 -r requirements.txt
 
 pytest==9.1.1
+pytest-xdist==3.9.0   # the tests in several processes at once (pytest.ini)
 
 # Pulled in by pytest (it also uses colorama on Windows and packaging, pinned in requirements.txt)
 iniconfig==2.3.1
 pluggy==1.6.0
 Pygments==2.21.0
+
+# Pulled in by pytest-xdist
+execnet==2.1.2

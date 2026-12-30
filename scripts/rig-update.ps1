@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Updates three-maze on the rig computer and prints the versions it will run (plan item REL-02).
+Updates three-maze on the rig computer and prints the versions it will run.
 
 .DESCRIPTION
 Run it at the start of every rig visit, from the repository folder, with three-maze closed:
