@@ -15,11 +15,12 @@
 //
 // The port is fixed (DEFAULT_RIG_PORT, or THREEMAZE_RIG_PORT): the windows' origin,
 // http://127.0.0.1:<port>, is then the same at every start, and with it what the pages keep in
-// localStorage (the list pages' scene order). A free port taken at random would give each start a
+// localStorage (the order of the list, for one). A free port taken at random would give each start a
 // new origin and an empty localStorage. If the port is taken, main.js serves on a free one and
 // says so (that start does not see what earlier starts kept).
 //
 // No side effects on require: main.js imports it as an ES module, the harness requires it.
+const { execFile } = require('child_process')
 const crypto = require('crypto')
 const fs = require('fs')
 const http = require('http')
@@ -92,9 +93,15 @@ function manifestOf (files) {
   return files.map(f => `${sha256(f.data)}  ${f.path}\n`).join('')
 }
 
+/** The commit of the checkout that a folder lies in, or null if git cannot tell */
+const commitOf = (folder) => new Promise(resolve => {
+  execFile('git', ['rev-parse', 'HEAD'], { cwd: folder, windowsHide: true }, (error, stdout) => resolve(error ? null : stdout.trim()))
+})
+
 /**
- * Reads a built renderer folder: { root, sha256, files, bytes, manifest, tree }. tree maps each
- * '/'-separated path to its bytes. Throws if the folder has no index.html.
+ * Reads a built renderer folder: { root, sha256, commit, files, bytes, manifest, tree }. commit is that of the
+ * checkout at this moment: these pages stay as they are, whatever is checked out while the program runs. tree maps
+ * each '/'-separated path to its bytes. Throws if the folder has no index.html.
  */
 async function loadRendererDir (root) {
   root = path.resolve(root)
@@ -106,6 +113,7 @@ async function loadRendererDir (root) {
   return {
     root,
     sha256: sha256(manifest),
+    commit: await commitOf(root),
     files: files.length,
     bytes: files.reduce((n, f) => n + f.data.length, 0),
     manifest,

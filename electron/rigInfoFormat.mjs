@@ -1,4 +1,4 @@
-// Turns what scripts/rig-info.cjs collects inside Electron into the rig-information JSON (plan item
+// Turns what scripts/rig-info.cjs and electron/rigInfo.cjs collect inside Electron into the rig-information JSON (plan item
 // REN-1), and derives the facts and warnings the gate and the rendering settings need: is the
 // stimulus display the primary display, do the displays share one refresh rate, which GPU renders,
 // is this a remote-desktop session. Pure: no Electron and no I/O, so Vitest tests it on fixture
@@ -16,8 +16,6 @@ function display (d, primaryId) {
     id: d.id,
     label: d.label ?? '',
     primary: d.id === primaryId,
-    // electron/main.js get-displays (:634) guesses the primary display from this
-    bounds_at_origin: d.bounds?.x === 0 && d.bounds?.y === 0,
     bounds: d.bounds,
     work_area: d.workArea,
     size: d.size,
@@ -44,8 +42,8 @@ function gpuDevice (g) {
 
 /**
  * input: { takenAt, host, displays (screen.getAllDisplays()), primaryId (screen.getPrimaryDisplay().id),
- *   gpuInfo (app.getGPUInfo('basic')), gpuFeatureStatus, webgl ({ default, high_performance, webgl1 }
- *   from a hidden window), versions, system, repo, errors }
+ *   gpuInfo (app.getGPUInfo('basic') or 'complete'), gpuFeatureStatus, webgl ({ default, high_performance,
+ *   webgl1 } from a hidden window), versions, system, repo, errors }
  *
  * @param {{ takenAt: string, host: string, displays?: Array<Record<string, any>>, primaryId: number,
  *   gpuInfo?: any, gpuFeatureStatus?: any, webgl?: Record<string, any> | null,
@@ -60,9 +58,10 @@ export function formatRigInfo (input) {
   const rates = [...new Set(displays.map(d => d.refresh_hz).filter(r => Number.isFinite(r)))].sort((a, b) => a - b)
   const session = input.system?.session ?? null
   const remote = typeof session === 'string' && /^rdp-/i.test(session)
-  const renderers = ['default', 'high_performance', 'webgl1'].map(k => webgl[k]?.renderer).filter(Boolean)
+  // Whoever has not tried WebGL knows with what Chromium itself draws (getGPUInfo('complete')), and the default context is the same
+  const def = webgl.default?.renderer ?? input.gpuInfo?.auxAttributes?.glRenderer
+  const renderers = [def, ...['high_performance', 'webgl1'].map(k => webgl[k]?.renderer)].filter(Boolean)
   const software = renderers.some(r => SOFTWARE_RENDERER.test(r))
-  const def = webgl.default?.renderer
   const high = webgl.high_performance?.renderer
 
   const warnings = []
@@ -71,16 +70,11 @@ export function formatRigInfo (input) {
     warnings.push(`the displays run at different refresh rates (${rates.join(', ')} Hz; primary ${primary?.refresh_hz ?? '?'} Hz): ` +
       'Chromium paces every window by the primary display, so a stimulus display at another rate fails the clock check (ADR-0003 Risks)')
   }
-  const guessed = displays.filter(d => d.bounds_at_origin)
-  if (primary && (guessed.length !== 1 || guessed[0].id !== primary.id)) {
-    warnings.push(`the app's get-displays guesses the primary display from bounds at 0,0 (electron/main.js:634): it would mark ${guessed.map(d => d.id).join(', ') || 'none'}, ` +
-      `but the primary display is ${primary.id}`)
-  }
   if (remote) warnings.push(`remote-desktop session (SESSIONNAME=${session}): frame timing runs on a fallback timer; do not measure over remote desktop`)
   if (software) warnings.push(`WebGL renders in software (${renderers.find(r => SOFTWARE_RENDERER.test(r))})`)
   if (def && high && def !== high) {
     warnings.push(`the default WebGL context renders on "${def}" but a high-performance one on "${high}": a hybrid-GPU computer; ` +
-      'the app uses the default context (REN-3 decides on force_high_performance_gpu)')
+      "v0.3's scenes use the default context, the v1 scene asks for the high-performance one")
   }
   // Chromium lists a GPU once per power preference; Microsoft's adapter is the software renderer
   const hardware = [...new Map(devices.filter(g => g.vendor_id !== '0x1414')
@@ -91,7 +85,7 @@ export function formatRigInfo (input) {
   }
   const aux = input.gpuInfo?.auxAttributes || {}
   if (aux.optimus || aux.amdSwitchable) {
-    warnings.push(`switchable graphics (${aux.optimus ? 'NVIDIA Optimus' : 'AMD switchable'}): a hybrid-GPU computer (REN-3 decides on force_high_performance_gpu)`)
+    warnings.push(`switchable graphics (${aux.optimus ? 'NVIDIA Optimus' : 'AMD switchable'}): a hybrid-GPU computer`)
   }
   for (const [k, v] of Object.entries(webgl)) if (v && v.error) warnings.push(`WebGL ${k}: ${v.error}`)
   for (const e of input.errors || []) warnings.push(e)

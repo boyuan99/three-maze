@@ -235,16 +235,18 @@ describe('the recorder', () => {
     `)
     const { app, contentTracing } = electron()
     const gate = createGateRecorder({ app, contentTracing }, { dir, traceBufferKb: 1024 })
+    // The ended child gets the same time again to exit, which takes it half a second on a busy computer
+    const exitGraceMs = 2000
     const t0 = Date.now()
-    await gate.writeRigInfo(process.execPath, repo, { exitGraceMs: 300 })
+    await gate.writeRigInfo(process.execPath, repo, { exitGraceMs })
     // Resolved only once the child had exited: it was ended after the grace
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(300)
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(exitGraceMs)
     const kinds = events(dir).map(e => e.kind)
     expect(kinds.indexOf('rig-info-ended')).toBeGreaterThan(-1)
     expect(kinds.indexOf('rig-info-ended')).toBeLessThan(kinds.indexOf('rig-info-exited'))
     expect(kinds.indexOf('rig-info-exited')).toBeLessThan(kinds.indexOf('rig-info'))
     const summary = JSON.parse(fs.readFileSync(path.join(dir, 'gate.json'), 'utf8'))
-    expect(summary.rig_info).toMatchObject({ state: 'written', ended: 'still running 300 ms after writing rig-info.json' })
+    expect(summary.rig_info).toMatchObject({ state: 'written', ended: `still running ${exitGraceMs} ms after writing rig-info.json` })
     expect(summary.rig_info.written_ms).toBeLessThanOrEqual(summary.rig_info.exit_ms)
   })
 

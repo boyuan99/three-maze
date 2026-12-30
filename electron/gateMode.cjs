@@ -3,9 +3,10 @@
 // so that each late frame can be attributed (REN-15) and the session judged (docs/timing/
 // gate-analysis.md). Normal sessions record none of it.
 //
-// Switched on by --gate on the command line (npm run rig -- --gate) or THREEMAZE_GATE=1; the bundle
-// goes to --gate-dir=DIR or THREEMAZE_GATE_DIR, by default out/gate/gate-<local date-time>/ in the
-// checkout (git ignores out/). In the bundle:
+// Switched on by --gate on the command line (npm.cmd run rig -- --gate; in PowerShell plain npm keeps
+// the option for itself) or THREEMAZE_GATE=1; the bundle goes to --gate-dir=DIR or
+// THREEMAZE_GATE_DIR, by default out/gate/gate-<local date-time>/ in the checkout (git ignores
+// out/). In the bundle:
 //
 //   trace.json           a Chromium trace (Electron's contentTracing) of the scene window's renderer
 //                        process and the GPU process (TRACE_PROCESSES), categories TRACE_CATEGORIES,
@@ -30,7 +31,7 @@
 //
 // A folder that already holds one of these files is refused (createGateRecorder throws).
 //
-// The trace's size and overhead (README.md, Gate mode): the e2e bench's gate scenario and the stall
+// The trace's size and overhead (docs/gate-mode.md): the e2e bench's gate scenario and the stall
 // suite (test/perf/stall, --trace) measure them; REN-20 measures them again on the full procedure.
 // THREEMAZE_GATE_TRACE_CATEGORIES (comma-separated) and THREEMAZE_GATE_TRACE_PROCESSES (scene,
 // scene-gpu or all) change what is traced, THREEMAZE_GATE_TRACE_BUFFER_KB the buffer.
@@ -46,7 +47,7 @@ const { spawn } = require('child_process')
  * Tasks (toplevel: every task of every thread, with its duration), the renderer's frame timeline
  * (devtools.timeline: animation frames, script, style, layout, paint, garbage collection) and V8.
  * The plan proposed 'gpu' as well; in 20 s of the e2e bench's S1 it was a third of the trace's bytes
- * (README.md, Gate mode), and work in the GPU process shows as the tasks of its threads (toplevel)
+ * (docs/gate-mode.md), and work in the GPU process shows as the tasks of its threads (toplevel)
  */
 const TRACE_CATEGORIES = Object.freeze(['toplevel', 'devtools.timeline', 'v8'])
 /** Which processes are traced: the scene window's renderer and the GPU process (scene-gpu) */

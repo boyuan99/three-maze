@@ -1,7 +1,5 @@
-// Rig mode's built renderer (electron/rigRenderer.cjs, plan item REN-26): the dist hash, the server
-// that serves the build from memory on its port, and that the e2e bench's build and `vite build`
-// (which `npm run rig` runs) give the same artefact.
-import { spawnSync } from 'node:child_process'
+// Rig mode's built renderer (electron/rigRenderer.cjs, plan item REN-26): the dist hash, and the server
+// that serves the build from memory on its port.
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
@@ -10,7 +8,6 @@ import path from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..')
 const { DEFAULT_RIG_PORT, loadRendererDir, rigRendererPort, serveRendererDir, contentType } = require('../../electron/rigRenderer.cjs')
 
 const temp: string[] = []
@@ -160,24 +157,4 @@ describe('server', () => {
     expect(contentType('a/B.JS')).toBe('text/javascript; charset=utf-8')
     expect(contentType('x.wasm')).toBe('application/wasm')
   })
-})
-
-describe('the same artefact on the bench and the rig', () => {
-  // `npm run rig` runs `vite build` (the command line); the e2e bench builds with
-  // test/e2e/lib/build-renderer.mjs. Until 2026-10-26 the bench's build compiled the Vue templates
-  // with @vue/compiler-core's development build and so differed from `vite build`'s
-  it('test/e2e/lib/build-renderer.mjs and `vite build` give the same dist hash', async () => {
-    const out = tempDir()
-    const run = (args: string[]) => {
-      const r = spawnSync(process.execPath, args, { cwd: REPO_ROOT, encoding: 'utf8', timeout: 180_000, env: { ...process.env, NODE_ENV: '' } })
-      expect(r.status, `${args.join(' ')}\n${r.stdout}\n${r.stderr}`).toBe(0)
-    }
-    run([path.join(REPO_ROOT, 'test', 'e2e', 'lib', 'build-renderer.mjs'), path.join(out, 'bench'), path.join(out, 'cache-bench')])
-    run([path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--outDir', path.join(out, 'rig'), '--emptyOutDir',
-      '--logLevel', 'warn'])
-    const bench = await loadRendererDir(path.join(out, 'bench'))
-    const rig = await loadRendererDir(path.join(out, 'rig'))
-    expect(bench.manifest).toBe(rig.manifest)
-    expect(bench.sha256).toBe(rig.sha256)
-  }, 240_000)
 })

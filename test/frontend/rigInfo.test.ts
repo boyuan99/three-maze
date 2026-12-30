@@ -1,7 +1,7 @@
-// Rig-information JSON (scripts/rig-info-format.mjs, plan item REN-1) on fixture display and GPU
+// Rig-information JSON (electron/rigInfoFormat.mjs, plan item REN-1) on fixture display and GPU
 // lists shaped like Electron's screen.getAllDisplays() and app.getGPUInfo('basic').
 import { describe, expect, it } from 'vitest'
-import { describeRigInfo, formatRigInfo, SCHEMA } from '../../scripts/rig-info-format.mjs'
+import { describeRigInfo, formatRigInfo, SCHEMA } from '../../electron/rigInfoFormat.mjs'
 
 interface Bounds { x: number, y: number, width: number, height: number }
 
@@ -58,15 +58,21 @@ describe('rig information', () => {
     expect(info.warnings).toEqual([expect.stringContaining('different refresh rates (60, 144 Hz; primary 60 Hz)')])
   })
 
-  it('names the primary display by its id, also where the app guesses another one from bounds', () => {
+  it('names the primary display by its id, wherever its bounds are', () => {
     // Bounds in DIPs are not always at 0,0 for the primary display (e.g. after a display is removed)
     const info = formatRigInfo(input({
       displays: [display(20, { x: 0, y: 0, width: 1920, height: 1080 }, 60), display(21, { x: -1920, y: 200, width: 1920, height: 1080 }, 60)],
       primaryId: 21
     }))
-    expect(info.displays.find(d => d.primary)?.id).toBe(21)
-    expect(info.displays.map(d => d.bounds_at_origin)).toEqual([true, false])
-    expect(info.warnings).toEqual([expect.stringContaining('it would mark 20, but the primary display is 21')])
+    expect(info.displays.filter(d => d.primary).map(d => d.id)).toEqual([21])
+    expect(info.warnings).toEqual([])
+  })
+
+  it('without a trial of WebGL, as the program has none, the card counts with which Chromium draws', () => {
+    const drawnWith = (gpu: string) => formatRigInfo(input({ webgl: null, gpuInfo: { gpuDevice: [nvidia], auxAttributes: { glRenderer: angle(gpu).renderer } } }))
+    expect(drawnWith('NVIDIA GeForce RTX 5070').facts).toMatchObject({ webgl_renderer: angle('NVIDIA GeForce RTX 5070').renderer, software_rendering: false })
+    expect(drawnWith('Google, SwiftShader').warnings).toEqual([expect.stringMatching(/^WebGL renders in software/)])
+    expect(formatRigInfo(input({ webgl: null })).facts.webgl_renderer).toBeNull()
   })
 
   it('warns about remote desktop, software rendering, several GPUs and hybrid graphics', () => {
@@ -81,9 +87,10 @@ describe('rig information', () => {
     const text = info.warnings.join('\n')
     expect(text).toContain('remote-desktop session (SESSIONNAME=RDP-Tcp#3)')
     expect(text).toContain('the default WebGL context renders on "ANGLE (Intel(R) UHD Graphics 770 Direct3D11 vs_5_0 ps_5_0, D3D11)" ' +
-      'but a high-performance one on "ANGLE (NVIDIA GeForce RTX 5070 Direct3D11 vs_5_0 ps_5_0, D3D11)": a hybrid-GPU computer')
+      'but a high-performance one on "ANGLE (NVIDIA GeForce RTX 5070 Direct3D11 vs_5_0 ps_5_0, D3D11)": a hybrid-GPU computer; ' +
+      "v0.3's scenes use the default context, the v1 scene asks for the high-performance one")
     expect(text).toContain('2 GPUs (NVIDIA 0x2f04, Intel 0xa780)')
-    expect(text).toContain('switchable graphics (NVIDIA Optimus)')
+    expect(info.warnings).toContain('switchable graphics (NVIDIA Optimus): a hybrid-GPU computer')
     expect(text).toContain('WebGL webgl1: webgl not available')
 
     const soft = formatRigInfo(input({ webgl: { default: { renderer: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)' } } }))
