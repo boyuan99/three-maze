@@ -93,31 +93,87 @@ def _validator(tolerant):
     return validator
 
 
+def _inlined(node, file):
+    """A copy of a schema of `file` with what each $ref names in its place."""
+    if isinstance(node, list):
+        return [_inlined(item, file) for item in node]
+    if not isinstance(node, dict):
+        return node
+    node = {key: _inlined(value, file) for key, value in node.items()}
+    if "$ref" not in node:
+        return node
+    name, _, path = node.pop("$ref").partition("#/")
+    target = LINK_SCHEMAS[name or file]
+    for part in path.split("/"):
+        target = target[part]
+    return {**node, "allOf": [*node.get("allOf", []), _inlined(target, name or file)]}
+
+
+def _event_validators():
+    """For each kind of event, a validator that asks what the event schema asks of that kind, for
+    tolerant receivers. The schema as it is written asks about every kind in turn, which takes the
+    runtime about 1 ms an event; this takes a tenth of that. The task sends a dozen events when a
+    trial ends, a reward among them, and all of them are read on the event loop that carries the
+    samples and the heartbeats."""
+    file = "event.schema.json"
+    schema = {key: value for key, value in LINK_SCHEMAS[file].items() if key != "$defs"}
+    message = _relax(_inlined(schema, file))
+    [data] = message["properties"]["data"]["allOf"]
+
+    def asked_of(kind):
+        asked = [(branch["if"]["properties"]["kind"], branch["then"]) for branch in data["allOf"]]
+        return [then for of, then in asked if kind in of.get("enum", [of.get("const")])]
+
+    return {
+        kind: Draft202012Validator({**message, "properties": {
+            **message["properties"], "data": {**data, "allOf": asked_of(kind) or [True]}}})
+        for kind in data["properties"]["kind"]["enum"]
+    }
+
+
+_EVENTS = _event_validators()
+
+
+def _is_event(value):
+    """True only for an event that the schemas accept, properties they do not know aside."""
+    data = value.get("data") if isinstance(value, dict) else None
+    kind = data.get("kind") if isinstance(data, dict) else None
+    return isinstance(kind, str) and kind in _EVENTS and _EVENTS[kind].is_valid(value)
+
+
 def _pointer(parts):
     return "".join(
         "/" + str(part).replace("~", "~0").replace("/", "~1") for part in parts
     )
 
 
+class _NotFinite:
+    """What the schemas see in the place of a number that is not finite: something of no JSON type.
+    Ajv takes such a number for that too (strictNumbers), so both validators report the same, also
+    where a value may have one of several types."""
+
+    def __repr__(self):
+        return "a number that is not finite"
+
+
 def _non_finite(value, path, out):
-    """Numbers that are not finite doubles, anywhere in a value: json.loads turns 1e400 into inf, a
-    dict built in code can hold nan, and an integer beyond the largest double (about 1.8e308) stays
-    an exact int in Python where JSON.parse makes it Infinity. jsonschema's number type admits all
-    three."""
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            out.append(LinkIssue(path, "type", "must be a finite number"))
-    elif isinstance(value, int) and not isinstance(value, bool):
+    """value for the schemas, and in out its numbers that are not finite doubles, wherever they are:
+    json.loads turns 1e400 into inf, a dict built in code can hold nan, and an integer beyond the
+    largest double (about 1.8e308) stays an exact int in Python where JSON.parse makes it Infinity.
+    jsonschema's number type admits all three."""
+    if isinstance(value, list):
+        return [_non_finite(item, f"{path}/{i}", out) for i, item in enumerate(value)]
+    if isinstance(value, dict):
+        return {key: _non_finite(item, path + _pointer([key]), out) for key, item in value.items()}
+    if isinstance(value, (int, float)):
         try:
-            float(value)
-        except OverflowError:
-            out.append(LinkIssue(path, "type", "must be a finite number"))
-    elif isinstance(value, list):
-        for i, item in enumerate(value):
-            _non_finite(item, f"{path}/{i}", out)
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            _non_finite(item, path + _pointer([key]), out)
+            if math.isfinite(value):
+                return value
+        except OverflowError:  # an integer too large for a double
+            pass
+        out.append(LinkIssue(path, "type", "must be a finite number"))
+        return _NotFinite()
+    return value
 
 
 def _tidy(issues):
@@ -128,20 +184,21 @@ def _tidy(issues):
     return [seen[key] for key in sorted(seen)]
 
 
-def link_errors(value, tolerant=False):
+def link_errors(value, tolerant=False, first_only=False):
     """The problems that make value (a parsed message) an invalid link message; [] if valid.
 
     tolerant: ignore properties the schemas do not know.
+    first_only: look no further than the first problem. The schemas are asked about every part of a
+    message, 0.1 ms and more for each, and one of ten thousand wrong poses would take seconds.
     """
     issues = []
-    _non_finite(value, "", issues)
-    # Ajv's type check fails first on a non-finite number and skips that value's other keywords;
-    # jsonschema would also report, say, maximum for inf, so those reports are left out
-    non_finite = {issue.path for issue in issues}
-    for error in _validator(tolerant).iter_errors(value):
-        path = _pointer(error.absolute_path)
-        if path not in non_finite:
-            issues.append(LinkIssue(path, str(error.validator), error.message))
+    checked = _non_finite(value, "", issues)
+    if tolerant and not issues and _is_event(checked):
+        return []
+    for error in _validator(tolerant).iter_errors(checked):
+        issues.append(LinkIssue(_pointer(error.absolute_path), str(error.validator), error.message))
+        if first_only:
+            break
     return _tidy(issues)
 
 

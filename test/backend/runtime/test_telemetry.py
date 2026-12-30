@@ -6,13 +6,17 @@ device's counters, the render host's frames and clock check, the recorder's tria
 Every message the server sends is validated strictly (check_outgoing, rule E4)."""
 import asyncio
 import json
+import selectors
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from test_link import WORLD, client, hello, join, pose, receive, send, serve
+from test_link import (WORLD, client, closed, hello, join, make_session, pose, receive, send,
+                       serve)
 from threemaze.core.records import DeviceSample
+from threemaze.link.server import LinkServer, _Client
 from threemaze.link.telemetry import MAX_WAITING, Telemetry
 from threemaze.link.validate import link_errors
 
@@ -132,24 +136,205 @@ def test_telemetry_snapshot_takes_the_devices_and_the_recorders_counts_and_valid
             return {"crc_errors": 3, "parse_errors": 1, "samples": 9}
 
     class Recorder:
+        files = SimpleNamespace(bytes_on_disk=8192)
+
         def counts(self):
             return {"trials": 4, "rewards_commanded": 3, "rewards_acknowledged": 2}
 
     t = Telemetry()
     t.on_samples(samples(0, 30, 50_000))
     now = samples(0, 30, 50_000)[-1].t_host_ns
-    snapshot = t.snapshot(now, device=Device(), streaming=True, recorder=Recorder(),
-                          pose={"seq": 29, "x": 0.0, "z": -16.752, "yaw": 0.0})
+    here = {"seq": 29, "x": 0.0, "feet_y": 0.0, "z": -16.752, "yaw": 0.0}
+    snapshot = t.snapshot(now + 7_000_900, device=Device(), streaming=True, recorder=Recorder(),
+                          pose=here)
     assert snapshot == {"samples": 30, "sample_rate_hz": 20.0, "seq_gaps": 0, "samples_lost": 0,
-                        "crc_errors": 3, "parse_errors": 1, "device_state": "streaming",
+                        "sample_age_us": 7000, "crc_errors": 3, "parse_errors": 1,
+                        "device_state": "streaming", "bytes_on_disk": 8192,
                         "trials": 4, "rewards_commanded": 3, "rewards_acknowledged": 2,
-                        "frames": 0, "clock_check": "pending",
-                        "pose": {"seq": 29, "x": 0.0, "z": -16.752, "yaw": 0.0}}
+                        "falls": 0, "distance_cm": 0.0, "frames": 0, "clock_check": "pending",
+                        "pose": here}
     assert link_errors(state_message(snapshot)) == []
     t.on_fault()
     assert t.snapshot(now, streaming=True)["device_state"] == "fault"
     assert t.snapshot(now)["device_state"] == "fault"
     assert Telemetry().snapshot(0)["device_state"] == "idle"
+
+
+def test_telemetry_says_once_that_samples_or_frames_no_longer_come():
+    """A second without samples, or 20 sample periods if these are longer, and three with fewer than 10
+    frames; again only once they have come back. Frames count from the render host's ready. After three
+    times as long without samples the ball is lost."""
+    def silent(t, calls):
+        return [(k, name) for k in range(1, calls + 1) for name in t.gone_silent(0.1)]
+
+    t = Telemetry(50_000)
+    assert silent(t, 50) == [(10, "samples"), (30, "ball")]
+    t.on_samples(samples(0, 1, 50_000))
+    t.on_report({"kind": "ready", "time_origin_us": 1})
+    assert silent(t, 19) == [(10, "samples")]
+    t.on_report(frames(*(frame(i, 0) for i in range(10))))
+    assert silent(t, 50) == [(11, "ball"), (30, "frames")]
+    for i in range(3):                                  # too few of them, however often they come
+        t.on_report(frames(*(frame(10 + 3 * i + k, 0) for k in range(3))))
+    assert silent(t, 50) == []
+    t.on_report(frames(frame(19, 0)))
+    assert silent(t, 29) == [] and silent(t, 1) == [(1, "frames")]
+    t.on_report({"kind": "clock", "time_origin_us": 1, "phase": "rolling", "pass": True})
+    t.on_samples(samples(1, 1, 50_000))
+    assert silent(t, 15) == [(10, "samples")]           # another report is no report of frames
+    for period_us, calls in ((None, 10), (1_000, 10), (60_000, 12), (1_000_000, 200)):
+        assert silent(Telemetry(period_us), 700) == [(calls, "samples"), (3 * calls, "ball")]
+
+
+def test_telemetry_says_once_of_every_fall_that_it_goes_on():
+    """By the clock of the ball, and only of one that has gone on for 2 s: an agent that lands, or is put
+    elsewhere, has stopped falling."""
+    t, told = Telemetry(), []
+
+    def goes(*parts):
+        """Each part: how many poses at 20 a second, in which epoch, in the air or not."""
+        for n, epoch, airborne in parts:
+            for _ in range(n):
+                seq = goes.seq = goes.seq + 1
+                t.on_poses("a", [{"seq": seq, "epoch": epoch, "t_dev_us": 50_000 * seq, "x": 0.0,
+                                  "feet_y": 0.0, "z": 0.0, "yaw": 0.0, "contact": False,
+                                  "airborne": airborne}], 0)
+                if t.falls_on():
+                    told.append(seq)
+
+    goes.seq = 0
+    goes((10, 0, False), (40, 0, True), (1, 0, False))          # the first and the 40th are 1.95 s apart
+    assert told == []
+    goes((40, 0, True), (40, 1, True), (10, 1, False))          # a teleport in the middle
+    assert told == []
+    goes((100, 1, True))
+    assert told == [142 + 40]
+    goes((10, 1, False), (41, 1, True))
+    assert len(told) == 2
+
+
+def test_telemetry_a_fall_that_the_task_attends_to_is_no_news():
+    """A task with open edges holds the agent that has fallen, and puts it back after some seconds.
+    One that lets it go in the air has not done that."""
+    t, told = Telemetry(), []
+
+    def goes(first, last, epoch, airborne):
+        for seq in range(first, last):
+            t.on_poses("a", [{"seq": seq, "epoch": epoch, "t_dev_us": 50_000 * seq, "x": 0.0,
+                              "feet_y": 0.0, "z": 0.0, "yaw": 0.0, "contact": False,
+                              "airborne": airborne}], 0)
+            if t.falls_on():
+                told.append(seq)
+
+    def task(kind, epoch, **fields):
+        t.on_event({"kind": kind, "seq": 1, "epoch": epoch, "t_dev_us": 1, "world": "a", **fields}, 0)
+
+    goes(0, 5, 0, True)
+    task("freeze", 0, freeze=True)
+    goes(5, 100, 0, True)
+    task("teleport_applied", 1, spawn="start")
+    task("freeze", 1, freeze=False)
+    goes(100, 110, 1, False)
+    assert told == []
+    goes(110, 115, 1, True)
+    task("freeze", 1, freeze=True)
+    goes(115, 200, 1, True)
+    assert told == []
+    task("freeze", 1, freeze=False)
+    goes(200, 205, 1, True)
+    assert told == [200]
+
+
+def test_telemetry_the_task_is_where_its_events_say():
+    """Each part comes from the event that told it, and the whole is there once an event of the task
+    has come: the motion core alone has events as well."""
+    t = Telemetry()
+
+    def told(kind, world, **fields):
+        t.on_event({"kind": kind, "seq": 1, "epoch": 0, "t_dev_us": 1, "world": world, **fields},
+                   5_000_900)
+        snapshot = t.snapshot(0)
+        assert link_errors(state_message(snapshot)) == []
+        return snapshot.get("task")
+
+    zone = {"zone": "reward", "edge": "enter", "cause": "move"}
+    assert told("zone", "hallway", **zone) is None
+    assert told("task_state", "hallway", state="run") == {"world": "hallway", "state": "run"}
+    run = {"world": "hallway", "state": "run", "trial": 1, "block": "training",
+           "trial_since_us": 5000, "variables": {"laps": 0, "side": "left"}}
+    assert told("trial_start", "hallway", trial=1, block="training",
+                variables={"laps": 0, "side": "left"}) == run
+    assert told("zone", "hallway", **zone) == run
+    # where it puts the agent, and what it gives and counts; not what an operator does of that
+    by = {"source": "operator"}
+    assert told("teleport_applied", "hallway", spawn="north") == {**run, "spawn": "north"}
+    told("teleport_applied", "hallway", spawn="south", **by)
+    told("reward", "hallway", trial=1, duration_ms=70)
+    told("reward", "hallway", trial=1, volume_ul=4.5, **by)
+    run |= {"variables": {"laps": 1, "side": "left"}, "reward": {"duration_ms": 70}}
+    assert told("variables", "hallway", values={"laps": 1}, **by) == {**run, "spawn": "north"}
+    assert told("reward", "hallway", trial=1, volume_ul=3)["reward"] == {"volume_ul": 3}
+    run["reward"] = {"volume_ul": 3}
+    # it switches to another world in the middle of the trial, which goes on
+    away = {**run, "world": "open_field", "spawn": "door"}
+    assert told("world_switch", "hallway", to="open_field", spawn="door", **by) == away
+    # of a zone that is left the world is the old one, and so is that of a trial that began there
+    left = {"event": "exit:reward", "state": "run", "transition": None, "cause": "world_switch"}
+    assert told("task_event", "hallway", **left) == away
+    del away["trial_since_us"]                           # no trial is open between two
+    # what is recorded of the trial has the counts over the last ones, which its end has changed
+    away["variables"] = {"laps": 2, "side": "left"}
+    assert told("trial_end", "hallway", trial=1, block="training",
+                values={"laps": 2, "cue": "dots"}) == away
+    assert told("task_state", "open_field", state="rest") == {**away, "state": "rest"}
+    # the next one is not planned
+    unplanned = {"world": "open_field", "state": "rest", "trial": 2, "trial_since_us": 5000,
+                 "spawn": "door", "variables": {}, "reward": {"volume_ul": 3}}
+    assert told("trial_start", "open_field", trial=2, block=None, variables={}) == unplanned
+    assert told("task_end", "open_field", reason="maxTrials", trial=2) == unplanned
+    # a switch that has kept the agent's place names no spawn. In another world it was then never put on one
+    assert told("world_switch", "open_field", **{"from": "open_field"}, to="open_field") == unplanned
+    del unplanned["spawn"]
+    assert told("world_switch", "open_field", **{"from": "open_field"}, to="hallway") == {
+        **unplanned, "world": "hallway"}
+    # what was told is what was heard: nothing is guessed if an event was lost
+    late = Telemetry()
+    late.on_event({"kind": "trial_end", "world": "attic", "trial": 7, "block": "b"}, 0)
+    assert "task" not in late.snapshot(0)
+    late.on_event({"kind": "timer", "world": "cellar", "edge": "cancel", "timer": "t"}, 0)
+    assert late.snapshot(0)["task"] == {"world": "cellar", "trial": 7, "block": "b"}
+
+
+def test_telemetry_who_holds_the_agent_and_who_keeps_the_screen_black():
+    """Each on their own, as long as they want it so (V5): whoever looks later learns of it too."""
+    t = Telemetry()
+
+    def told(kind, **fields):
+        t.on_event({"kind": kind, "seq": 1, "epoch": 0, "t_dev_us": 1, "world": "a", **fields}, 0)
+        snapshot = t.snapshot(0)
+        assert link_errors(state_message(snapshot)) == []
+        return snapshot["task"].get("held_by"), snapshot["task"].get("black_by")
+
+    by, fade = {"source": "operator"}, {"type": "fade", "motion": "freeze"}
+    assert told("freeze", freeze=True, **by) == (["operator"], None)
+    assert told("display", display="blank", **by) == (["operator"], ["operator"])
+    assert told("freeze", freeze=True) == (["operator", "task"], ["operator"])
+    assert told("display", display="blank") == (["operator", "task"], ["operator", "task"])
+    assert told("freeze", freeze=False, **by) == (["task"], ["operator", "task"])
+    assert told("display", display="on", **by) == (["task"], ["task"])       # so it stays black
+    assert told("world_switch", to="b", spawn="start", transition=fade) == (
+        ["task", "transition"], ["task"])
+    assert told("freeze", freeze=False) == (["transition"], ["task"])
+    assert told("task_event", event="world:switched") == (None, ["task"])
+    assert told("display", display="on") == (None, None)
+    # What a button of the experiment does is the task's own, and the task ends it
+    assert told("freeze", freeze=True, button="hold", **by) == (["task"], None)
+    assert told("display", display="blank", button="hold", **by) == (["task"], ["task"])
+    assert told("freeze", freeze=False) == (None, ["task"])
+    assert told("display", display="on") == (None, None)
+    t.on_event({"kind": "teleport_applied", "seq": 1, "epoch": 1, "t_dev_us": 1, "world": "a",
+                "x": 0, "feet_y": 0, "z": 0, "yaw": 0, "spawn": "goal", "button": "hold", **by}, 0)
+    assert t.snapshot(0)["task"]["spawn"] == "goal"
 
 
 # --- what a monitor receives ----------------------------------------------------------------------
@@ -181,6 +366,7 @@ async def worker(ws):
         return
 
 
+@pytest.mark.usefixtures("before_other_programs")
 @pytest.mark.parametrize("period_us", [50_000, 4_000], ids=["20Hz", "250Hz"])
 def test_telemetry_t1_the_monitor_gets_10hz_with_the_sim_rate_within_1_percent(
         run, sim_rig_data, write_rig, tmp_path, period_us):
@@ -206,21 +392,25 @@ def test_telemetry_t1_the_monitor_gets_10hz_with_the_sim_rate_within_1_percent(
 
     server, state, configured, armed, running = run(main(), timeout=60)
     sent = len(configured) + len(armed) + len(running)
-    every = configured + armed + running
-    by_state = {name: [(t, d) for t, d in every if d["state"] == name]
-                for name in ("configured", "armed", "running")}
-    configured, armed, running = by_state["configured"], by_state["armed"], by_state["running"]
-    assert state["data"]["state"] == "configured" and "telemetry" not in state["data"]
+
+    def in_state(name, messages):
+        return [(t, d) for t, d in messages if d["state"] == name]
+
+    # Not the armed ones of the moment the session starts: its device streams already
+    before = configured + armed
+    configured, armed = in_state("configured", before), in_state("armed", before)
+    running = in_state("running", running)
+    assert state["data"]["state"] == "configured" and state["data"]["telemetry"] == {}
     assert configured and all(d["telemetry"] == {} for _, d in configured)
     assert armed and all(d["telemetry"]["device_state"] == "idle" and
                          d["telemetry"]["samples"] == 0 and
                          d["telemetry"]["clock_check"] == "pending" and "device" in d
                          for _, d in armed)
-    # About 10 Hz: 26 to 34 messages in 3 s, never more than 200 ms apart (a coarse Windows timer
-    # stretches single intervals by a tick, 15.6 ms)
+    # About 10 Hz: 26 to 34 messages in 3 s, never more than 300 ms apart. That none is missing,
+    # which makes a gap of 200 ms, is for the next test, on a clock of its own
     times = [t for t, _ in running]
     gaps = [b - a for a, b in zip(times, times[1:])]
-    assert 26 <= len(running) <= 34 and max(gaps) < 0.2, (len(running), max(gaps))
+    assert 26 <= len(running) <= 34 and max(gaps) < 0.3, (len(running), max(gaps))
     settled = [d["telemetry"] for t, d in running if t - times[0] > 1.2]
     assert settled and all(abs(x["sample_rate_hz"] - rate) <= 0.01 * rate for x in settled), \
         [x["sample_rate_hz"] for x in settled]
@@ -228,8 +418,61 @@ def test_telemetry_t1_the_monitor_gets_10hz_with_the_sim_rate_within_1_percent(
     assert all(x["device_state"] == "streaming" for x in settled)
     assert (last["crc_errors"], last["parse_errors"], last["seq_gaps"]) == (0, 0, 0)
     assert last["samples"] >= 2 * rate and last["pose"]["seq"] <= last["samples"]
+    assert not any("task" in x for x in settled)         # a session without a task
     assert [x["samples"] for x in settled] == sorted(x["samples"] for x in settled)
-    assert server.telemetry_sent >= sent
+    assert server.telemetry_sent >= sent - 2             # armed and running came with it as well
+
+
+class OwnClock(asyncio.SelectorEventLoop):
+    """An event loop that does not wait: its clock moves on to the next timer."""
+
+    class Selector(selectors.SelectSelector):
+        def select(self, timeout=None):
+            self.loop.now += max(timeout or 0.0, 0.0)
+            return super().select(0)
+
+    def __init__(self):
+        self.now = 0.0
+        selector = self.Selector()
+        selector.loop = self
+        super().__init__(selector)
+        self._clock_resolution = 1e-9  # a timer runs when it is due, not within a tick of Windows
+
+    def time(self):
+        return self.now
+
+
+def test_telemetry_t1_every_client_gets_a_message_each_100_ms(sim_rig_path, tmp_path):
+    """To the millisecond, however busy the computer is. After the loop was held up for longer than
+    that, two messages go out at once and no more, and the 100 ms count from there. A client that
+    still has not taken one misses the next."""
+    async def main():
+        loop = asyncio.get_running_loop()
+        server = LinkServer(check_outgoing=True)
+        server.attach(make_session(sim_rig_path, tmp_path, loop), world=WORLD)
+        got = {"quick": [], "slow": []}
+
+        def client(name, takes_s):
+            async def send(frame):
+                assert json.loads(frame)["data"]["telemetry"] == {}
+                got[name].append(round(loop.time() * 1000))
+                if takes_s:
+                    await asyncio.sleep(takes_s)
+
+            server.clients[name] = _Client(SimpleNamespace(send=send), name, "monitor", {})
+
+        client("quick", 0)
+        client("slow", 0.15)
+        pacing = asyncio.create_task(server._send_telemetry())
+        await asyncio.sleep(0.55)
+        loop.now = 0.87
+        await asyncio.sleep(0.25)
+        pacing.cancel()
+        return got
+
+    with asyncio.Runner(loop_factory=OwnClock) as runner:
+        assert runner.run(main()) == {"quick": [100, 200, 300, 400, 500, 870, 870, 970, 1070],
+                                      "slow": [100, 300, 500, 870, 1070]}
 
 
 def test_telemetry_device_faults_render_reports_trials_and_rewards(run, sim_rig_data, write_rig,
@@ -257,13 +500,14 @@ def test_telemetry_device_faults_render_reports_trials_and_rewards(run, sim_rig_
         await send(ws, clock)
         recorder = session.recorder
         stamp = {"seq": 5, "epoch": 0, "t_dev_us": 24_000}
-        recorder.event("task", "trial_start", data={"trial": 0}, **stamp)
+        recorder.event("task", "trial_start", data={"trial": 0}, world=WORLD, **stamp)
         recorder.command({"src": "runtime", "kind": "request", "cmd_id": 1, "action": "reward",
                           "width_us": 70_000})
         recorder.command({"src": "device", "kind": "outcome", "cmd_id": 1, "outcome": "done"})
         recorder.command({"src": "runtime", "kind": "request", "cmd_id": 2, "action": "reward",
                           "width_us": 70_000})
-        recorder.event("task", "trial_end", data={"trial": 0, "outcome": "rewarded"}, **stamp)
+        recorder.event("task", "trial_end", data={"trial": 0, "outcome": "rewarded"}, world=WORLD,
+                       **stamp)
         running = await telemetry_messages(monitor, 1.0)
         await asyncio.to_thread(session.stop)
         await asyncio.wait_for(task, 10)
@@ -298,11 +542,12 @@ def test_telemetry_a_client_that_does_not_read_misses_telemetry_instead_of_pilin
         watcher.ws.send = telemetry_stuck
         got = await telemetry_messages(reading, 0.5)
         skipped, in_flight = watcher.telemetry_skipped, watcher.telemetry
+        # Both read again, or the end would wait for the time limits of clients that do not
+        ends = [asyncio.create_task(closed(ws)) for ws in (stuck, reading)]
         await asyncio.to_thread(session.abort, "test over")
         await asyncio.wait_for(server.finished.wait(), 5)
         await asyncio.wait_for(server.close(), 10)
-        for ws in (stuck, reading):
-            await ws.close()
+        assert await asyncio.gather(*ends) == [1001, 1001]
         return got, skipped, in_flight
 
     got, skipped, in_flight = run(main(), timeout=30)

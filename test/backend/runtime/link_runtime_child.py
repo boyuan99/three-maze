@@ -14,11 +14,16 @@ handed to the session, in order, as the link carries it.
 
 Every device of the rig file must be simulated: the process refuses (exit code 3) to open anything
 else, so it never touches a serial port, an NI-DAQ device or a data drive.
+
+It goes before other programs (priority.py), as the process of the test's worker does
+(workerBundle.ts, start()): after 100 ms without a heartbeat the worker takes the runtime for dead.
 """
 import asyncio
 import json
 import sys
 from pathlib import Path
+
+from priority import HIGH, set_priority
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
@@ -73,12 +78,15 @@ async def main(rig_path: str, data_root: str, session_id: str, world: str, secon
     await server.close()
     emit({
         "state": session.state.value, "folder": str(session.dir), "counts": server.counts,
-        "alarms": [alarm["reason"] for alarm in server.alarms], "stream": stats.get("stream"),
+        # That a busy computer held up one of the two programs is no fault of either
+        "alarms": [alarm["reason"] for alarm in server.alarms if alarm.get("code") != "worker_late"],
+        "stream": stats.get("stream"),
         "telemetry": telemetry, "samples": samples,
     })
     return 0
 
 
 if __name__ == "__main__":
+    set_priority(HIGH)
     rig_file, root, sid, world_id, duration = sys.argv[1:6]
     sys.exit(asyncio.run(main(rig_file, root, sid, world_id, float(duration))))

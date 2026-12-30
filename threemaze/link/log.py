@@ -1,48 +1,44 @@
 """The link log: <session>/link.jsonl (plan item DPR-06b).
 
 One JSON object per line, in the order things happened on the link: every message a client sent
-except heartbeats (pose.batch, event, render.report, error, hello), each with the session clock at
-its receipt (t_ns), the client's name and, for events, whether it was stale; what the runtime
-decided (welcome, refusals with their close codes, errors it sent, alarms, the poses still missing
-at the session's end, messages that could not be recorded); and a summary of the samples sent when
-the stream ends. Floats are written in their shortest round-trip form, so every value reads back
-as received. Until the session has a folder (it gets one when armed), records are kept in memory
-and written first. The session's data files are the recorder's (threemaze/record): the link server
-hands it the same messages, and this log is the protocol's own record of them; v0.3 kept no record
-of a pose that did not come with a frame.
+except heartbeats (pose.batch, event, render.report, error, command, ack, and hello without its
+tokens), each with the session clock at its receipt (t_ns), the client's name, for events whether it
+was stale and for commands the id under which the motion client got it; what the runtime decided
+(welcome, refusals with their close codes, errors it sent, alarms, the poses still missing at the
+session's end, messages that could not be recorded); and a summary of the samples sent when the
+stream ends. Floats are written in their shortest round-trip form, so every value reads back as
+received. Until the session has a folder (it gets one when armed), records are kept in memory and
+written first. The session's writer thread writes them (threemaze/record/writer.py), so a disk that
+hangs or fails holds up neither the event loop nor the connection. The recorder gets the same
+messages for the session's data files. Of a batch of poses or frames that is recorded there, this
+log says only when it was sent, how many there were and the first and last number.
 """
 import json
-import threading
-import time
-from pathlib import Path
 from typing import Any
 
-FLUSH_EVERY_S = 1.0
+FILE = "link.jsonl"
 
 
 class LinkLog:
-    def __init__(self) -> None:
-        self.path: Path | None = None
-        self._fh = None
-        self._pending: list[str] = []
-        self._lock = threading.Lock()
-        self._flushed = time.monotonic()
-        self.records = 0
+    """The log of one session. Used on the link server's event loop only."""
 
-    def open(self, path: Path) -> None:
-        """Write to path from now on (appending), with the records kept so far first."""
-        with self._lock:
-            if self._fh is not None:
-                return
-            path.parent.mkdir(parents=True, exist_ok=True)
-            self.path = path
-            self._fh = open(path, "a", encoding="utf-8", newline="\n")
+    def __init__(self) -> None:
+        self._files: Any = None
+        self._pending: list[str] = []
+        self._closed = False
+
+    def open(self, files: Any) -> None:
+        """Write through files, the session's FileWriter, from now on, with the records kept so far
+        first."""
+        if self._files is None:
+            self._files = files
             for line in self._pending:
-                self._fh.write(line)
+                files.put(FILE, line)
             self._pending.clear()
-            self._fh.flush()
 
     def write(self, t_ns: int, event: str, **fields: Any) -> None:
+        if self._closed:
+            return
         record = {"t_ns": t_ns, "event": event, **fields}
         try:
             line = json.dumps(record, allow_nan=False, separators=(",", ":"), ensure_ascii=False)
@@ -50,23 +46,12 @@ class LinkLog:
             line = json.dumps({"t_ns": t_ns, "event": event, "unloggable": repr(fields)[:4000]},
                               separators=(",", ":"), ensure_ascii=False)
         line += "\n"
-        with self._lock:
-            self.records += 1
-            if self._fh is None:
-                self._pending.append(line)
-                return
-            self._fh.write(line)
-            if time.monotonic() - self._flushed >= FLUSH_EVERY_S:
-                self._fh.flush()
-                self._flushed = time.monotonic()
-
-    def flush(self) -> None:
-        with self._lock:
-            if self._fh is not None:
-                self._fh.flush()
+        if self._files is None:
+            self._pending.append(line)
+        else:
+            self._files.put(FILE, line)
 
     def close(self) -> None:
-        with self._lock:
-            if self._fh is not None:
-                self._fh.close()
-                self._fh = None
+        """The end of the session is through on the link, and the session closes its files next:
+        nothing more is logged."""
+        self._closed = True

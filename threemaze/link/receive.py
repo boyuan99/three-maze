@@ -1,16 +1,20 @@
 """Reading what a client sends (link protocol v1, protocol/v1/SPEC.md sections 4.4 and 12).
 
 read_frame() parses one WebSocket frame and checks it as a tolerant receiver (E5): unknown
-properties are ignored, anything else the schemas forbid is reported (validate.py). The two
-messages a motion client sends most often, heartbeat (every 20 ms) and pose.batch (about every
-20 ms, up to 1000 poses), take a fast path: a direct check of exactly the fields of their schemas,
-which accepts only messages the schemas accept and hands everything else to the full validator
-(about 0.1 ms per pose with jsonschema, which would hold up the samples on the same event loop).
-A test holds the fast path to the full validator on the protocol's examples and their mutations.
+properties are ignored, anything else the schemas forbid is reported (validate.py). A command alone
+is checked strictly (O1): an action of which a part was ignored would be another than was asked for.
+The messages a motion client sends often, heartbeat and pose.batch (about every 20 ms) and
+render.report frames (every second, a record per frame), take a fast path: a direct check of exactly
+the fields of their schemas, which accepts only messages the schemas accept and hands everything
+else to the full validator (0.1 to 0.2 ms per pose or frame, which would hold up the samples and
+heartbeats on the same event loop). A test holds it to the validator on the protocol's examples and
+their mutations. For the same reason the validator looks no further than the first problem, and is
+not asked about a message that its sender may not send: any program can connect (C8).
 """
 import json
 import math
 import re
+from collections.abc import Container
 from typing import Any
 
 from .validate import (LINK_MESSAGE_TYPES, LINK_SCHEMAS, LinkIssue, _parse_int, _reject_constant,
@@ -24,7 +28,22 @@ EVENT_KINDS = frozenset(
 REPORT_KINDS = frozenset(
     LINK_SCHEMAS["render.report.schema.json"]["$defs"]["data"]["properties"]["kind"]["enum"])
 _POSE_KEYS = frozenset(LINK_SCHEMAS["pose.batch.schema.json"]["$defs"]["pose"]["properties"])
+_FRAME = LINK_SCHEMAS["render.report.schema.json"]["$defs"]["frame"]
+_FRAME_REQUIRED = frozenset(_FRAME["required"])
 _ENVELOPE = frozenset(("type", "t", "data"))
+
+
+def _maximum(schema: dict) -> int:
+    """The maximum of a field whose schema, or the common type it names, is an integer from 0 up."""
+    if "$ref" in schema:
+        schema = LINK_SCHEMAS["common.schema.json"]["$defs"][schema["$ref"].rpartition("/")[2]]
+    if schema.get("type") != "integer" or schema.get("minimum") != 0:
+        raise ValueError(f"the fast path checks integers from 0 up only, not {schema}")
+    return schema["maximum"]
+
+
+#: The largest value of each field of a frame record
+_FRAME_MAX = {name: _maximum(schema) for name, schema in _FRAME["properties"].items()}
 
 
 def _uint(value: Any, high: int = MAX_INT) -> bool:
@@ -79,24 +98,57 @@ def pose_batch_ok(message: dict) -> bool:
     return True
 
 
-_FAST = {"heartbeat": heartbeat_ok, "pose.batch": pose_batch_ok}
+def frames_ok(message: dict) -> bool:
+    """True only for a render.report of kind frames its schema accepts, with no property it does
+    not name."""
+    if message.keys() != _ENVELOPE or not _uint(message["t"]):
+        return False
+    data = message["data"]
+    if type(data) is not dict or data.keys() != {"kind", "time_origin_us", "world", "frames"}:
+        return False
+    if data["kind"] != "frames" or not _uint(data["time_origin_us"]):
+        return False
+    world, frames = data["world"], data["frames"]
+    if type(world) is not str or not _ID.search(world):
+        return False
+    if type(frames) is not list or not 1 <= len(frames) <= 1000:
+        return False
+    for frame in frames:
+        if type(frame) is not dict or not frame.keys() >= _FRAME_REQUIRED:
+            return False
+        for name, value in frame.items():
+            if type(value) is not int or not 0 <= value <= _FRAME_MAX.get(name, -1):
+                return False
+    return True
 
 
-def read_frame(frame: str | bytes) -> tuple[Any, list[LinkIssue]]:
-    """(value, []) for a valid message; (value, issues) otherwise, where value is the parsed JSON
-    (None if the frame is not JSON text), so that the caller can tell an unknown type or kind
-    (E5) from a malformed message (Q2)."""
+_FAST = {"heartbeat": heartbeat_ok, "pose.batch": pose_batch_ok, "render.report": frames_ok}
+
+
+def read_frame(frame: str | bytes,
+               allowed: Container[str] = LINK_MESSAGE_TYPES) -> tuple[Any, list[LinkIssue]]:
+    """(value, []) for a valid message; (value, [the first problem]) otherwise, where value is the
+    parsed JSON (None if the frame is not JSON text), so that the caller can tell an unknown type or
+    kind (E5) from a malformed message (Q2). allowed: the types that the sender may send; a message
+    of another of the protocol's types comes back unchecked, without a problem."""
     if not isinstance(frame, str):
         return None, [LinkIssue("", "json", "a binary frame: every message is a text frame")]
+    try:
+        return _read_text(frame, allowed)
+    except RecursionError:  # about a thousand arrays or objects inside each other
+        return None, [LinkIssue("", "json", "nested too deeply to be read")]
+
+
+def _read_text(frame: str, allowed: Container[str]) -> tuple[Any, list[LinkIssue]]:
     try:
         value = json.loads(frame, parse_constant=_reject_constant, parse_int=_parse_int)
     except ValueError as err:          # json.JSONDecodeError is a ValueError
         return None, [LinkIssue("", "json", f"not JSON: {err}")]
-    if type(value) is dict:
-        fast = _FAST.get(value.get("type"))
-        if fast is not None and fast(value):
-            return value, []
-    return value, link_errors(value, tolerant=True)
+    kind = value.get("type") if type(value) is dict else None
+    if kind in LINK_MESSAGE_TYPES and (
+            kind not in allowed or kind in _FAST and _FAST[kind](value)):
+        return value, []
+    return value, link_errors(value, tolerant=kind != "command", first_only=True)[:1]
 
 
 def unknown_kind(value: Any) -> str | None:

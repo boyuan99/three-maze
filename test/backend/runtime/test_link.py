@@ -8,6 +8,7 @@ these tests never touch the end-to-end bench's fixed ports.
 """
 import asyncio
 import copy
+import gc
 import json
 import re
 import time
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import pytest
 from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
 
 import threemaze.link.server as link_server
 from fakeports import VirtualSimPort
@@ -23,9 +24,9 @@ from threemaze.core.records import DeviceSample, StreamFault
 from threemaze.devices.sim import SimDevice, config_from_entry
 from threemaze.devices.simulated import SimulatedDevice
 from threemaze.link import LinkServer
-from threemaze.link.receive import heartbeat_ok, pose_batch_ok, read_frame
+from threemaze.link.receive import frames_ok, heartbeat_ok, pose_batch_ok, read_frame
 from threemaze.link.server import text
-from threemaze.link.validate import link_errors
+from threemaze.link.validate import LINK_SCHEMAS, link_errors
 from threemaze.runtime import Session, TaskSource
 
 REPO = Path(__file__).resolve().parents[3]
@@ -51,20 +52,27 @@ def hello(role="motion", session=SESSION, version="1.0", rid="h1"):
 
 
 def client(url, **options):
-    return connect(url, proxy=None, compression=None, ping_interval=None, **options)
+    """A client that takes what the server sends, also while the test does not read it. By default
+    websockets stops reading the socket at 16 waiting messages, that is after 0.3 s of heartbeats;
+    the server's close and the client's own then wait for their time limits, 12 s together."""
+    return connect(url, **{"proxy": None, "compression": None, "ping_interval": None,
+                           "max_queue": None, **options})
 
 
 async def receive(ws, *, skip=("heartbeat",), timeout=5.0, validate=True, telemetry=False):
-    """The next message the runtime sent, not of a type in skip, and not a session.state with
-    telemetry (sent every 100 ms, test_telemetry.py) unless telemetry; strictly valid (E4)."""
+    """The next message the runtime sent, not of a type in skip, and not a session.state that says
+    no other state than the one before it on this connection (sent every 100 ms with telemetry,
+    test_telemetry.py) unless telemetry; strictly valid (E4)."""
     while True:
         message = json.loads(await asyncio.wait_for(ws.recv(), timeout))
         if validate:
             assert link_errors(message) == [], (message, link_errors(message))
         if message["type"] in skip:
             continue
-        if not telemetry and message["type"] == "session.state" and "telemetry" in message["data"]:
-            continue
+        if message["type"] == "session.state":
+            before, ws.state_said = getattr(ws, "state_said", None), message["data"]["state"]
+            if not telemetry and before == ws.state_said:
+                continue
         return message
 
 
@@ -128,6 +136,15 @@ def link_log(session):
 
 # --- handshake (rules C1-C5) --------------------------------------------------------------------
 
+@pytest.mark.parametrize("name, wanted", [
+    ("three-rooms", "three-rooms"), ("3-rooms", "x_3-rooms"), ("3 rooms", "x_3_rooms"),
+    ("maze (2)", "x_maze__2_"), ("K\u00e4fig", "x_K_fig"), ("\U0001f42d", "x__"),
+    ("a.py", "x_a_py"), ("m" * 64, "m" * 64), ("m" * 65, "x_" + "m" * 62)])
+def test_link_c4_an_experiment_of_any_name_has_an_id(name, wanted):
+    """The same names and ids as in test/frontend/motion/worker.test.ts: the two sides must agree."""
+    assert link_server.experiment_id(name) == wanted and link_server._ID.search(wanted)
+
+
 def test_link_c1_no_hello_within_the_limit_closes_with_4000(run, sim_rig_path, tmp_path):
     async def main():
         server, _ = await serve(sim_rig_path, tmp_path, hello_timeout_s=0.2)
@@ -143,9 +160,10 @@ def test_link_c1_no_hello_within_the_limit_closes_with_4000(run, sim_rig_path, t
     json.dumps({"type": "heartbeat", "t": 1, "data": {"n": 0}}),   # a valid message, not hello
     "not json at all",
     json.dumps({"type": "telemetry.v2", "t": 1, "data": {}}),     # a later version's type
+    json.dumps({"type": {}, "t": 1, "data": {}}),                  # a type that is no string
     json.dumps({**hello(), "data": {**hello()["data"], "role": "renderer"}}),
     b"\x00\x01",                                                   # a binary frame
-], ids=["heartbeat", "not-json", "unknown-type", "bad-role", "binary"])
+], ids=["heartbeat", "not-json", "unknown-type", "type-not-a-string", "bad-role", "binary"])
 def test_link_c1_anything_before_hello_gets_bad_message_then_4000(run, sim_rig_path, tmp_path,
                                                                   first):
     async def main():
@@ -215,6 +233,34 @@ def test_link_c3_one_motion_client_per_session_and_of_that_session(run, sim_rig_
         "the motion client closed its connection (1000) while the session is configured"]
 
 
+@pytest.mark.parametrize("code, reason, said", [
+    (1000, "the render host could not start: no WebGL",
+     "1000: the render host could not start: no WebGL"),
+    (4008, "", "4008")])
+def test_link_the_reason_a_motion_client_gives_when_it_leaves_is_kept(run, sim_rig_path, tmp_path,
+                                                                      code, reason, said):
+    """The motion worker says why it closes its connection; nothing else in the session folder
+    does."""
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path)
+        await asyncio.to_thread(session.arm)
+        ws, _, _ = await join(server.url)
+        await ws.close(code, reason)
+        while not server.alarms:
+            await asyncio.sleep(0.01)
+        await asyncio.to_thread(session.abort, "test over")
+        await server.close()
+        return server, session
+
+    server, session = run(main())
+    assert server.alarms[0]["reason"] == (
+        f"the motion client closed its connection ({said}) while the session is armed")
+    [record] = [r for r in link_log(session) if r["event"] == "closed"]
+    assert (record["close_code"], record["close_reason"]) == (code, reason)
+    alarm = json.loads((session.dir / "session.json").read_text(encoding="utf-8"))["alarms"][0]
+    assert (alarm["data"]["close_code"], alarm["data"]["close_reason"]) == (code, reason)
+
+
 def test_link_c4_c5_welcome_session_state_and_heartbeats(run, sim_rig_path, tmp_path):
     async def main():
         server, session = await serve(sim_rig_path, tmp_path)
@@ -253,6 +299,231 @@ def test_link_c4_c5_welcome_session_state_and_heartbeats(run, sim_rig_path, tmp_
     assert final["data"]["state"] == "aborted" and final["data"]["reason"] == "test over"
     hello_logged = [r for r in server.link_log._pending if '"event":"hello"' in r]
     assert any('"rapier3d-compat":"0.14.0"' in r for r in hello_logged)  # C5: versions kept
+
+
+# --- whose pages may connect, and what a client can take (rules C7, C8) ---------------------------
+
+TOKEN = "0123456789abcdef0123456789abcdef"
+
+
+def test_link_c8_the_limits_are_those_of_the_protocol():
+    assert (link_server.MAX_CONNECTIONS, link_server.MAX_LOOKING_ON, link_server.MAX_MESSAGE,
+            link_server.MAX_MOTION_MESSAGE, link_server.TURN_S) == (32, 8, 8192, 1024**2, 1 / 50)
+
+
+async def look_on(server, **more):
+    message = hello(role="monitor", rid="m1")
+    message["data"].update(more)
+    return (await join(server.url, message))[0]
+
+
+@pytest.mark.parametrize("origin, status", [
+    (None, 101), ("file://", 101), ("http://localhost:5173", 101), ("http://127.0.0.1:8080", 101),
+    ("https://[::1]", 101), ("null", 403), ("https://example.org", 403),
+    ("http://localhost.example.org", 403), ("http://127.0.0.1:5173.example.org", 403),
+    ("http://192.168.1.5:5173", 403)])
+def test_link_c7_only_the_pages_of_this_computer_are_let_in(run, sim_rig_path, tmp_path, caplog,
+                                                            origin, status):
+    """Electron's windows have a file: address, or one of this computer that a server of three-maze
+    has given them. One line of the log says whose page was refused."""
+    async def main():
+        server, _ = await serve(sim_rig_path, tmp_path)
+        try:
+            ws, _, _ = await join(server.url, hello(role="monitor"), origin=origin)
+            await ws.close()
+            answer = 101
+        except InvalidStatus as exc:
+            answer = exc.response.status_code
+        await server.close()
+        return answer
+
+    assert run(main()) == status
+    lines = [r for r in caplog.records if r.name.startswith("websockets.server")]
+    assert [(r.getMessage(), r.exc_info) for r in lines] == ([] if status == 101 else [
+        (f"opening handshake failed: invalid Origin header: {origin}", None)])
+
+
+def test_link_c8_a_message_is_not_longer_than_it_can_have_to_be(run, sim_rig_path, tmp_path):
+    """The motion client's reports are longer than anything that a monitor has to say, and its
+    hello is not. What is too long is not read, and so in no log."""
+    def note(size):
+        text = json.dumps({"type": "later", "t": 1, "id": "n", "data": ""})
+        return text.replace('""', '"' + "x" * (size - len(text)) + '"')
+
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path)
+        monitor = await look_on(server)
+        await monitor.send(note(link_server.MAX_MESSAGE))
+        answer = await receive(monitor)
+        await monitor.send(note(link_server.MAX_MESSAGE + 1))
+        codes = [await closed(monitor)]
+        async with client(server.url) as ws:
+            await ws.send(note(link_server.MAX_MESSAGE + 1))
+            codes.append(await closed(ws))
+        ws, _, _ = await join(server.url)
+        await send(ws, {"type": "pose.batch", "t": 1, "data": {
+            "world": WORLD, "poses": [pose(seq) for seq in range(1000)]}})
+        await ws.send("flush")
+        await receive(ws)
+        logged = [len(line) for line in server.link_log._pending if "later" in line]
+        await ws.close()
+        await server.close()
+        return answer, codes, server, logged
+
+    answer, codes, server, logged = run(main())
+    assert answer["data"]["code"] == "unknown_type" and codes == [1009, 1009]
+    assert server.counts["poses"] == 1000 and len(logged) == 1
+
+
+def test_link_c8_a_connection_too_many_is_dropped(run, sim_rig_path, tmp_path):
+    """Also of those that have not said anything. They have as long to ask for a WebSocket as for
+    the hello after it (C1), and there is room again."""
+    async def main():
+        server, _ = await serve(sim_rig_path, tmp_path)
+        sockets = [await asyncio.open_connection("127.0.0.1", server.port)
+                   for _ in range(link_server.MAX_CONNECTIONS)]
+        with pytest.raises((ConnectionError, InvalidHandshake)):
+            await look_on(server)
+        assert not any(reader.at_eof() for reader, _ in sockets)
+        for reader, _ in sockets:
+            assert await asyncio.wait_for(reader.read(), 5) == b""
+        await (await look_on(server)).close()
+        for _, writer in sockets:
+            writer.close()
+        await server.close()
+
+    run(main())
+
+
+def test_link_c8_so_many_monitors_look_on_and_an_operator_finds_room(run, sim_rig_path, tmp_path):
+    async def main():
+        server, _ = await serve(sim_rig_path, tmp_path, operator_token=TOKEN)
+        monitors = [await look_on(server) for _ in range(link_server.MAX_LOOKING_ON)]
+        async with client(server.url) as ws:
+            await send(ws, hello(role="monitor", rid="m9"))
+            refused = await receive(ws), await closed(ws)
+        operators = [await look_on(server, operator_token=TOKEN) for _ in range(3)]
+        await monitors.pop().close()
+        while len(server.clients) == link_server.MAX_LOOKING_ON + 3:
+            await asyncio.sleep(0.01)
+        monitors.append(await look_on(server))
+        for ws in (*monitors, *operators):
+            await ws.close()
+        await server.close()
+        return refused
+
+    error, code = run(main())
+    assert (error["re"], error["data"]["code"], code) == ("m9", "refused", 1013)
+    assert error["data"]["message"] == "8 monitors look on already"
+
+
+def test_link_c8_what_anybody_may_say_comes_one_after_another(run, sim_rig_path, tmp_path):
+    """Four monitors that may not operate never stop talking: together they get a word in 50 times
+    a second, and there are thousands left when the runtime closes. Heartbeats have no line in the
+    logs and do not count, and an operator waits for nobody."""
+    beat = json.dumps({"type": "heartbeat", "t": 1, "data": {"n": 0}})
+    mark = {"type": "command", "t": 1, "id": "c", "data": {"action": {"mark": {}}}}
+
+    def heard(server):
+        return sum('"event":"bad_json"' in line for line in server.link_log._pending)
+
+    async def main():
+        server, _ = await serve(sim_rig_path, tmp_path, operator_token=TOKEN)
+        operator = await look_on(server, operator_token=TOKEN)
+        talkers = [await look_on(server) for _ in range(4)]
+        first = next(c for c in server.clients.values() if c.looks_on)
+        for _ in range(300):
+            await talkers[0].send(beat)
+        began = time.monotonic()
+        while first.heartbeats < 300:
+            await asyncio.sleep(0.005)
+        beats_took = time.monotonic() - began
+        began, before = time.monotonic(), heard(server)
+        for ws in talkers:
+            for _ in range(2000):
+                await ws.send("x")
+        for _ in range(200):
+            await send(operator, mark)
+            assert (await receive(operator))["data"]["code"] == "refused"       # it does not run
+        operator_took = time.monotonic() - began
+        await asyncio.sleep(max(0.0, 1.0 - operator_took))
+        said, during = heard(server) - before, time.monotonic() - began
+        began = time.monotonic()
+        await server.close()
+        return beats_took, operator_took, said, during, time.monotonic() - began
+
+    beats_took, operator_took, said, during, close_took = run(main(), timeout=40)
+    assert beats_took < 3 and operator_took < 3                     # at 50 a second 6 s and 4 s
+    assert 10 < said <= 4 + during / link_server.TURN_S
+    assert close_took < 2 * link_server.CLOSE_TIMEOUT_S + 2
+
+
+def test_link_c8_one_turn_takes_little_from_a_connection(run, sim_rig_path, tmp_path, monkeypatch):
+    """All that a read brings is taken apart in one go. Of tiny messages, or of pings, which need no
+    hello and are in no queue, 64 KiB are ten thousand: the loop would stand still for 90 ms."""
+    ping, sizes, take = b"\x89\x80\0\0\0\0", [], link_server._Connection.data_received
+
+    def spy(connection, data):
+        sizes.append(len(data))
+        take(connection, data)
+
+    monkeypatch.setattr(link_server._Connection, "data_received", spy)
+
+    async def main():
+        server, _ = await serve(sim_rig_path, tmp_path)
+        async with client(server.url) as ws:
+            ws.transport.write(ping * 20_000)
+            await send(ws, hello(role="monitor"))
+            welcome = await receive(ws)
+        await server.close()
+        return welcome["type"]
+
+    assert run(main()) == "welcome" and sum(sizes) > 20_000 * len(ping)
+    assert max(sizes) <= 256
+
+
+def test_link_c8_everybodys_hello_has_its_turn(run, sim_rig_path, tmp_path):
+    """Whoever it is, since only the hello says that. Many at once would hold up the event loop."""
+    async def main():
+        server, _ = await serve(sim_rig_path, tmp_path, operator_token=TOKEN)
+        began = time.monotonic()
+        everybody = await asyncio.gather(*(look_on(server, operator_token=TOKEN)
+                                           for _ in range(20)))
+        took = time.monotonic() - began
+        for ws in everybody:
+            await ws.close()
+        await server.close()
+        return took
+
+    assert run(main()) > (20 - 2) * link_server.TURN_S
+
+
+def test_link_c8_no_message_takes_long_to_be_refused():
+    """The longest that a client may send without being the motion client, each with a thousand
+    things wrong with it or to be looked at. One of ten thousand wrong poses took 30 s."""
+    def filled(message, inner, one):
+        text = json.dumps(message, separators=(",", ":")).replace('"HERE"', "%s")
+        size = (link_server.MAX_MESSAGE - len(text)) // (len(one % 999) + 1)
+        return text % (inner % ",".join(one % i for i in range(100, 100 + size)))
+
+    long_hello = hello(role="monitor")
+    long_hello["data"]["versions"] = "HERE"
+    command = {"type": "command", "t": 1, "id": "c", "data": {"action": {"set": "HERE"}}}
+    poses = {"type": "pose.batch", "t": 1, "data": {"world": WORLD, "poses": "HERE"}}
+    error = {"type": "error", "t": 1, "data": {"code": "internal", "message": "", "x": "HERE"}}
+    monitors = link_server._ALLOWED["monitor"]
+    for frame, allowed in ((filled(long_hello, "{%s}", '"v%d":[]'), ("hello",)),
+                           (filled(long_hello, "{%s}", '"v%d":"1"'), ("hello",)),
+                           (filled(command, "{%s}", '"v%d":[]'), monitors),
+                           (filled(command, "{%s}", '"v%d":1'), monitors),
+                           (filled(poses, "[%s]", '{"x":%d}'), monitors),
+                           (filled(error, "[%s]", "%d"), monitors)):
+        assert len(frame) > 0.95 * link_server.MAX_MESSAGE
+        began = time.thread_time()       # of this thread alone; it ticks every 15.6 ms on Windows
+        for _ in range(10):
+            _, issues = read_frame(frame, allowed)
+        assert (time.thread_time() - began) / 10 < 0.02, frame[:80]
+        assert len(issues) == (0 if "poses" in frame else 1), frame[:80]
 
 
 # --- the sample stream (rules S1, S2) ------------------------------------------------------------
@@ -402,11 +673,86 @@ def test_link_s1_samples_wait_for_the_motion_client_and_a_closed_session_reports
                            " sent)")
 
 
+def never_send_samples(connection):
+    """The connection's sample batches wait for good, as when the socket's buffers are full."""
+    never, real_send = asyncio.Event(), connection.send
+
+    async def stalled_send(frame):
+        if frame.startswith('{"type":"sample.batch"'):
+            await never.wait()
+        await real_send(frame)
+
+    connection.send = stalled_send
+
+
+def test_link_s1_no_sample_is_kept_for_a_motion_client_that_has_gone(run, sim_rig_path, tmp_path):
+    """No other client may take the place of a motion client that has gone (rule C3): the samples
+    that waited for it and those that come later are counted and not kept in memory, and the alarm
+    at the end of the session names them all, once."""
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path, backlog=100)
+        ws, _, _ = await join(server.url)
+        never_send_samples(server.motion.ws)
+        leaving = server.motion
+        push(server, session, synthetic(0, 20))        # taken for a batch that is never sent
+        await asyncio.sleep(0.01)
+        push(server, session, synthetic(20, 30))       # waiting when the client goes
+        await ws.close()
+        await asyncio.wait_for(leaving.gone.wait(), 5)
+        kept = [server.stream.backlog]
+        for first in range(50, 3050, 1000):
+            push(server, session, synthetic(first, 1000))
+            kept.append(server.stream.backlog)
+        while_running = list(server.alarms)
+        await asyncio.to_thread(session.abort, "test over")
+        await asyncio.wait_for(server.finished.wait(), 5)
+        await server.close()
+        return server, kept, while_running
+
+    server, kept, while_running = run(main())
+    assert kept == [0, 0, 0, 0]
+    assert [a["reason"].split(" (")[0] for a in while_running] == [
+        "the motion client closed its connection", "20 samples not delivered"]
+    [last] = server.alarms[len(while_running):]
+    assert last["reason"] == "3030 samples never sent (the session ended without a motion client)"
+    assert (last["first_seq"], last["last_seq"], last["undelivered"]) == (20, 3049, 3050)
+    stats = server.stream.stats()
+    assert (stats["samples_received"], stats["samples_sent"], stats["undelivered"]) == (3050, 0,
+                                                                                        3050)
+
+
+def test_link_s1_the_session_end_does_not_wait_for_a_client_that_goes(run, sim_rig_path, tmp_path):
+    """The motion client goes while the end of the session waits for it to take the last samples:
+    nobody can take them any more, so the wait ends with it."""
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path, drain_timeout_s=10.0)
+        ws, _, _ = await join(server.url)
+        never_send_samples(server.motion.ws)
+        push(server, session, synthetic(0, 20))
+        await asyncio.sleep(0.01)
+        push(server, session, synthetic(20, 30))
+        abort = asyncio.create_task(asyncio.to_thread(session.abort, "test over"))
+        await asyncio.sleep(0.1)
+        waited = not server.finished.is_set()
+        t0 = time.monotonic()
+        await ws.close()
+        await asyncio.wait_for(server.finished.wait(), 5)
+        took = time.monotonic() - t0
+        await abort
+        await server.close()
+        return server, waited, took
+
+    server, waited, took = run(main())
+    assert waited and took < 3.0
+    assert server.stream.undelivered == 50 and server.stream.pending == 0
+    assert server.alarms[-1]["reason"].startswith("30 samples never sent (")
+
+
 def test_link_s1_the_session_end_waits_for_the_batch_being_sent(run, sim_rig_path, tmp_path):
     """A batch the server took from the queue and is still sending when the session ends goes out
     before the final state and the 4004 close, and the stream's record at the end counts it sent."""
     async def main():
-        server, session = await serve(sim_rig_path, tmp_path)
+        server, session = await serve(sim_rig_path, tmp_path, pose_wait_s=0.1)
         await asyncio.to_thread(session.arm)
         ws, _, _ = await join(server.url)
         connection = server.motion.ws
@@ -445,7 +791,8 @@ def test_link_s1_the_session_end_waits_for_the_batch_being_sent(run, sim_rig_pat
     assert order == ["sample.batch", "aborted"] and code == 4004
     [end] = [r for r in link_log(session) if r["event"] == "stream_end"]
     assert (end["samples_sent"], end["in_flight"], end["undelivered"]) == (50, 0, 0)
-    assert server.alarms == []
+    [alarm] = server.alarms        # this client never sends a pose (P1)
+    assert "sent no pose, but it was sent samples up to 49" in alarm["reason"]
 
 
 async def stall(server, session, ws):
@@ -533,6 +880,37 @@ def test_link_close_cuts_off_a_client_that_stops_reading(run, sim_rig_path, tmp_
     assert server.stream.in_flight == 0 and server.stream.undelivered > 0
 
 
+def test_link_close_waits_for_none_after_another(run, sim_rig_path, tmp_path):
+    """Each client that takes nothing any more has its time limit, and the runtime's process ends
+    within 10 s of a shutdown (process.py). Nor does a connection hold the end up on which nobody
+    has said anything yet: browsers open some in case they need them."""
+    async def main():
+        server, _ = await serve(sim_rig_path, tmp_path, hello_timeout_s=0.5, send_timeout_s=0.5)
+        monitors = [await look_on(server) for _ in range(5)]
+        for client_ in server.clients.values():
+            client_.ws.close = stuck_once(client_.ws)
+        _, writer = await asyncio.open_connection("127.0.0.1", server.port)
+        await asyncio.sleep(0.05)
+        t0 = time.monotonic()
+        await asyncio.wait_for(server.close(), 20)
+        took = time.monotonic() - t0
+        writer.close()
+        codes = [await closed(ws) for ws in monitors]
+        return server, took, codes
+
+    def stuck_once(ws):
+        close = ws.close
+
+        async def stuck(*args):
+            ws.close = close
+            await asyncio.Event().wait()
+        return stuck
+
+    server, took, codes = run(main(), timeout=30)
+    assert took < 2 * (0.5 + link_server.CLOSE_TIMEOUT_S), took
+    assert server.clients == {} and codes == [1006] * 5
+
+
 def test_link_successive_sessions_on_one_server(run, sim_rig_path, tmp_path):
     """One server, two sessions one after the other, with the control window (a monitor)
     connected throughout: the second session is attached once the first one's end is through,
@@ -601,6 +979,8 @@ def test_link_successive_sessions_on_one_server(run, sim_rig_path, tmp_path):
             "motion")]
         assert hello_record["message"]["data"]["session"] == session.session_id
         assert [r["message"]["data"]["seq"] for r in records if r["event"] == "event"] == [seqs[0]]
+        # The monitor that leaves later is no part of a session that has ended
+        assert records[-1]["event"] == "stream_end" and session.files.late == 0
     assert epoch_at_start == 0 and server.stream.pushed == 20
     assert [s for s in states if s[1] in ("configured", "armed", "aborted")] == [
         ("ses-one", "armed"), ("ses-one", "aborted"), ("ses-two", "configured"),
@@ -728,16 +1108,19 @@ def test_link_poses_events_and_reports_logged_and_old_epoch_events_stale(run, si
               for r in records if r["event"] == "event"]
     assert events == [("zone", 0, False), ("teleport_applied", 1, False), ("zone", 1, False),
                       ("zone", 0, True), ("land", 1, True)]
-    batches = [r["message"]["data"]["poses"] for r in records if r["event"] == "pose.batch"]
-    poses = [p["seq"] for batch in batches for p in batch]
-    assert poses == [0, 1, 2] and server.counts["pose_order_errors"] == 0
+    batches = [{k: v for k, v in r.items() if k != "t_ns"} for r in records
+               if r["event"] == "pose.batch"]
+    assert batches == [
+        {"event": "pose.batch", "client": "motion-1", "t": 4000, "poses": 2, "first_seq": 0,
+         "last_seq": 1},
+        {"event": "pose.batch", "client": "motion-1", "t": 4001, "poses": 1, "first_seq": 2,
+         "last_seq": 2}]
+    assert (server.counts["poses"], server.counts["pose_order_errors"]) == (3, 0)
     reports = [r["message"]["data"]["kind"] for r in records if r["event"] == "render.report"]
     assert reports == ["ready"]
-    assert server.last_pose == {"seq": 2, "x": 0.0, "z": -0.5584 * 3, "yaw": 0.0}
+    assert server.last_pose == {"seq": 2, "x": 0.0, "feet_y": 0.0, "z": -0.5584 * 3, "yaw": 0.0}
     assert (server.counts["events"], server.counts["stale_events"], server.epoch) == (5, 2, 5)
     assert all(r["t_ns"] > 0 for r in records)
-    # The pose records read back exactly as sent (floats in shortest round-trip form)
-    assert batches[0][1] == pose(1)
 
 
 def test_link_p1_b1_pose_order_and_the_motion_clients_heartbeats_counted(run, sim_rig_path,
@@ -768,7 +1151,40 @@ def test_link_p1_b1_pose_order_and_the_motion_clients_heartbeats_counted(run, si
     assert motion["max_heartbeat_gap_us"] >= 20_000
 
 
+def test_link_b1_heartbeats_go_out_between_queued_messages(run, sim_rig_path, tmp_path,
+                                                           monkeypatch):
+    """Eight render reports arrive at once and each takes 30 ms to check: websockets hands them
+    over without a turn of the event loop, on which the heartbeats (every 20 ms) wait."""
+    def slow_read_frame(*given):
+        time.sleep(0.03)
+        return read_frame(*given)
+
+    report = (EXAMPLES / "render.report--long-tasks.json").read_text(encoding="utf-8")
+
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path)
+        ws, _, _ = await join(server.url)
+        beats = []
+        monkeypatch.setitem(server._handlers, "render.report", lambda client, message, t_ns:
+                            beats.append(client.sent_heartbeats))
+        monkeypatch.setattr(link_server, "read_frame", slow_read_frame)
+        for _ in range(8):
+            await ws.send(report)
+        while len(beats) < 8:
+            await asyncio.sleep(0.01)
+        await ws.close()
+        await server.close()
+        return beats
+
+    beats = run(main())
+    assert len(set(beats)) > 4, beats      # sent so far, as each report was handled
+
+
 def test_link_q2_e5_errors_after_welcome_and_unknown_types(run, sim_rig_path, tmp_path):
+    # The event loops of earlier tests: collected where a deep message ends the stack, they find no
+    # room for their own end, and pytest counts that against this test
+    gc.collect()
+
     async def main():
         server, session = await serve(sim_rig_path, tmp_path)
         ws, _, _ = await join(server.url)
@@ -780,6 +1196,11 @@ def test_link_q2_e5_errors_after_welcome_and_unknown_types(run, sim_rig_path, tm
         bad["data"]["poses"][0]["contact"] = 1
         await send(ws, bad)
         replies["bad_message"] = await receive(ws)
+        await send(ws, {"type": [], "t": 1, "data": {}})
+        replies["type_not_a_string"] = await receive(ws)
+        for depth in (1500, 50_000):    # too deep for the validator, and for the parser
+            await ws.send('{"type": "heartbeat", "t": 1, "x": ' + "[" * depth + "]" * depth + "}")
+            replies[f"{depth}_deep"] = await receive(ws)
         await send(ws, {"type": "command.v2", "t": 1, "id": "c-7", "data": {}})
         replies["unknown_type"] = await receive(ws)
         await send(ws, {"type": "command.v2", "t": 1, "data": {}})       # no id: ignored
@@ -805,12 +1226,72 @@ def test_link_q2_e5_errors_after_welcome_and_unknown_types(run, sim_rig_path, tm
     codes = {k: (m["data"]["code"], m.get("re"), m["data"].get("path")) for k, m in replies.items()}
     assert codes == {"bad_json": ("bad_json", None, None),
                      "bad_message": ("bad_message", None, "/data/poses/0/contact"),
+                     "type_not_a_string": ("bad_message", None, "/type"),
+                     "1500_deep": ("bad_json", None, None),
+                     "50000_deep": ("bad_json", None, None),
                      "unknown_type": ("unknown_type", "c-7", None),
                      "not_permitted": ("not_permitted", None, None),
                      "second_hello": ("not_permitted", "again", None),
                      "monitor": ("not_permitted", None, None),
                      "still_open": ("bad_json", None, None)}
     assert (server.counts["unknown_ignored"], server.counts["client_errors"]) == (4, 1)
+
+
+def test_link_q2_a_message_the_runtime_fails_on_does_not_close_the_link(run, sim_rig_path, tmp_path,
+                                                                        monkeypatch):
+    """A handler that raises is the runtime's own fault: the sender gets internal, the message is in
+    the link log like any other, and the session goes on. Whole numbers written as 1.0, which the
+    schemas take, are no such case."""
+    def broken(report):
+        raise KeyError("a bug")
+
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path)
+        ws, _, _ = await join(server.url)
+        frames = example("render.report--frames.json")
+        frames["data"]["frames"][-1]["flags"] = 1.0
+        await send(ws, frames)
+        await ws.send("flush")
+        assert (await receive(ws))["data"]["code"] == "bad_json"
+        monkeypatch.setattr(server.telemetry, "on_report", broken)
+        await send(ws, example("render.report--clock.json"))
+        reply = await receive(ws)
+        await send(ws, example("pose.batch.json"))
+        await ws.send("flush")
+        await receive(ws)
+        alarms = list(server.alarms)
+        await ws.close()
+        await server.close()
+        return server, reply["data"], alarms
+
+    server, reply, alarms = run(main())
+    assert reply == {"code": "internal",
+                     "message": "the runtime failed on a message of type render.report"}
+    logged = [json.loads(line)["event"] for line in server.link_log._pending]
+    assert logged.count("render.report") == 2 and logged.count("pose.batch") == 1 and alarms == []
+
+
+def test_link_q2_a_message_with_half_a_character_is_answered_and_logged(run, sim_rig_path,
+                                                                        tmp_path):
+    """JSON can escape half of a surrogate pair, which UTF-8 cannot encode: neither the link log
+    nor the answer that names it may fail on it and close the connection."""
+    async def main():
+        server, session = await serve(sim_rig_path, tmp_path)
+        await asyncio.to_thread(session.arm)
+        ws, _, _ = await join(server.url)
+        await ws.send('{"type": "event", "t": 1, "data": {"kind": "zone", "zone": "\\ud800"}}')
+        replies = [await receive(ws)]
+        await ws.send('{"type": "\\ud800", "t": 1, "id": "c-8", "data": {}}')
+        replies.append(await receive(ws))
+        await asyncio.to_thread(session.abort, "test over")
+        await server.close()
+        return session, [(m["data"]["code"], m.get("re")) for m in replies]
+
+    session, replies = run(main())
+    assert replies == [("bad_message", None), ("unknown_type", "c-8")]
+    [bad] = [r for r in link_log(session) if r["event"] == "bad_message"]
+    [ignored] = [r for r in link_log(session) if r["event"] == "ignored"]
+    assert (bad["message"]["data"]["zone"], ignored["message"]["type"]) == ("\ud800", "\ud800")
 
 
 def test_link_texts_sent_never_hold_paths_or_py_names():
@@ -872,7 +1353,7 @@ def test_link_sim_rig_in_real_time_to_a_mock_worker(run, sim_rig_data, write_rig
     assert server.stream.stats()["undelivered"] == 0 and server.alarms == []
 
 
-# --- the fast path for heartbeats and poses ------------------------------------------------------
+# --- the fast path for heartbeats, poses and frame reports ----------------------------------------
 
 def mutations(message):
     """The message with one value changed or removed, or one property added, at every place."""
@@ -912,36 +1393,78 @@ def mutations(message):
     return out
 
 
+FAST = {"heartbeat": heartbeat_ok, "pose.batch": pose_batch_ok, "render.report": frames_ok}
+
+
+def fast_ok(message):
+    """Whether the fast path of the message's type takes it."""
+    kind = message.get("type")
+    return isinstance(kind, str) and kind in FAST and FAST[kind](message)
+
+
+def example(name):
+    return json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
 def test_link_fast_path_never_accepts_what_the_schema_rejects():
-    examples = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(EXAMPLES.glob("*.json"))
+    examples = [example(p.name) for p in sorted(EXAMPLES.glob("*.json"))
                 if p.name != "expected-errors.json"]
-    examples += [json.loads(p.read_text(encoding="utf-8"))
-                 for p in sorted((EXAMPLES / "invalid").glob("*.json"))]
-    hot = [m for m in examples if m.get("type") in ("heartbeat", "pose.batch")]
-    assert len(hot) >= 4
-    candidates = examples + [m for base in hot for m in mutations(base)]
-    accepted = 0
-    for message in candidates:
-        if (message.get("type") == "heartbeat" and heartbeat_ok(message)) or (
-                message.get("type") == "pose.batch" and pose_batch_ok(message)):
-            accepted += 1
-            assert link_errors(message, tolerant=True) == [], message
-    # Every valid example of the two types takes the fast path
-    for name in ("heartbeat--motion.json", "heartbeat--runtime.json", "pose.batch.json"):
-        message = json.loads((EXAMPLES / name).read_text(encoding="utf-8"))
-        assert read_frame(json.dumps(message)) == (message, [])
-        assert heartbeat_ok(message) or pose_batch_ok(message)
-    assert accepted >= 3
+    examples += [example(f"invalid/{p.name}") for p in sorted((EXAMPLES / "invalid").glob("*.json"))]
+    hot = [m for m in examples if m.get("type") in ("heartbeat", "pose.batch")
+           or m.get("type") == "render.report" and m.get("data", {}).get("kind") == "frames"]
+    assert len(hot) >= 6
+    accepted = dict.fromkeys(FAST, 0)
+    for message in examples + [m for base in hot for m in mutations(base)]:
+        value, issues = read_frame(json.dumps(message))   # and nothing in a message makes it raise
+        assert value == message
+        if fast_ok(message):
+            accepted[message["type"]] += 1
+            assert issues == link_errors(message, tolerant=True) == [], message
+    assert min(accepted.values()) >= 3, accepted
+
+
+@pytest.mark.parametrize("name", ["heartbeat--motion.json", "heartbeat--runtime.json",
+                                  "pose.batch.json", "render.report--frames.json"])
+def test_link_every_example_of_the_frequent_messages_takes_the_fast_path(name):
+    message = example(name)
+    assert fast_ok(message) and read_frame(json.dumps(message)) == (message, [])
+
+
+@pytest.mark.parametrize("name, items, schema", [
+    ("pose.batch.json", "poses", LINK_SCHEMAS["pose.batch.schema.json"]["$defs"]["data"]),
+    ("render.report--frames.json", "frames", LINK_SCHEMAS["render.report.schema.json"]["$defs"][
+        "frames"])])
+def test_link_fast_path_takes_batches_up_to_the_schemas_longest(name, items, schema):
+    message, most = example(name), schema["properties"][items]["maxItems"]
+    record = message["data"][items][0]
+    message["data"][items] = [record] * most
+    assert fast_ok(message)
+    message["data"][items].append(record)
+    assert not fast_ok(message)
+
+
+def test_link_a_second_of_frames_does_not_hold_up_the_samples():
+    """The frame log sends a report a second, and the event loop that checks it also carries the
+    samples and the heartbeats: at 240 frames per second the check takes about 0.7 ms on the
+    development PC (42 ms with the full validator)."""
+    message = example("render.report--frames.json")
+    message["data"]["frames"] = [{**message["data"]["frames"][0], "frame": i} for i in range(240)]
+    frame, took = json.dumps(message), []
+    for _ in range(5):
+        start = time.perf_counter()
+        assert read_frame(frame) == (message, [])
+        took.append(time.perf_counter() - start)
+    assert min(took) < 0.010, took
 
 
 # --- acceptance: no v0.3 motion code in the runtime ----------------------------------------------
 
 def test_link_no_v03_motion_code_in_the_runtime():
     """Acceptance of DPR-06b: grep finds no velocity, DT, realtime_theta or the stale-pose filter
-    (_awaiting_reset_confirm, backend/src/main.py:617-662) in threemaze/; nor v0.3's position
+    (_late_samples, _handle_position_update in backend/src/main.py) in threemaze/; nor v0.3's position
     messages: the runtime sends displacements, the motion worker integrates them (ADR-0001 R1)."""
     patterns = [re.compile(p) for p in (r"(?i)velocit", r"\bDT\b", r"realtime_theta",
-                                       r"_awaiting_reset_confirm", r"position_update",
+                                       r"_late_samples", r"position_update",
                                        r"position_confirm")]
     found = []
     for path in sorted((REPO / "threemaze").rglob("*.py")):
