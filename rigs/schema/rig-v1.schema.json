@@ -49,11 +49,15 @@
         "reward": {
           "description": "The output device that delivers rewards. A rig without it gives no rewards.",
           "$ref": "#/$defs/deviceName"
+        },
+        "lick": {
+          "description": "The device whose lick channels are recorded: the motion device, if it has any. A rig without it records no licks.",
+          "$ref": "#/$defs/deviceName"
         }
       }
     },
     "calibration": {
-      "description": "Calibration by device name. The motion device must have an entry.",
+      "description": "Calibration by device name. The motion device must have an entry with its matrix; that of the valve, its points, is needed only for rewards in microlitres.",
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/deviceName" },
       "additionalProperties": { "$ref": "#/$defs/deviceCalibration" }
@@ -64,11 +68,24 @@
       "minLength": 1
     },
     "safety": {
-      "description": "Safety envelope per output role. A bound reward device needs an entry. Enforced by the rig runtime before every command (plan item DPR-09).",
+      "description": "Limits on the outputs, which the rig runtime applies before every pulse, whoever asks for it. A rig with a valve needs those of reward.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "reward": { "$ref": "#/$defs/pulseEnvelope" }
+        "reward": { "$ref": "#/$defs/pulseEnvelope" },
+        "prime": {
+          "description": "What an operator may do to flush the valve's line. Without it nobody can. minIntervalMs and maxTotalMsPerSession of reward hold for a flush as well.",
+          "type": "object",
+          "required": ["maxPulseMs"],
+          "additionalProperties": false,
+          "properties": {
+            "maxPulseMs": {
+              "description": "Longest flush, in ms.",
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        }
       }
     },
     "backend": {
@@ -110,7 +127,7 @@
       }
     },
     "motion": {
-      "description": "Motion settings of this rig. Every field has a default; every session records the values in force.",
+      "description": "Motion settings of this rig. Every session records the values in force: those given here, and of a field left out its default, if it has one.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -121,17 +138,17 @@
           "default": 3.7
         },
         "maxSpeed": {
-          "description": "Fastest running speed, in cm/s, that checks of a scene against this rig assume (for example the zone-thickness lint, ADR-0001 R1). Default 141, the speed up to which ADR-0001 validates the mover (Decision driver 2). Not a clamp: the runtime never limits the speed, and every session records the fastest speed it saw (D10, owner 2026-10-09).",
+          "description": "Fastest running speed, in cm/s, that checks of a scene against this rig assume (for example the zone-thickness lint, ADR-0001 R1). Default 141, the speed up to which ADR-0001 validates the mover (Decision driver 2). Not a clamp: the runtime never limits the speed (D10, owner 2026-10-09). No file of a session names its fastest speed yet; samples.tsv has the displacement and the duration of every sample.",
           "type": "number",
           "exclusiveMinimum": 0,
           "default": 141
         },
         "displayMode": {
-          "description": "How the renderer presents poses between samples (plan item MOT-13): smooth interpolates with a delay D; latest shows the newest pose. Absent: the motion core chooses it from the sample period (MOT-13: latest when a sample period is at most half a frame); the mode for paper data is still open (D17).",
+          "description": "How the renderer presents poses between samples (plan item MOT-13): smooth interpolates with a delay D; latest shows the newest pose. No default: the mode for paper data is still open (D17), and the v1 scene does not start without a mode.",
           "enum": ["smooth", "latest"]
         },
         "displayDelayUs": {
-          "description": "The delay D of the smooth display mode, in microseconds. Absent: the motion core chooses it (MOT-13).",
+          "description": "The delay D of the smooth display mode, in microseconds. Absent: one sample period + 1 ms.",
           "type": "integer",
           "minimum": 0
         }
@@ -160,7 +177,7 @@
       "properties": {
         "driver": {
           "description": "Built-in driver.",
-          "enum": ["serial_lines", "simulated"]
+          "enum": ["nidaq_ao", "serial_lines", "simulated"]
         }
       },
       "allOf": [
@@ -171,11 +188,46 @@
         {
           "if": { "properties": { "driver": { "const": "serial_lines" } }, "required": ["driver"] },
           "then": { "$ref": "#/$defs/serialLinesDevice" }
+        },
+        {
+          "if": { "properties": { "driver": { "const": "nidaq_ao" } }, "required": ["driver"] },
+          "then": { "$ref": "#/$defs/nidaqAoDevice" }
         }
       ]
     },
+    "nidaqAoDevice": {
+      "description": "A valve on an analog output of an NI-DAQ card, as v0.3's rigs have it: one voltage holds it open, another closed. It can serve the reward role. The card is asked whether it can end a pulse by itself; if it cannot, the runtime times it.",
+      "type": "object",
+      "required": ["driver", "device", "channel", "openV", "closedV"],
+      "additionalProperties": false,
+      "properties": {
+        "driver": { "const": "nidaq_ao" },
+        "device": {
+          "description": "The card's name, as NI MAX shows it, for example Dev1.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,255}$"
+        },
+        "channel": {
+          "description": "Its analog output that the valve is on, for example ao0.",
+          "type": "string",
+          "pattern": "^ao[0-9]{1,3}$"
+        },
+        "openV": {
+          "description": "The voltage that holds the valve open.",
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        },
+        "closedV": {
+          "description": "The voltage that holds it closed: the output has it before anything else and after every pulse.",
+          "type": "number",
+          "minimum": -10,
+          "maximum": 10
+        }
+      }
+    },
     "serialLinesDevice": {
-      "description": "A device on a serial port of this computer (USB CDC or a UART), read line by line in the profile named here: v1, device protocol v1 (docs/protocol/device-v1.md). With periodUs it streams samples and can serve the motion role; with outputs it drives output channels and can serve the reward role. The times are the waits of the protocol's session sequence (section 6); their defaults are the protocol's proposed ones.",
+      "description": "A device on a serial port of this computer (USB CDC or a UART), read line by line in the profile named here: v1, device protocol v1 (docs/protocol/device-v1.md), or legacy-v0.3, the stream of the Teensy of a v0.3 rig (section 10). With periodUs it streams samples and can serve the motion role; with outputs it drives output channels and can serve the reward role. The times of v1 are the waits of the protocol's session sequence (section 6); their defaults are the protocol's proposed ones. Which fields a profile has: docs/rig-file-v1.md.",
       "type": "object",
       "required": ["driver", "port", "profile"],
       "additionalProperties": false,
@@ -187,8 +239,8 @@
           "minLength": 1
         },
         "profile": {
-          "description": "How the device's stream is read: v1, device protocol v1. Plan item DPR-04 adds legacy-v0.3.",
-          "enum": ["v1"]
+          "description": "How the device's stream is read: v1, device protocol v1; legacy-v0.3, the 13 numbers a line that v0.3's hallway experiments read.",
+          "enum": ["v1", "legacy-v0.3"]
         },
         "baud": {
           "description": "Baud rate; a native USB device ignores it.",
@@ -201,7 +253,7 @@
           "$ref": "#/$defs/deviceId"
         },
         "periodUs": {
-          "description": "The sample period, in microseconds, that the device's hello must declare (rule H5). Present: the device streams samples and can serve the motion role. Absent: its hello must declare 0.",
+          "description": "The sample period, in microseconds: v1, the one that the device's hello must declare (rule H5); legacy-v0.3, the one that its clock must keep (rule L5), and always given. Present: the device streams samples and can serve the motion role. Absent: its hello must declare 0.",
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295
@@ -240,10 +292,36 @@
           "maximum": 60000,
           "default": 500
         },
+        "ackTimeoutMs": {
+          "description": "Wait this long, after the end of a pulse, for a device that answers pulses (hello key ack=1) to say what became of it (rule H8). A device that has not answered by then is told to close its output, and nobody knows how much water came.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000,
+          "default": 500
+        },
         "rawLog": {
-          "description": "Write every line received, and every command, to raw/<device>.tsv in the session folder.",
+          "description": "Write every line received, and every command, to raw/<device>.tsv in the session folder. Always on for legacy-v0.3.",
           "type": "boolean",
           "default": true
+        },
+        "initLines": {
+          "description": "legacy-v0.3 only: the lines that start the device's stream (rule L1), each sent with LF. The default is the one line that v0.3 sent.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "default": ["10000,50,10,1"]
+        },
+        "initDelayMs": {
+          "description": "legacy-v0.3 only: wait after opening the port before the init lines are sent (rule L1). The default is v0.3's.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000,
+          "default": 2000
+        },
+        "time": {
+          "description": "legacy-v0.3 only: what field 0 of its lines is (rule L5). us_clock: a clock of the device in microseconds; none: no clock, so the time at which a line arrives is taken, and losses are not seen.",
+          "enum": ["us_clock", "none"],
+          "default": "us_clock"
         }
       }
     },
@@ -254,6 +332,11 @@
       "additionalProperties": false,
       "properties": {
         "driver": { "const": "simulated" },
+        "profile": {
+          "description": "What it speaks: v1, device protocol v1; legacy-v0.3, the stream of the Teensy of a v0.3 rig (section 10), which has no lick lines, outputs, acknowledgements, heartbeat, firmware version or checksum of its own.",
+          "enum": ["v1", "legacy-v0.3"],
+          "default": "v1"
+        },
         "deviceId": { "$ref": "#/$defs/deviceId" },
         "periodUs": {
           "description": "Sample period in microseconds (50000 for 20 samples/s). Present: the device streams samples and can serve the motion role.",
@@ -474,8 +557,8 @@
       }
     },
     "deviceCalibration": {
+      "description": "Of the motion device its matrix, of the valve its points, of a device that is both, both.",
       "type": "object",
-      "required": ["matrix"],
       "additionalProperties": false,
       "properties": {
         "matrix": {
@@ -487,6 +570,17 @@
             "type": "array",
             "minItems": 1,
             "maxItems": 16,
+            "items": { "type": "number" }
+          }
+        },
+        "points": {
+          "description": "Of the valve: how much water a pulse gives, as somebody has measured it: [[ms, ul], ...], how long the valve was opened and how many microlitres that gave. Each point is longer than the one before and gives more. A reward in microlitres lasts as long as the straight lines between the points say, and none is given beyond the first and the last.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
             "items": { "type": "number" }
           }
         },
@@ -518,7 +612,7 @@
           "minimum": 0
         },
         "maxTotalMsPerSession": {
-          "description": "Most open time, summed over all pulses of one session, in ms.",
+          "description": "Most open time, summed over all pulses of one session, flushes included, in ms.",
           "type": "number",
           "exclusiveMinimum": 0
         }

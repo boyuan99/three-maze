@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:three-maze:subject:1",
+  "title": "The animal of a session",
+  "description": "What is written down about the animal before a session starts. This is the one list of its fields: a form that asks for them takes their titles and descriptions from here, the rig runtime checks what it is given against it (threemaze/config/subject.py), and session.json has it as it was given. Which fields every session is to have is still open (owner decision D16). A field that is not listed here is kept as it is. `asked` is for the form alone, and says how long an answer holds: `once` for the animal, `daily` for all its sessions of one day; without it for one session, and the form shows the last answer beside the empty field. So a new field is asked for each time, until it says otherwise.",
+  "type": "object",
+  "required": ["id"],
+  "properties": {
+    "id": {
+      "title": "Animal",
+      "description": "a name in one line, as in the books of the lab, for example m12",
+      "type": "string",
+      "pattern": "^(?=[\\s\\S]*\\S)[^\\u0000-\\u001f\\u007f]{1,100}(?![\\s\\S])"
+    },
+    "sex": {
+      "title": "Sex",
+      "enum": ["female", "male", "unknown"],
+      "asked": "once"
+    },
+    "birth": {
+      "title": "Date of birth",
+      "description": "a date as year, month and day, for example 2026-08-31",
+      "type": "string",
+      "format": "date",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(?![\\s\\S])",
+      "asked": "once"
+    },
+    "weight_g": {
+      "title": "Weight in g",
+      "description": "on the day of the session, before it",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "asked": "daily"
+    },
+    "notes": {
+      "title": "Notes",
+      "description": "whatever else should stand in the record of this session",
+      "type": "string"
+    }
+  }
+}

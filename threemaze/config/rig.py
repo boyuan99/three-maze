@@ -5,9 +5,10 @@ field it concerns (RFC 6901, for example /devices/ball/periodUs):
 
 1. JSON Schema 2020-12 (rigs/schema/rig-v1.schema.json): types, ranges, required and unknown
    fields, and each built-in driver's own fields;
-2. what a schema cannot express: bindings name existing devices that can serve the role, the
-   motion device has a calibration whose matrix fits its axes, a bound reward device has a
-   safety envelope, and each driver's own checks.
+2. what a schema cannot express: bindings name existing devices that can serve the role, licks
+   come from the motion device, the motion device has a calibration whose matrix fits its axes, the
+   points of a valve's calibration rise, a bound reward device has a safety envelope, and each
+   driver's own checks.
 
 The result, RigConfig, is read-only and keeps the exact bytes that were validated, so the copy
 written into the session folder, and its SHA-256, are of the file the session actually used.
@@ -35,6 +36,10 @@ import jsonschema
 from ..api.registry import driver_class
 
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "rigs" / "schema" / "rig-v1.schema.json"
+# What a rig with a valve has to write. No numbers: somebody would take them for a recommendation
+LIMITS = ('"safety": {"reward": {"maxPulseMs": <longest pulse>, "minIntervalMs": <shortest time'
+          ' from the end of one to the start of the next>, "maxTotalMsPerSession": <longest open'
+          ' time in a session>}}')
 
 # Sections whose omitted fields take the schema's defaults (recorded with the session)
 _DEFAULTED_SECTIONS = ("motion", "backend")
@@ -72,8 +77,8 @@ class DeviceSpec:
 class MotionSettings:
     eye_height: float
     max_speed: float
-    display_mode: str | None       # None: the motion core chooses (MOT-13)
-    display_delay_us: int | None   # None: the motion core chooses (MOT-13)
+    display_mode: str | None       # None: left open; v1 has no default (src/motion/poseHistory.ts)
+    display_delay_us: int | None   # None: one sample period + 1 ms (src/motion/poseHistory.ts)
 
 
 @dataclass(frozen=True)
@@ -295,6 +300,15 @@ def _thaw(value: Any) -> Any:
 
 # --- step 1: the schema -----------------------------------------------------------------------
 
+# What the patterns of the schema allow, for whoever has never seen a regular expression
+_IN_WORDS = {
+    "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$": "letters, digits, '.', '_' and '-' only, no space, and first a letter or a digit",
+    "^[a-z][a-z0-9_]{0,31}$": "small letters, digits and '_' only, no space, and first a letter",
+    "^[A-Za-z0-9._-]{1,32}$": "letters, digits, '.', '_' and '-' only, no space",
+    "^[A-Za-z0-9_-]{1,255}$": "a name as NI MAX shows it, such as Dev1",
+    "^ao[0-9]{1,3}$": "one analog output: ao and its number",
+}
+
 
 def _schema_issues(validator: Any, data: Any, base: str) -> list[RigIssue]:
     issues = []
@@ -313,6 +327,9 @@ def _schema_issues(validator: Any, data: Any, base: str) -> list[RigIssue]:
                     issues.append(RigIssue(_join(pointer, key), f"unknown field{hint}"))
         elif "propertyNames" in error.relative_schema_path:
             issues.append(RigIssue(_join(pointer, instance), f"invalid name: {error.message}"))
+        elif error.validator == "pattern" and error.validator_value in _IN_WORDS:
+            issues.append(RigIssue(pointer, f"{instance!r} does not match what may stand here:"
+                                            f" {_IN_WORDS[error.validator_value]}"))
         else:
             issues.append(RigIssue(pointer, error.message))
     return issues
@@ -349,16 +366,28 @@ def _semantic_issues(data: dict, rig_dir: Path) -> list[RigIssue]:
                 f"device {name!r} cannot serve the {role} role with its configuration"
                 f" (it can serve: {', '.join(sorted(cls.roles(devices[name]))) or 'none'})"))
 
+    if bindings.get("lick", bindings["motion"]) != bindings["motion"]:
+        issues.append(RigIssue("/bindings/lick", f"has to be the motion device, {bindings['motion']!r}: a"
+                                                 " lick is recorded with the sample of the ball that it"
+                                                 " belongs to"))
+
     for name in calibration:
         if name not in devices:
             issues.append(RigIssue(f"/calibration/{name}", f"no device named {name!r} in /devices"))
 
     motion = bindings.get("motion")
-    if motion in devices and motion not in calibration:
-        issues.append(RigIssue(f"/calibration/{motion}",
-                               "missing: the motion device needs its calibration matrix"))
+    if motion in devices and "matrix" not in calibration.get(motion, {}):
+        pointer = f"/calibration/{motion}" + ("/matrix" if motion in calibration else "")
+        issues.append(RigIssue(pointer, "missing: the motion device needs its calibration matrix"))
 
     for name, entry in calibration.items():
+        if "points" in entry:
+            issues += _points_issues(entry["points"], f"/calibration/{name}/points")
+        elif "matrix" not in entry and name != motion:
+            issues.append(RigIssue(f"/calibration/{name}", "holds nothing measured: a valve has"
+                                                           " points, a motion device a matrix"))
+        if "matrix" not in entry:   # which the motion device has to have, above
+            continue
         widths = [len(row) for row in entry["matrix"]]
         pointer = f"/calibration/{name}/matrix"
         if len(set(widths)) > 1:
@@ -372,6 +401,24 @@ def _semantic_issues(data: dict, rig_dir: Path) -> list[RigIssue]:
                                             " sensor axes"))
 
     if "reward" in bindings and "reward" not in data.get("safety", {}):
-        issues.append(RigIssue("/safety/reward",
-                               "missing: a rig with a reward device needs its safety envelope"))
+        issues.append(RigIssue("/safety/reward", "missing: a rig with a valve says how much water"
+                               f" it may give at most, in ms: {LIMITS}. Nothing is assumed: choose"
+                               " what is right for your valve and your animals"))
+    return issues
+
+
+def _points_issues(points: list, pointer: str) -> list[RigIssue]:
+    """The points of a valve's calibration rise in both, so that every volume between them has one
+    width; and nobody has measured a pulse of nothing, from which a line would say how much water
+    the shortest ones give, with which many a valve does not open at all."""
+    issues, before = [], (0, 0)
+    for i, (ms, ul) in enumerate(points):
+        if ms <= 0 or ul <= 0:
+            issues.append(RigIssue(f"{pointer}/{i}", f"{ms:g} ms and {ul:g} µl are no measured"
+                                                     " pulse: leave this point out"))
+        elif ms <= before[0] or ul <= before[1]:
+            issues.append(RigIssue(f"{pointer}/{i}", f"[{ms:g}, {ul:g}] stands behind"
+                                   f" [{before[0]:g}, {before[1]:g}]: write the points in rising"
+                                   " order, each longer than the one before and with more water"))
+        before = (ms, ul)
     return issues

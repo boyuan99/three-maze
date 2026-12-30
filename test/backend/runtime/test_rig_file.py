@@ -2,13 +2,16 @@
 a read-only result that keeps the exact bytes validated (plan item DPR-06a)."""
 import hashlib
 import json
+import re
 
 import jsonschema
 import pytest
 
+from threemaze.api import DeviceError
 from threemaze.api.registry import driver_names
 from threemaze.config import RigFileError, load_rig
 from threemaze.config.rig import SCHEMA_PATH, load_schema
+from threemaze.devices.serial_lines import PROFILE_FIELDS, SerialLinesDevice
 
 
 def pointers(excinfo):
@@ -43,12 +46,19 @@ def test_defaults_come_from_the_schema(sim_rig_data, write_rig):
 
 
 def test_display_mode_has_no_default(sim_rig_data, write_rig):
-    """Absent, the motion core chooses the mode from the sample period (MOT-13); the paper's
-    mode is open (D17), so the rig file does not decide it."""
+    """The mode for the paper's data is open (D17), so nothing chooses one for a file without."""
     del sim_rig_data["motion"]
     rig = load_rig(write_rig(sim_rig_data))
     assert rig.motion.display_mode is None and rig.motion.display_delay_us is None
     assert "default" not in load_schema()["properties"]["motion"]["properties"]["displayMode"]
+
+
+def test_the_page_gives_each_motion_setting_the_default_that_the_schema_has():
+    page = (SCHEMA_PATH.parents[2] / "docs" / "rig-file-v1.md").read_text(encoding="utf-8")
+    given = dict(re.findall(r"^\| `motion\.(\w+)` \| no \| (.*?) \|", page, re.MULTILINE))
+    settings = load_schema()["properties"]["motion"]["properties"]
+    assert given == {name: f"`{setting['default']}`" if "default" in setting else "none"
+                     for name, setting in settings.items()}
 
 
 def test_given_values_override_defaults(sim_rig_data, write_rig):
@@ -96,6 +106,8 @@ INVALID = [
     (["version"], 1.0, "/version", "is not of type 'integer'"),
     (["devices", "ball", "port"], "COM9", "/devices/ball/port", "unknown field"),
     (["devices", "ball", "driver"], "teensy_ball", "/devices/ball/driver", "is not one of"),
+    (["devices", "ball"], {"driver": "serial_lines", "port": "COM9", "profile": "v2",
+                           "periodUs": 4000}, "/devices/ball/profile", "'v2' is not one of ['v1', 'legacy-v0.3']"),
     (["devices", "ball", "deviceId"], DELETE, "/devices/ball/deviceId", "missing"),
     (["devices", "Ball"], {"driver": "simulated", "deviceId": "x", "outputs": 1}, "/devices/Ball",
      "invalid name"),
@@ -105,7 +117,9 @@ INVALID = [
     (["bindings", "motion"], "valve", "/bindings/motion", "cannot serve the motion role"),
     (["bindings", "reward"], "ball", "/bindings/reward", "cannot serve the reward role"),
     (["bindings", "motion"], DELETE, "/bindings/motion", "missing"),
-    (["bindings", "lick"], "ball", "/bindings/lick", "unknown field"),
+    (["bindings", "camera"], "ball", "/bindings/camera", "unknown field"),
+    (["bindings", "lick"], "ball", "/bindings/lick", "cannot serve the lick role"),   # it has none
+    (["bindings", "lick"], "valve", "/bindings/lick", "has to be the motion device, 'ball'"),
     (["calibration", "ball"], DELETE, "/calibration/ball", "needs its calibration"),
     (["calibration", "ball", "matrix"], [[0, 1, 0], [1, 0, 0]], "/calibration/ball/matrix",
      "too short"),
@@ -116,9 +130,21 @@ INVALID = [
     (["calibration", "ball", "matrix"], [[0, "k", 0], [1, 0, 0], [0, 0, 1]],
      "/calibration/ball/matrix/0/1", "is not of type 'number'"),
     (["calibration", "ghost"], {"matrix": [[1], [0], [0]]}, "/calibration/ghost", "no device named"),
-    (["safety"], DELETE, "/safety/reward", "needs its safety envelope"),
+    (["calibration", "ball", "matrix"], DELETE, "/calibration/ball/matrix", "its calibration"),
+    (["calibration", "valve"], {"note": "tomorrow"}, "/calibration/valve", "nothing measured"),
+    (["calibration", "valve"], {"points": []}, "/calibration/valve/points", "should be non-empty"),
+    (["calibration", "valve"], {"points": [[70]]}, "/calibration/valve/points/0", "too short"),
+    (["calibration", "valve"], {"points": [[0, 0], [70, 4.6]]}, "/calibration/valve/points/0",
+     "0 ms and 0 µl are no measured pulse: leave this point out"),
+    (["calibration", "valve"], {"points": [[70, 4.6], [30, 1.9]]}, "/calibration/valve/points/1",
+     "[30, 1.9] stands behind [70, 4.6]: write the points in rising order"),
+    (["calibration", "valve"], {"points": [[30, 2], [50, 3], [70, 3]]},
+     "/calibration/valve/points/2", "each longer than the one before and with more water"),
+    (["safety"], DELETE, "/safety/reward", '"safety": {"reward": {"maxPulseMs": <longest pulse>, '),
     (["safety", "reward", "maxPulseMs"], DELETE, "/safety/reward/maxPulseMs", "missing"),
     (["safety", "reward", "maxPulseMs"], 0, "/safety/reward/maxPulseMs", "less than or equal to"),
+    (["safety", "prime"], {}, "/safety/prime/maxPulseMs", "missing"),
+    (["safety", "prime"], {"maxPulseMs": 0}, "/safety/prime/maxPulseMs", "less than or equal to"),
     (["dataRoot"], "", "/dataRoot", "should be non-empty"),
     (["motion", "eyeHeight"], 0, "/motion/eyeHeight", "less than or equal to"),
     (["motion", "displayMode"], "fast", "/motion/displayMode", "is not one of"),
@@ -191,6 +217,27 @@ def test_data_root_relative_to_the_rig_file(sim_rig_data, write_rig, tmp_path):
     assert load_rig(write_rig(sim_rig_data)).data_root == tmp_path / "abs"
 
 
+def test_a_calibration_may_have_one_point_or_many(sim_rig_data, write_rig):
+    for points in ([[70, 4.6]], [[30, 1.9], [50.5, 3.3], [70, 4.6]]):
+        sim_rig_data["calibration"]["valve"] = {"points": points, "date": "2026-12-20"}
+        rig = load_rig(write_rig(sim_rig_data))
+        assert rig.to_dict()["calibration"]["valve"]["points"] == points
+
+
+def test_no_limit_of_the_water_has_a_default(sim_rig_data, write_rig):
+    """What is right depends on the valve and the animals: nothing may stand in for a number that
+    somebody forgot, not in the schema and not in what the file is refused with."""
+    del sim_rig_data["safety"]
+    with pytest.raises(RigFileError) as excinfo:
+        load_rig(write_rig(sim_rig_data))
+    assert not re.search(r"\d", messages(excinfo)["/safety/reward"])
+    schema = load_schema()
+    of_reward, of_prime = (schema["$defs"]["pulseEnvelope"],
+                           schema["properties"]["safety"]["properties"]["prime"])
+    limits = [*of_reward["properties"].values(), *of_prime["properties"].values()]
+    assert len(limits) == 4 and not any("default" in limit for limit in limits)
+
+
 def test_reward_device_optional(sim_rig_data, write_rig):
     del sim_rig_data["bindings"]["reward"], sim_rig_data["safety"]
     rig = load_rig(write_rig(sim_rig_data))
@@ -227,6 +274,42 @@ def test_the_documented_example_is_rigs_sim_json(sim_rig_data):
     example = json.loads(re.search(r"```json\n(.*?)```", doc, re.S).group(1))
     del sim_rig_data["description"], sim_rig_data["calibration"]["ball"]["note"]
     assert example == sim_rig_data
+
+
+def test_the_example_of_a_rig_with_hardware_fits_the_protocols_devices(sim_rig_path):
+    """rigs/example-ball.json is valid, and the two devices of the device protocol's golden lines
+    (device-v1.md, section 11.1) would pass its hello check. No port is opened."""
+    rig = load_rig(sim_rig_path.with_name("example-ball.json"))
+    assert dict(rig.bindings) == {"motion": "ball", "reward": "valve"}
+    assert {spec.driver for spec in rig.devices.values()} == {"serial_lines"}
+    for name, line in (
+            ("ball", b"H,threemaze-device,1.0,ball-01,4000,4,fw=demo-1.2,flags=1,lick=1,fclk=1*D6"),
+            ("valve", b"H,threemaze-device,1.0,valve-01,0,0,out=1,ack=1,hb=300*2C")):
+        profile = SerialLinesDevice.profile_for(rig.devices[name].config,
+                                                rig.calibration.get(name))
+        [hello] = profile.parse(line, 0)
+        assert profile.check_hello(hello) == []
+
+
+def test_the_serial_driver_refuses_a_profile_it_does_not_have():
+    """The rig file's own list comes first. No other check knows the names: the link protocol and the
+    session record take any."""
+    config = {"driver": "serial_lines", "port": "loop://", "profile": "v2", "periodUs": 4000}
+    with pytest.raises(DeviceError, match="profile 'v2' is not available"):
+        SerialLinesDevice.profile_for(config, None)
+
+
+def test_the_page_gives_each_field_of_the_serial_driver_its_profile_and_its_default():
+    page = (SCHEMA_PATH.parents[2] / "docs" / "rig-file-v1.md").read_text(encoding="utf-8")
+    section = page.split("### Driver `serial_lines`")[1].split("\n## ")[0]
+    rows = re.findall(r"^\| `(\w+)` \| (.+?) \| (.*?) \| ", section, re.MULTILINE)
+    fields = load_schema()["$defs"]["serialLinesDevice"]["properties"]
+    assert {name for name, *_ in rows} == set(fields) - {"driver"} and len(rows) == len(fields) - 1
+    for name, profile, given in rows:
+        only = [f"`{of}`" for of, names in PROFILE_FIELDS.items() if name in names]
+        assert profile == (only[0] if only else "both"), name
+        default = json.dumps(fields[name]["default"]) if "default" in fields[name] else None
+        assert given in ((f"`{default}`",) if default else ("required", "none", "`0`")), name
 
 
 def test_the_documented_errors_are_the_real_ones(sim_rig_data, write_rig):

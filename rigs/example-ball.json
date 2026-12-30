@@ -1,0 +1,39 @@
+{
+  "$schema": "schema/rig-v1.schema.json",
+  "format": "three-maze-rig",
+  "version": 1,
+  "name": "example-ball",
+  "description": "Example of a rig with hardware: a ball read by one microcontroller (4 sensor axes, 250 samples per second) and a water valve driven by another, each on a serial port of its own and both speaking device protocol v1. They are the devices ball-01 and valve-01 of the protocol's golden lines (docs/protocol/device-v1.md, section 11.1). Copy this file and set the values of your own rig: docs/rig-file-v1.md, A rig with hardware, says which and how.",
+  "devices": {
+    "ball": {
+      "driver": "serial_lines",
+      "port": "COM5",
+      "profile": "v1",
+      "deviceId": "ball-01",
+      "periodUs": 4000
+    },
+    "valve": {
+      "driver": "serial_lines",
+      "port": "COM6",
+      "profile": "v1",
+      "deviceId": "valve-01",
+      "outputs": 1
+    }
+  },
+  "bindings": { "motion": "ball", "reward": "valve" },
+  "calibration": {
+    "ball": {
+      "matrix": [
+        [0, 0.0349, 0, 0],
+        [0.0349, 0, 0, 0],
+        [0, 0, 0.002, 0]
+      ],
+      "note": "Not measured: made-up values for an example. Forward is axis 1 and left is axis 0, 0.0349 cm per count each; yaw is axis 2, 0.002 rad per count; axis 3 is not used."
+    }
+  },
+  "dataRoot": "../data",
+  "safety": {
+    "reward": { "maxPulseMs": 200, "minIntervalMs": 250, "maxTotalMsPerSession": 60000 }
+  },
+  "motion": { "eyeHeight": 3.7 }
+}
