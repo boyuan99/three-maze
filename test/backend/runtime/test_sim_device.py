@@ -526,10 +526,12 @@ def test_defaults_match_the_schema():
     from threemaze.devices.sim.model import SimConfig, _fault, kind_loops
     defs = load_schema()["$defs"]
     props = defs["simulatedDevice"]["properties"]
-    schema = (props["ack"]["default"], props["lick"]["default"], props["onLatencyUs"]["default"],
-              props["clockStartUs"]["default"], props["lineEnding"]["default"])
+    schema = (props["profile"]["default"], props["ack"]["default"], props["lick"]["default"],
+              props["onLatencyUs"]["default"], props["clockStartUs"]["default"],
+              props["lineEnding"]["default"])
     for cfg in (SimConfig(device_id="x"), config_from_entry({"deviceId": "x"}, Path)):
-        assert schema == (cfg.ack, cfg.lick, cfg.on_latency_us, cfg.clock_start_us, cfg.line_ending)
+        assert schema == (cfg.profile, cfg.ack, cfg.lick, cfg.on_latency_us, cfg.clock_start_us,
+                          cfg.line_ending)
     assert kind_loops("segments") is defs["segmentsTrajectory"]["properties"]["loop"]["default"]
     assert kind_loops("replay") is defs["fileTrajectory"]["properties"]["loop"]["default"]
     assert _fault({"type": "drop", "seq": 1}).count == defs["faultDrop"]["properties"]["count"]["default"]

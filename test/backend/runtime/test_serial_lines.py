@@ -8,6 +8,7 @@ runtime's process and behind the end-to-end bench's simulated pySerial port, tes
 for the hand-off of its records to an asyncio event loop. Nothing here opens a real serial port.
 """
 import asyncio
+import errno
 import inspect
 import json
 import random
@@ -15,6 +16,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import serial
@@ -22,15 +24,17 @@ import serial
 from fakeports import FedPort, VirtualSimPort
 from simfaults import (B1_LIKE, RATES, SENSOR, SIM_MATRIX, expected_counters, faults_for,
                        intact_seqs, last_totals, raw_sum, run_e2e_reader, sim_log)
-from threemaze.api import DeviceContext, DeviceError
+from threemaze.api import DeviceContext, DeviceError, Pulse
 from threemaze.config.rig import device_defaults, load_schema
 from threemaze.core.records import (DT_ESTIMATED, DT_MISMATCH, DeviceEvent, DeviceMessage,
                                     DeviceSample, Hello, PulseOutcome, StopReport, StreamFault)
+from threemaze.devices.profiles import v1 as v1_module
 from threemaze.devices.profiles.v1 import MAX_LINE, V1Profile, V1Settings, command, crc8
-from threemaze.devices.serial_lines import (Line, LineFramer, LineReader, RawLineLog,
-                                            SerialLineSource)
+from threemaze.devices.serial_lines import (PROFILE_FIELDS, Line, LineFramer, LineReader, RawLineLog,
+                                            SerialLinesDevice, SerialLineSource, why_not_open)
 from threemaze.devices.sim import SimDevice, config_from_entry, frame
 from threemaze.devices.simulated import SimulatedDevice
+from threemaze.record import FileWriter
 from threemaze.runtime import Session, SessionError, TaskSource
 from threemaze_sim import conformance
 
@@ -535,7 +539,8 @@ def test_rdr_h1_h2_pyserial_loop_port_with_random_splits(tmp_path):
     port = serial.serial_for_url("loop://", timeout=0.05)
     profile = V1Profile(V1Settings(device_id="d", period_us=1000, matrix=SIM_MATRIX))
     profile.begin_stream()
-    raw = RawLineLog(tmp_path / "raw.tsv", {"device": "test"})
+    files = FileWriter(tmp_path)
+    raw = RawLineLog(files, "raw.tsv", {"device": "test"})
     got = []
     reader = LineReader(port, profile, Clock(), got.extend, raw=raw)
     reader.start()
@@ -554,6 +559,7 @@ def test_rdr_h1_h2_pyserial_loop_port_with_random_splits(tmp_path):
     wait_for(lambda: profile.counters["lines"] == data.count(b"\n"))
     reader.stop()
     raw.close(0, reader.framer.partial)
+    files.close()
     port.close()
     expected = V1Profile(V1Settings(device_id="d", period_us=1000, matrix=SIM_MATRIX))
     expected.begin_stream()
@@ -565,6 +571,32 @@ def test_rdr_h1_h2_pyserial_loop_port_with_random_splits(tmp_path):
     report = conformance.check_file(tmp_path / "raw.tsv")
     assert report.stats["device_lines"] == data.count(b"\n")
     assert report.stats["crc_errors"] == 2
+
+
+def test_rdr_h2_the_raw_line_log_holds_every_line_as_it_came(tmp_path):
+    """A line that is cut off and one that is incomplete at the end get the line end they lack, and
+    comments say so; the bytes of every other line stay as they came."""
+    files, port = FileWriter(tmp_path), FedPort()
+    raw = RawLineLog(files, "raw/ball.tsv", {"device": "ball"})
+    reader = LineReader(port, streaming(), Clock(), lambda records: None, raw=raw)
+    reader.start()
+    port.feed(b"garbage\r\n", b"x" * 300, b"the rest of it\n", b"no end")
+    wait_for(lambda: reader.framer.partial == b"no end")
+    raw.wrote(5, b"stop*A5\n")
+    reader.stop()
+    raw.close(9, reader.framer.partial)
+    files.close()
+    lines = (tmp_path / "raw" / "ball.tsv").read_bytes().split(b"\n")
+    assert lines.pop() == b""
+    comments = [json.loads(line[2:]) for line in lines if line.startswith(b"# ")]
+    assert [line.split(b"\t", 1)[1] for line in lines if not line.startswith(b"# ")] == [
+        b"garbage\r", b"x" * 300, b"no end"]
+    assert comments[0]["format"] == "three-maze raw capture 1" and comments[0]["device"] == "ball"
+    assert [next(iter(comment)) for comment in comments[1:]] == ["opened", "cut_off",
+                                                                 "wrote_to_device", "closed"]
+    assert comments[2]["cut_off"]["kept_bytes"] == 300
+    assert comments[3]["wrote_to_device"] == {"perf_counter_ns": 5, "bytes": "stop*A5\n"}
+    assert (comments[4]["lines"], comments[4]["incomplete_last_line_bytes"]) == (2, 6)
 
 
 def test_rdr_reader_hands_batches_to_the_event_loop():
@@ -616,15 +648,16 @@ def sim_entry(period_us, faults=(), **more):
             "sensor": SENSOR, "lick": 1, "trajectory": B1_LIKE, "faults": list(faults), **more}
 
 
-def make_context(tmp_path, *, matrix=SIM_MATRIX, loop=None, on_batch=None, clock=None):
+def make_context(tmp_path, *, matrix=SIM_MATRIX, loop=None, on_batch=None, clock=None, files=None):
+    """The context of a device on its own; files: a FileWriter, for a device that keeps its logs."""
     return DeviceContext(clock=clock or Clock(), session_dir=tmp_path, rig_dir=tmp_path,
                          calibration={"matrix": matrix} if matrix else None, loop=loop,
-                         on_batch=on_batch)
+                         on_batch=on_batch, files=files)
 
 
-def virtual_device(tmp_path, entry, *, until_us=None, seed=1, on_batch=None):
+def virtual_device(tmp_path, entry, *, until_us=None, seed=1, **ctx):
     """A SimulatedDevice on a VirtualSimPort (the sim in virtual time, read in random pieces)."""
-    device = SimulatedDevice("ball", entry, make_context(tmp_path, on_batch=on_batch))
+    device = SimulatedDevice("ball", entry, make_context(tmp_path, **ctx))
 
     def open_port():
         cfg = config_from_entry(entry, Path)
@@ -642,15 +675,16 @@ def test_rdr_every_sim_fault_counted_at_20_250_1000_hz(tmp_path, rate, index):
     period = RATES[rate]
     fault, cost = faults_for(period)[index]
     n = 60
-    records = []
+    records, files = [], FileWriter(tmp_path)
     device = virtual_device(tmp_path, sim_entry(period, [fault]), until_us=n * period + period // 2,
-                            on_batch=lambda name, batch: records.extend(batch))
+                            on_batch=lambda name, batch: records.extend(batch), files=files)
     device.open()
     device.start()
     c = device.profile.counters
     wait_for(lambda: c["samples"] + c["samples_lost"] >= n)
     device.stop()
     device.close()
+    files.close()
     assert {k: c[k] for k in ("crc_errors", "seq_gaps", "samples_lost")} == expected_counters(
         [(fault, cost)])
     assert (c["parse_errors"], c["overflow"], c["seq_regressions"], c["dt_mismatch"]) == (0, 0, 0, 0)
@@ -670,19 +704,30 @@ def test_rdr_every_sim_fault_counted_at_20_250_1000_hz(tmp_path, rate, index):
     assert report.stats["samples"] == c["samples"] and report.stats["crc_errors"] == c["crc_errors"]
 
 
+def test_rdr_the_timing_tool_measures_the_reader_with_its_raw_line_log(tmp_path):
+    """tools/timing/reader_handoff.py: in a session the reader also gives every line to the log."""
+    from tools.timing.reader_handoff import measure
+
+    result = asyncio.run(measure(200, 0.5, tmp_path))
+    assert result["lost"] == 0 and result["samples_received"] > 50
+    logged = conformance.check_file(tmp_path / "raw" / "ball.tsv").stats["samples"]
+    assert logged == result["samples_received"]
+
+
 def test_rdr_1khz_for_60_s_loses_nothing(tmp_path):
     """Acceptance of DPR-03 in virtual time: 60,000 samples at 1 kHz with licks, read in random
     pieces: none lost, none rejected, each once and in order. The same in real time, with the
     hand-off latency, is tools/timing/reader_handoff.py, run in an exclusive bench window."""
     n = 60_000
-    got = []
+    got, files = [], FileWriter(tmp_path)
     device = virtual_device(tmp_path, sim_entry(1000), until_us=n * 1000 + 500, seed=7,
-                            on_batch=lambda name, batch: got.extend(samples(batch)))
+                            on_batch=lambda name, batch: got.extend(samples(batch)), files=files)
     device.open()
     device.start()
     wait_for(lambda: device.profile.counters["samples"] >= n, timeout_s=120)
     device.stop()
     device.close()
+    files.close()
     c = device.profile.counters
     assert c["samples"] == n and sum(v for k, v in c.items() if k not in ("lines", "samples")) == 0
     assert [s.seq for s in got] == list(range(n))
@@ -732,7 +777,8 @@ class _FedDevice(SerialLineSource):
                                     matrix=(calibration or {}).get("matrix"),
                                     hello_interval_ms=config.get("hello_interval_ms", 1000),
                                     hello_timeout_ms=config.get("hello_timeout_ms", 2000),
-                                    stop_timeout_ms=100))
+                                    stop_timeout_ms=100,
+                                    ack_timeout_ms=config.get("ack_timeout_ms", 20_000)))
 
     def open_port(self):
         return self.config["port_object"]
@@ -786,78 +832,339 @@ def test_rdr_d1_hello_sent_again_until_answered_and_refused_after_the_timeout(tm
     device.close()
 
 
-def test_rdr_a_port_that_fails_is_named_as_the_cause_and_logged(tmp_path, caplog):
+def test_rdr_a_port_that_fails_is_named_as_the_cause_and_logged(tmp_path, caplog, page_quotes):
     """A port whose read fails (a USB device unplugged) ends the reader with a StreamFault and a
-    log line, and a session being armed is refused for that reason, not for a silent device."""
+    log line, and a session being armed is refused for that reason, not for a silent device. The
+    words are for whoever stands at the rig, with what the port said in brackets."""
     class Unplugged(FedPort):
         def read(self, size=1):
             raise OSError("the device is gone")
 
     got = []
     device = fed_device(tmp_path, Unplugged(), on_batch=lambda name, records: got.extend(records))
-    with pytest.raises(DeviceError, match="^device 'd': reading the port failed: OSError: the"
-                                          " device is gone$"):
+    with pytest.raises(DeviceError, match=r"^device 'd': the connection to it is lost, as when its"
+                                          r" cable is pulled out or its power goes \(OSError: the device"
+                                          r" is gone\)\. It does not come back into this session: put the"
+                                          r" cable back, then start a new one$"):
         device.open()
     assert [type(r) for r in got] == [StreamFault]
+    page_quotes(got[0].reason)
     assert device.describe()["reader"]["failure"] == got[0].reason
     assert any("reading the port failed" in r.getMessage() and r.levelname == "ERROR"
                for r in caplog.records)
     device.close()
 
 
+@pytest.mark.parametrize("where, step, error", [
+    (FedPort, "write", serial.SerialTimeoutException("Write timeout")),
+    (FedPort, "write", OSError("the device is gone")),
+    (LineReader, "call", TimeoutError("reader-d: no answer within 2.0 s"))])
+def test_a_port_that_takes_nothing_or_hangs_is_a_connection_lost(tmp_path, monkeypatch, page_quotes, where,
+                                                                 step, error):
+    """No read has failed then, so the reader cannot say why."""
+    device = fed_device(tmp_path, FedPort(answers={b"hello*92\n": HELLO_D}))
+
+    def fails(*_):
+        raise error
+    monkeypatch.setattr(where, step, fails)
+    with pytest.raises(DeviceError) as caught:
+        device.open()
+    said = str(caught.value)
+    assert said.startswith("device 'd': the connection to it is lost, ") and f"{error})" in said
+    page_quotes(said)
+    device.close()
+
+
+def test_a_device_that_has_gone_since_the_session_was_armed_refuses_the_start(tmp_path):
+    """A v1 device would fail at the command that starts it, one that gets none at nothing. What has
+    gone during the session is told nothing at its end, so that no second error hides the first."""
+    class Pulled(FedPort):
+        gone = False
+
+        @property
+        def in_waiting(self):
+            if self.gone:
+                raise OSError("ClearCommError failed")
+            return super().in_waiting
+
+    port = Pulled(answers={b"hello*92\n": HELLO_D})
+    device = fed_device(tmp_path, port)
+    device.open()
+    port.gone = True
+    wait_for(lambda: device.fault)
+    with pytest.raises(DeviceError, match="^device 'd': the connection to it is lost"):
+        device.start()
+    device.close()
+
+    port, got = Pulled(answers={b"hello*92\n": HELLO_D}), []
+    device = fed_device(tmp_path / "running", port, on_batch=lambda name, records: got.extend(records))
+    device.open()
+    device.start()
+    port.gone = True
+    wait_for(lambda: device.fault)
+    device.stop()
+    device.close()
+    assert port.writes[-1] == b"start*3F\n" and [type(r) for r in got[1:]] == [StreamFault]
+
+
+@pytest.mark.parametrize("error, words", [
+    ("FileNotFoundError(2, 'The system cannot find the file specified.', None, 2)",
+     "this computer has no serial port COM3 (it has: COM4). Is the cable in, and is it the port that the rig"
+     " file names?"),
+    ("PermissionError(13, 'Access is denied.', None, 5)",
+     "another program holds the port COM3. Close it there first: a serial monitor, the program that loads"
+     " the firmware, or another three-maze"),
+    ("OSError(22, 'The semaphore timeout period has expired.', None, 121)",
+     "cannot open port 'COM3': could not open port 'COM3': OSError(22, 'The semaphore timeout period has"
+     " expired.', None, 121)"),
+])
+def test_a_port_that_cannot_be_opened_is_explained_to_whoever_stands_there(
+        tmp_path, monkeypatch, page_quotes, error, words):
+    """pySerial on Windows says why only in the text of its error. No port is opened here, neither to
+    get that error nor to list the others."""
+    def refuses(port, **kwargs):
+        raise serial.SerialException(f"could not open port {port!r}: {error}")
+
+    monkeypatch.setattr(serial, "serial_for_url", refuses)
+    monkeypatch.setattr("serial.tools.list_ports.comports", lambda: [SimpleNamespace(device="COM4")])
+    device = SerialLinesDevice("ball", {"driver": "serial_lines", "port": "COM3", "profile": "v1",
+                                        "periodUs": 4000}, make_context(tmp_path))
+    with pytest.raises(DeviceError) as caught:
+        device.open()
+    assert str(caught.value) == f"device 'ball' on COM3: {words}"
+    if "semaphore" not in error:
+        page_quotes(words)
+
+
+def test_why_a_port_cannot_be_opened_where_the_error_has_a_number(monkeypatch):
+    """As on Linux, where a user may lack the right to open a port that no other program holds."""
+    monkeypatch.setattr("serial.tools.list_ports.comports", lambda: [])
+    said = [why_not_open("/dev/ttyACM0", serial.SerialException(number, "Permission denied"))
+            for number in (errno.ENOENT, errno.EBUSY, errno.EACCES)]
+    assert said[0].startswith("this computer has no serial port /dev/ttyACM0 (it has: none).")
+    assert said[1].startswith("another program holds the port /dev/ttyACM0.")
+    assert said[2] == f"cannot open port '/dev/ttyACM0': [Errno {errno.EACCES}] Permission denied"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the text is that of pySerial on Windows")
+def test_pyserial_still_says_it_in_its_text():
+    """A port that this computer does not have; the words above hang on what pySerial says of it."""
+    from serial.tools.list_ports import comports
+    listed = {port.device for port in comports()}
+    missing = next(f"COM{n}" for n in range(255, 200, -1) if f"COM{n}" not in listed)
+    with pytest.raises(serial.SerialException, match=r"FileNotFoundError\(2, "):
+        serial.serial_for_url(missing)
+
+
+CLOSING = b"stop*A5\nstop*A5\nhello*92\n"
+
+
 def test_rdr_a_closed_device_is_safe_to_call(tmp_path):
     """After close(), safe_state() must not raise (the OutputDevice contract), stop() and start()
-    do nothing, and pulse() refuses: the port is gone, and nothing is written to it."""
-    port = FedPort(answers={b"hello*92\n": HELLO_D})
+    do nothing, and fire() refuses: the port is gone, and nothing is written to it."""
+    port = FedPort(answers={b"hello*92\n": HELLO_D, CLOSING: HELLO_D})
     device = fed_device(tmp_path, port, {"outputs": 1})
     device.open()
     device.safe_state()                      # open: the device gets stop, which closes outputs
-    assert port.writes[-1] == b"stop*A5\n"
+    assert port.writes[-1] == CLOSING
     device.close()
     writes = list(port.writes)
     device.safe_state()
     device.stop()
     device.start()
     with pytest.raises(DeviceError, match="is not open"):
-        device.pulse(0, 1000)
+        device.fire(1, 1000)
     assert port.writes == writes and device.port is None
     device.close()                           # idempotent
 
 
 def test_rdr_h7_heartbeat_to_a_device_that_declares_one(tmp_path):
     entry = {"driver": "simulated", "deviceId": "valve-01", "outputs": 1, "hbMs": 300}
-    device = SimulatedDevice("valve", entry, make_context(tmp_path, matrix=None))
+    files = FileWriter(tmp_path)
+    device = SimulatedDevice("valve", entry, make_context(tmp_path, matrix=None, files=files))
     device.open()
     time.sleep(0.5)
     device.close()
+    files.close()
     raw = (tmp_path / "raw" / "valve.tsv").read_text()
     assert len([line for line in raw.splitlines() if "beat*D7" in line]) >= 6
     report = conformance.check_file(tmp_path / "raw" / "valve.tsv")
     assert report.ok, report.findings     # the checker reports beats more than 100 ms apart (H7)
 
 
-def test_rdr_pulse_command_ids_from_1_and_outcomes_reach_the_runtime(tmp_path):
-    got = []
-    entry = {"driver": "simulated", "deviceId": "valve-01", "outputs": 1, "maxPulseUs": 100_000}
-    device = SimulatedDevice("valve", entry, make_context(tmp_path, matrix=None,
-                                                          on_batch=lambda n, r: got.extend(r)))
+def valve(tmp_path, *, ack=1, says=None, config=None, **ctx):
+    """An open valve on a FedPort. says: what it answers to the pulse 1 of 20 ms."""
+    hello = frame(f"H,threemaze-device,1.0,d,4000,3,out=1,ack={ack}") + b"\n"
+    answers = {b"hello*92\n": hello, CLOSING: hello}
+    if says is not None:
+        answers[command("pulse,1,0,20000")] = b"".join(frame(line) + b"\n" for line in says)
+    port = FedPort(answers=answers)
+    device = fed_device(tmp_path, port, {"outputs": 1, **(config or {})}, **ctx)
     device.open()
-    assert [device.pulse(0, 20_000), device.pulse(0, 900_000)] == [1, 2]
-    wait_for(lambda: len([r for r in got if isinstance(r, PulseOutcome)]) == 2)
+    return device, port
+
+
+@pytest.mark.parametrize("says, pulse", [
+    (["A,1,1010200,1030204"], Pulse("done", 20_004, "hardware", times={
+        "t_on_dev_us": 1010200, "t_off_dev_us": 1030204})),
+    # its clock has wrapped in the middle: a device without samples has nothing to unwrap it by
+    (["A,1,4294960000,12704"], Pulse("done", 20_000, "hardware", times={
+        "t_on_dev_us": 4294960000, "t_off_dev_us": 12704})),
+    (["X,1,range"], Pulse("refused", reason="the device itself gives no pulse of this length")),
+    (["X,1,channel"], Pulse("refused", reason="the device has no such output")),
+    (["X,1,busy"], Pulse("refused", reason="the device says that a pulse was still running",
+                         is_closed=False)),
+    (["X,1,jammed"], Pulse("failed", reason="the device reports: jammed", is_closed=False)),
+    # an answer to another pulse, one that is damaged and a second one are not taken for it
+    (["A,7,1,2", "X,1,range", "A,1,5,20005"],
+     Pulse("refused", reason="the device itself gives no pulse of this length")),
+], ids=["done", "clock-wraps", "range", "channel", "busy", "another-word", "others-besides"])
+def test_rdr_d10_h8_what_the_device_says_of_a_pulse(tmp_path, says, pulse):
+    got = []
+    device, _ = valve(tmp_path, says=says, on_batch=lambda name, records: got.extend(records))
+    device.fire(1, 20_000)
+    assert device.outcome() == pulse
+    wait_for(lambda: device.profile.stats["outcomes"] == len(says))
     device.close()
-    outcomes = sorted((r for r in got if isinstance(r, PulseOutcome)), key=lambda r: r.cmd_id)
-    assert [(o.cmd_id, o.done, o.reason) for o in outcomes] == [(1, True, None),
-                                                                 (2, False, "range")]
-    assert outcomes[0].t_off_dev_us - outcomes[0].t_on_dev_us == 20_000
+    # What nobody has waited for is the runtime's to record
+    others = [r.cmd_id for r in got if isinstance(r, PulseOutcome)]
+    assert others == ([7, 1] if len(says) > 1 else [])
 
 
+def test_rdr_h8_a_pulse_without_an_answer_is_unresolved_and_a_late_one_is_not_lost(tmp_path):
+    got = []
+    device, port = valve(tmp_path, config={"ack_timeout_ms": 50},
+                         on_batch=lambda name, records: got.extend(records))
+    device.fire(1, 20_000)
+    began = time.monotonic()
+    pulse = device.outcome()
+    assert time.monotonic() - began > 0.05     # its length and the time for the answer
+    assert (pulse.outcome, pulse.width_us, pulse.is_closed) == ("unresolved", None, False)
+    port.feed(frame("A,1,100,20100") + b"\n")
+    wait_for(lambda: [r for r in got if isinstance(r, PulseOutcome)])
+    device.close()
+
+
+def test_rdr_a_valve_whose_port_fails_is_not_waited_for(tmp_path):
+    """The cable comes off during a flush of a minute."""
+    device, port = valve(tmp_path)
+    device.fire(1, 60_000_000)
+    port.is_open = False
+    began = time.monotonic()
+    pulse = device.outcome()
+    assert time.monotonic() - began < 20 and not pulse.is_closed
+    assert (pulse.outcome, pulse.reason) == ("unresolved", device.reader.failure)
+    assert "port closed" in pulse.reason
+    with pytest.raises(OSError):
+        device.safe_state()
+    device.close()
+
+
+@pytest.mark.parametrize("ack", [1, 0])
+def test_rdr_h7_the_closing_ends_a_pulse_and_is_answered(tmp_path, ack):
+    """stop closes every output of a device, and has no answer of its own: the hello behind it has.
+    A device that says how long the pulse was says that first."""
+    device, port = valve(tmp_path, ack=ack)
+    if ack:
+        port.answers[CLOSING] = frame("A,1,1000,4500") + b"\n" + port.answers[CLOSING]
+    device.fire(1, 60_000_000)
+    threading.Timer(0.05, device.safe_state).start()
+    pulse, times = device.outcome(), {"t_on_dev_us": 1000, "t_off_dev_us": 4500}
+    assert pulse == (Pulse("done", 3500, "hardware", times=times) if ack else Pulse("truncated"))
+    device.close()
+
+
+@pytest.mark.parametrize("ack", [1, 0])
+def test_rdr_a_pulse_that_is_being_cut_short_is_not_taken_for_one_that_has_ended(
+        tmp_path, monkeypatch, ack):
+    """The device answers the closing only when the time of the pulse is over. The pulse was cut
+    short all the same, and if no answer comes nobody knows whether the valve is closed."""
+    monkeypatch.setattr(v1_module, "CLOSE_TIMEOUT_S", 60)
+    device, port = valve(tmp_path, ack=ack)
+    hello = port.answers.pop(CLOSING)
+    device.fire(1, 60_000_000)
+    closing = threading.Thread(target=device.safe_state)
+    closing.start()
+    wait_for(lambda: port.writes[-1] == CLOSING)
+    device._fired.at_ns -= 100 * 10**9           # all of it was 100 s ago: its time is over now
+    device._fired.cut_ns -= 100 * 10**9
+    came = []
+    ends = threading.Thread(target=lambda: came.append(device.outcome()))
+    ends.start()
+    ends.join(0.2)
+    assert came == []
+    port.feed(hello)
+    ends.join(20), closing.join(20)
+    [pulse] = came
+    assert (pulse.outcome, pulse.width_us, pulse.is_closed) == (
+        "unresolved" if ack else "truncated", None, True)
+    device.close()
+
+
+def test_rdr_a_pulse_whose_time_is_over_when_the_closing_comes_was_a_whole_one(tmp_path):
+    """Although nobody has come yet to ask what came of it."""
+    device, port = valve(tmp_path, ack=0)
+    device.fire(1, 60_000_000)
+    device._fired.at_ns -= 100 * 10**9
+    device.safe_state()
+    assert device.outcome() == Pulse("done")
+    device.close()
+
+
+@pytest.mark.parametrize("ack", [1, 0])
+def test_rdr_a_valve_that_does_not_answer_the_closing_may_be_open(tmp_path, monkeypatch, ack):
+    monkeypatch.setattr(v1_module, "CLOSE_TIMEOUT_S", 0.05)
+    device, port = valve(tmp_path, ack=ack)
+    del port.answers[CLOSING]
+    device.fire(1, 60_000_000)
+    with pytest.raises(DeviceError, match="^device 'd' did not say that it has closed its output$"):
+        device.safe_state()
+    pulse = device.outcome()
+    assert (pulse.outcome, pulse.is_closed) == ("unresolved", False)
+    device.close()
+
+
+def test_rdr_h8_a_device_without_answers_is_done_when_its_time_is_over(tmp_path):
+    """By the session's clock, and not before: the end of a session waits for its last reward, and
+    then closes the valve at once."""
+    clock, ns = Clock(), [10**9]
+    clock.now_ns = lambda: ns[0]
+    device, _ = valve(tmp_path, ack=0, clock=clock)
+    device.fire(1, 20_000)
+    came = []
+    ends = threading.Thread(target=lambda: came.append(device.outcome()))
+    ends.start()
+    ns[0] += 19_999_000
+    ends.join(0.2)
+    assert came == []
+    ns[0] += 1000
+    ends.join(20)
+    assert came == [Pulse("done")]             # unreported: nobody has measured how long
+    device.close()
+
+
+def test_rdr_a_pulse_that_cannot_be_sent_raises_and_waits_for_nothing(tmp_path):
+    got = []
+    device, port = valve(tmp_path, on_batch=lambda name, records: got.extend(records))
+    write, port.write = port.write, lambda data: 1 / 0
+    with pytest.raises(ZeroDivisionError):
+        device.fire(1, 1000)
+    port.write = write
+    port.feed(frame("A,1,1,1001") + b"\n")       # it had come through all the same
+    wait_for(lambda: [r for r in got if isinstance(r, PulseOutcome)])
+    device.close()
+
+
+@pytest.mark.usefixtures("before_other_programs")
+@pytest.mark.parametrize("raw_log", [True, False], ids=["raw-log", "no-raw-log"])
 def test_rdr_serial_lines_driver_on_a_loop_port_times_out_without_a_device(tmp_path, sim_rig_data,
-                                                                         write_rig):
+                                                                         write_rig, raw_log):
     """The serial_lines driver opens pySerial URLs; on loop:// it hears only its own commands,
-    which are no device lines, and refuses to arm after helloTimeoutMs, saying what it read."""
+    which are no device lines, and refuses to arm after helloTimeoutMs, saying what it read. It
+    keeps no raw-line log when the rig file says so (rawLog)."""
     sim_rig_data["devices"]["ball"] = {"driver": "serial_lines", "port": "loop://",
                                        "profile": "v1", "periodUs": 4000, "helloTimeoutMs": 200,
-                                       "helloIntervalMs": 50}
+                                       "helloIntervalMs": 50, "rawLog": raw_log}
     del sim_rig_data["bindings"]["reward"]
     del sim_rig_data["devices"]["valve"]
     session = Session()
@@ -866,9 +1173,11 @@ def test_rdr_serial_lines_driver_on_a_loop_port_times_out_without_a_device(tmp_p
     with pytest.raises(SessionError, match=r"did not answer hello within 0.2 s \((\d+) lines read;"
                                            r" rejected: parse_errors \1\)"):
         session.arm()
-    counters = session.devices["ball"].describe()["counters"]
-    assert counters["parse_errors"] >= 3      # its own stop and hello commands, read back
-    assert counters["samples"] == 0
+    described = session.devices["ball"].describe()
+    assert described["counters"]["parse_errors"] >= 3  # its own stop and hello commands, read back
+    assert described["counters"]["samples"] == 0
+    assert described["raw_log"] == ("raw/ball.tsv" if raw_log else None)
+    assert (session.dir / "raw" / "ball.tsv").exists() == raw_log
 
 
 def test_serial_lines_defaults_are_the_protocols():
@@ -876,12 +1185,14 @@ def test_serial_lines_defaults_are_the_protocols():
     device, which has no such fields."""
     d = device_defaults("serialLinesDevice")
     s = V1Settings()
-    assert (d["openDelayMs"], d["helloIntervalMs"], d["helloTimeoutMs"], d["stopTimeoutMs"]) == (
-        s.open_delay_ms, s.hello_interval_ms, s.hello_timeout_ms, s.stop_timeout_ms)
-    assert (s.open_delay_ms, s.hello_interval_ms, s.hello_timeout_ms, s.stop_timeout_ms) == (
-        0, 500, 5000, 500)
+    assert (d["openDelayMs"], d["helloIntervalMs"], d["helloTimeoutMs"], d["stopTimeoutMs"],
+            d["ackTimeoutMs"]) == (s.open_delay_ms, s.hello_interval_ms, s.hello_timeout_ms,
+                                   s.stop_timeout_ms, s.ack_timeout_ms)
+    assert (s.open_delay_ms, s.hello_interval_ms, s.hello_timeout_ms, s.stop_timeout_ms,
+            s.ack_timeout_ms) == (0, 500, 5000, 500, 500)
     assert d["rawLog"] is True
-    assert load_schema()["$defs"]["serialLinesDevice"]["properties"]["profile"]["enum"] == ["v1"]
+    profiles = load_schema()["$defs"]["serialLinesDevice"]["properties"]["profile"]["enum"]
+    assert profiles == list(PROFILE_FIELDS) == ["v1", "legacy-v0.3"]
 
 
 # --- real time: the runtime's simulated rig, with an event loop ----------------------------------

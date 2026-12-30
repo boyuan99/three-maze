@@ -4,8 +4,7 @@ for each device (rule H9), so that a claim about lost or corrupted samples names
 device that produced the data.
 
 Pure: the profile and what the device sent decide. The profile that reads a device uses these to
-state its record and the link protocol's guarantee level (threemaze/devices/profiles: v1.py); the
-legacy-v0.3 profile's flags (rule L7) come with its adapter (plan item DPR-04).
+state its record and the link protocol's guarantee level (threemaze/devices/profiles).
 """
 from collections.abc import Mapping
 from typing import Any
@@ -25,6 +24,12 @@ def v1_flags(*, hello: bool, stop_report: bool) -> dict[str, bool]:
             "checksum": True, "running_totals": True, "stop_report": stop_report}
 
 
+def legacy_v03_flags(*, device_time: bool) -> dict[str, bool]:
+    """The flags of a stream read with profile legacy-v0.3 (rule L7): the only thing it may have is a
+    clock of the device, its field 0."""
+    return {**dict.fromkeys(FLAGS, False), "device_time": device_time}
+
+
 def levels(flags: Mapping[str, bool]) -> dict[str, str]:
     """Section 8.2: completeness follows from device_seq and device_time, integrity from checksum;
     section 8.3: who numbered the samples, and whose clock t_dev_us is."""
@@ -40,10 +45,23 @@ def levels(flags: Mapping[str, bool]) -> dict[str, str]:
             "time_source": "device" if flags["device_time"] else "host"}
 
 
+def quality(profile: str, flags: Mapping[str, bool]) -> str | None:
+    """What a stream cannot show, in words for whoever reads the session record (rule L7); None for
+    one that counts its losses and has a checksum."""
+    lacks = []
+    if not flags["device_seq"]:
+        lacks.append("device-side losses only inferred from device time" if flags["device_time"]
+                     else "device-side losses undetectable")
+    if not flags["checksum"]:
+        lacks.append("no checksum")
+    return f"{profile}: {'; '.join(lacks)}" if lacks else None
+
+
 def protocol_record(profile: str, flags: Mapping[str, bool]) -> dict[str, Any]:
     """The fields of section 8.3 that the profile and the flags decide (the parsed hello, the
     counters and, for output devices, output_timing come from what the profile read)."""
     if set(flags) != set(FLAGS):
         raise ValueError(f"guarantee flags must be exactly {', '.join(FLAGS)}")
+    said = quality(profile, flags)
     return {"profile": profile, "guarantees": {name: bool(flags[name]) for name in FLAGS},
-            **levels(flags)}
+            **levels(flags), **({"quality": said} if said else {})}

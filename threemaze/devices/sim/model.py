@@ -25,24 +25,30 @@ What it does (rule ids of the protocol):
 
 Every event goes to the log callback: log(event, **fields), times as t_dev_us on the device clock
 (64 bits, before the low 32 bits are sent).
+
+LegacySimDevice is the Teensy of a v0.3 rig in its place (section 10 of the protocol; profile
+legacy-v0.3), with the same motion and the same faults.
 """
 import functools
 import heapq
 import itertools
 import math
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .frame import U32, frame, int32, unframe
-from .motion import (AXES, MotionError, MotionSource, Replay, SampleFile, Segment, Segments, Sensor,
-                     Still)
+from .motion import (AXES, Counts, MotionError, MotionSource, Replay, SampleFile, Segment, Segments,
+                     Sensor, Still)
 
 PROTOCOL = "threemaze-device"
 VERSION = "1.0"
 MAX_LINE = 254  # bytes before CR LF (rule F2)
 FAULT_TYPES = ("drop", "badCrc", "truncate", "split", "burst", "silence", "wrap")
+# Fields of an entry that only a v1 device has
+V1_ONLY = ("lick", "outputs", "ack", "maxPulseUs", "onLatencyUs", "hbMs", "fw")
 
 Log = Callable[..., None]
 
@@ -82,6 +88,7 @@ class SimConfig:
     """A simulated device. The defaults are the rig schema's ($defs/simulatedDevice)."""
 
     device_id: str
+    profile: str = "v1"
     period_us: int | None = None
     outputs: int = 0
     ack: bool = True
@@ -108,6 +115,10 @@ class SimConfig:
 def config_problems(entry: Mapping[str, Any]) -> list[tuple[str, str]]:
     """What the schema cannot check in a simulated device's entry: (pointer below it, message)."""
     problems = []
+    if entry.get("profile") == LegacySimDevice.profile:
+        problems += [(f"/{key}", "v0.3's Teensy has nothing like it") for key in V1_ONLY if key in entry]
+        problems += [(f"/faults/{index}", "a line of v0.3's Teensy has no checksum")
+                     for index, item in enumerate(entry.get("faults", ())) if item["type"] == "badCrc"]
     period = entry.get("periodUs")
     trajectory = entry.get("trajectory")
     if period is None:
@@ -171,9 +182,10 @@ def config_from_entry(entry: Mapping[str, Any], resolve: Callable[[str], Path]) 
                 motion = functools.partial(Replay, Replay.load(path), loop)
         motion()
     return SimConfig(
-        device_id=entry["deviceId"], period_us=period, outputs=entry.get("outputs", 0),
-        ack=entry.get("ack", True), max_pulse_us=entry.get("maxPulseUs"),
-        on_latency_us=entry.get("onLatencyUs", 0), hb_ms=entry.get("hbMs"), fw=entry.get("fw"),
+        device_id=entry["deviceId"], profile=entry.get("profile", "v1"), period_us=period,
+        outputs=entry.get("outputs", 0), ack=entry.get("ack", True),
+        max_pulse_us=entry.get("maxPulseUs"), on_latency_us=entry.get("onLatencyUs", 0),
+        hb_ms=entry.get("hbMs"), fw=entry.get("fw"),
         lick=entry.get("lick", 0), clock_start_us=entry.get("clockStartUs", 0),
         line_ending=entry.get("lineEnding", "lf"),
         faults=tuple(_fault(item) for item in entry.get("faults", ())), motion=motion, files=files)
@@ -373,15 +385,8 @@ class SimDevice:
         counts, lick = st.source.next()
         st.totals = [total + count for total, count in zip(st.totals, counts)]
         t_us = self.clock(t_end)
-        lines: list[tuple[bytes, str]] = []
-        if cfg.lick and lick != st.lick:
-            st.lick = lick
-            edge = t_us - cfg.period_us // 2
-            lines.append((frame(f"L,0,{edge % U32},{lick}") + cfg.eol, "L"))
-            self._log("lick", t_dev_us=edge, seq=k, level=lick)
-        totals = ",".join(str(int32(total)) for total in st.totals)
-        record = f"S,{k % U32},{t_us % U32},{cfg.period_us},0,{totals}"
-        line = frame(record) + cfg.eol
+        lines, record = self._lines(k, t_us, counts, lick)
+        line = self._framed(record) + cfg.eol
         fault = self._faults.get(k)
         when = t_end
         if fault is not None:
@@ -419,6 +424,21 @@ class SimDevice:
             self._push(Delivery(when, line_out, k, kind))
         if line:
             self._push(Delivery(when, line, k, "S"))
+
+    def _lines(self, k: int, t_us: int, counts: Counts,
+               lick: int) -> tuple[list[tuple[bytes, str]], str]:
+        """Sample k: the lines that go before it, and its own record."""
+        st, cfg = self._stream, self.cfg
+        before = []
+        if cfg.lick and lick != st.lick:
+            st.lick = lick
+            edge = t_us - cfg.period_us // 2
+            before.append((frame(f"L,0,{edge % U32},{lick}") + cfg.eol, "L"))
+            self._log("lick", t_dev_us=edge, seq=k, level=lick)
+        totals = ",".join(str(int32(total)) for total in st.totals)
+        return before, f"S,{k % U32},{t_us % U32},{cfg.period_us},0,{totals}"
+
+    _framed = staticmethod(frame)
 
     # --- outputs -----------------------------------------------------------------------------
 
@@ -483,11 +503,47 @@ class SimDevice:
         heapq.heappush(self._queue, (delivery.t_us, next(self._order), delivery))
 
 
+class LegacySimDevice(SimDevice):
+    """The Teensy of a v0.3 rig, as far as the code that reads it shows it (section 10): silent until
+    a line of four numbers whose last is not 0 starts it, then a line of 13 numbers a period until its
+    port is closed; a new such line starts it afresh, its clock and its count with it. The other three
+    numbers, whose meaning nobody has confirmed, change nothing here."""
+
+    profile = "legacy-v0.3"
+
+    def _command(self, line: bytes, now: int) -> None:
+        text = line.decode("ascii", "backslashreplace")
+        numbers = re.fullmatch(r"(?:\d+,){3}(\d+)", text)
+        starts = numbers is not None and int(numbers[1]) != 0
+        self._log("command" if starts else "command_ignored", t_dev_us=self.clock(now), command=text)
+        if starts:
+            self._offset = self.cfg.clock_start_us - now
+            self._start(now)
+
+    def _lines(self, k: int, t_us: int, counts: Counts,
+               lick: int) -> tuple[list[tuple[bytes, str]], str]:
+        (x, y, turn), period = counts, self.cfg.period_us
+        if lick != self._stream.lick:
+            self._stream.lick = lick
+            self._log("lick", t_dev_us=t_us, seq=k, level=lick)
+        return [], (f"{t_us % U32},{x},{y},{period},{x},{y},{period},{x},{y},{turn},{lick},0,"
+                    f"{(k + 1) % U32}")
+
+    @staticmethod
+    def _framed(record: str) -> bytes:
+        return record.encode("ascii")
+
+
+def sim_device(config: SimConfig, log: Log | None = None) -> SimDevice:
+    """The simulated device that speaks as its configuration says."""
+    return (LegacySimDevice if config.profile == LegacySimDevice.profile else SimDevice)(config, log)
+
+
 def _text(text: str) -> str:
     """Free text for an E line: printable, no '*', short enough for one line."""
     clean = "".join(c if " " <= c <= "~" and c != "*" else "?" for c in text)
     return clean[:64]
 
 
-__all__ = ["Delivery", "FAULT_TYPES", "Fault", "MAX_LINE", "MotionError", "SimConfig", "SimDevice",
-           "config_from_entry", "config_problems"]
+__all__ = ["Delivery", "FAULT_TYPES", "Fault", "LegacySimDevice", "MAX_LINE", "MotionError", "SimConfig",
+           "SimDevice", "config_from_entry", "config_problems", "sim_device"]
