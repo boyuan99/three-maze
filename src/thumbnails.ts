@@ -1,37 +1,41 @@
-// Thumbnails of the control window's scene lists (plan item REN-7; ADR-0003 1b). Until now every
-// visit to a list page drew every thumbnail again, each with a WebGL renderer of its own and no
-// forceContextLoss (src/stores/scenes.js, generatePreviews), in Chromium's one GPU process, which the
-// stimulus window shares. Now:
+// The pictures of the control window's list: the maze of an experiment as the animal sees it at the start,
+// drawn as the stimulus window draws it (src/console/preview.ts), and a scene in code. They are drawn in
+// Chromium's one GPU process, which the stimulus window shares (ADR-0003 1b). So:
 //
-// - Each thumbnail is kept by a key: the SHA-256 of the scene's configuration for a scene loaded from
-//   a file, of its id and the app version for a scene defined in code (owner decision D9 a), with the
-//   kind of list and THUMBNAIL_FORMAT. The PNG data URLs are kept in the user-data folder by the main
-//   process (electron/main.js, thumbnails/<key>.png) through the storage service (src/storage.js).
-//   A second visit draws nothing.
-// - The missing ones are drawn with one renderer per batch, reused for every thumbnail, then
-//   disposed of with its WebGL context released (forceContextLoss).
+// - Each thumbnail is kept by a key: the SHA-256 of the maze's configuration, or of the id and the app
+//   version for a scene defined in code, with THUMBNAIL_FORMAT. The PNG data URLs are kept in the
+//   user-data folder by the main process (thumbnails/<key>.png) through the storage service (src/storage.js).
+//   A second visit draws only those that lacked an image of their maze: the key does not cover the images.
+// - The missing ones are drawn one at a time, whichever part of the page asks for them, with one
+//   renderer for all, which gives its WebGL context back when nobody asks for more. Scenes with the
+//   same key, such as experiments in one maze, share a thumbnail.
 // - Nothing is drawn while any scene window is open (the main process tracks them): the page shows a
 //   placeholder, and draws the missing thumbnails once the scene window has closed. A scene window
 //   opened during a batch stops it before the next thumbnail.
 //
 // The two physics mazes defined as Vue components (HallwayControlScene*.vue) draw their thumbnail
 // with renderers of their own, once per app version (cached afterwards).
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import { version as APP_VERSION } from '../package.json'
 
-export const THUMBNAIL_WIDTH = 300
-export const THUMBNAIL_HEIGHT = 200
+export const THUMBNAIL_WIDTH = 640
+export const THUMBNAIL_HEIGHT = 360
 /** Part of every key: changing how thumbnails are drawn changes it, so that all are drawn again */
-export const THUMBNAIL_FORMAT = 'three-maze-thumbnail-1'
+export const THUMBNAIL_FORMAT = 'three-maze-thumbnail-2'
 
-/** A scene of a list page as the store keeps it (src/stores/scenes.js) */
+/** A maze, or a scene in code (src/scenes/kinds.js) */
 export interface ThumbnailScene {
   id: string
-  /** The scene file's configuration; absent for a scene defined in code */
+  /** The configuration of a maze; absent for a scene defined in code */
   config?: unknown
-  /** Draws the thumbnail with the batch's renderer (a scene may ignore it) and gives a PNG data URL */
-  previewGenerator: (renderer: THREE.WebGLRenderer) => Promise<string> | string
+  /**
+   * Draws the thumbnail with the batch's renderer (a scene may ignore it) and gives a PNG data URL, or an object
+   * that says whether it may be kept
+   */
+  previewGenerator: (renderer: THREE.WebGLRenderer, width: number, height: number) => Promise<Thumbnail> | Thumbnail
 }
+
+type Thumbnail = string | { png: string, keep: boolean }
 
 /** Where thumbnails are kept, by key (src/storage.js) */
 export interface ThumbnailStore {
@@ -42,8 +46,8 @@ export interface ThumbnailStore {
 }
 
 export interface ThumbnailOptions {
-  /** Makes the batch's renderer (default createThumbnailRenderer; tests pass a stand-in) */
-  createRenderer?: () => THREE.WebGLRenderer
+  /** Makes the renderer if there is none (default createThumbnailRenderer; tests pass a stand-in) */
+  createRenderer?: () => THREE.WebGLRenderer | Promise<THREE.WebGLRenderer>
   log?: (message: string, error?: unknown) => void
 }
 
@@ -55,7 +59,7 @@ export interface ThumbnailBatch {
   /** Not drawn because a scene window was open */
   skipped: string[]
   failed: string[]
-  /** Renderers made for the batch: 0 or 1 */
+  /** Renderers made for the batch: 0 or 1; 0 too if it shared that of another */
   renderers: number
 }
 
@@ -72,38 +76,41 @@ export function canonicalJson(value: unknown): string {
 
 const hex = (digest: ArrayBuffer) => Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
 
-/** The kind of list a custom scene belongs to, from its id, which decides how it is drawn */
-function sceneKind(id: string) {
-  return /^(gallery|physics|serial)_custom_/.exec(id)?.[1] ?? 'scene'
-}
-
 /**
- * The thumbnail's key: SHA-256 of THUMBNAIL_FORMAT, the list kind and the canonical configuration
- * for a scene from a file; of THUMBNAIL_FORMAT, the id and the app version for a scene in code
- * (D9 a). null where the page has no SubtleCrypto (then nothing is cached).
+ * The thumbnail's key: SHA-256 of THUMBNAIL_FORMAT and the canonical configuration for a maze; of
+ * THUMBNAIL_FORMAT, the id and the app version for a scene in code. null where the page has no
+ * SubtleCrypto (then nothing is cached).
  */
 export async function thumbnailKey(scene: Pick<ThumbnailScene, 'id' | 'config'>): Promise<string | null> {
   if (!globalThis.crypto?.subtle) return null
   const text = scene.config !== undefined && scene.config !== null
-    ? `${THUMBNAIL_FORMAT}\nconfig\n${sceneKind(scene.id)}\n${canonicalJson(scene.config)}`
+    ? `${THUMBNAIL_FORMAT}\nconfig\n${canonicalJson(scene.config)}`
     : `${THUMBNAIL_FORMAT}\ncode\n${scene.id}\n${APP_VERSION}`
   return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
 }
 
-/** The batch's renderer: a detached canvas of the thumbnail's size */
-export function createThumbnailRenderer(): THREE.WebGLRenderer {
-  const canvas = document.createElement('canvas')
-  canvas.width = THUMBNAIL_WIDTH
-  canvas.height = THUMBNAIL_HEIGHT
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-  renderer.setSize(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, false)
-  return renderer
+/** The renderer of the stimulus window, on a detached canvas. three.js is loaded only for it */
+export async function createThumbnailRenderer(): Promise<THREE.WebGLRenderer> {
+  const { createV0Renderer } = await import('./compat/v0/index.ts')
+  return createV0Renderer({ canvas: document.createElement('canvas'), width: THUMBNAIL_WIDTH, height: THUMBNAIL_HEIGHT, updateStyle: false })
 }
 
 /** Frees the renderer and releases its WebGL context at once, instead of when it is collected */
 export function releaseThumbnailRenderer(renderer: THREE.WebGLRenderer): void {
   renderer.dispose()
   renderer.forceContextLoss()
+}
+
+/** The renderer of all batches, how many there are at the moment, and the last drawing that one has asked for */
+let renderer: THREE.WebGLRenderer | null = null
+let batches = 0
+let last: Promise<unknown> = Promise.resolve()
+
+/** Draws when all that was asked for before is drawn */
+function inTurn<T>(draw: () => Promise<T>): Promise<T> {
+  const drawn = last.then(draw)
+  last = drawn.catch(() => {})
+  return drawn
 }
 
 /**
@@ -133,33 +140,48 @@ export async function generatePreviews(scenes: readonly ThumbnailScene[], store:
     }
   })
 
-  let renderer: THREE.WebGLRenderer | null = null
+  batches++
   try {
     for (const [i, { scene, key }] of missing.entries()) {
-      // Before each thumbnail: never draw while a scene window is open
-      if (await store.isSceneWindowOpen()) {
+      const same = key ? kept[key] : undefined // another scene of the batch had the same one
+      if (same) {
+        batch.previews[scene.id] = same
+        batch.cached.push(scene.id)
+        continue
+      }
+      const isDrawn = await inTurn(async () => {
+        // Before each thumbnail: never draw while a scene window is open
+        if (await store.isSceneWindowOpen()) return false
+        try {
+          if (!renderer) {
+            renderer = await (options.createRenderer ?? createThumbnailRenderer)()
+            batch.renderers++
+          }
+          const drawn = await scene.previewGenerator(renderer, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT)
+          const { png, keep } = typeof drawn === 'string' ? { png: drawn, keep: true } : drawn
+          if (typeof png !== 'string' || !png.startsWith('data:image/png;base64,')) throw new Error('the preview is not a PNG data URL')
+          batch.previews[scene.id] = png
+          batch.generated.push(scene.id)
+          if (key) kept[key] = png
+          if (key && keep) {
+            await Promise.resolve(store.storeThumbnail(key, png)).catch(error => log(`Thumbnails: the preview of ${scene.id} could not be kept`, error))
+          }
+        } catch (error) {
+          batch.failed.push(scene.id)
+          log(`Thumbnails: the preview of ${scene.id} could not be drawn`, error)
+        }
+        return true
+      })
+      if (!isDrawn) {
         batch.skipped.push(...missing.slice(i).map(m => m.scene.id))
         break
       }
-      try {
-        if (!renderer) {
-          renderer = (options.createRenderer ?? createThumbnailRenderer)()
-          batch.renderers++
-        }
-        const png = await scene.previewGenerator(renderer)
-        if (typeof png !== 'string' || !png.startsWith('data:image/png;base64,')) throw new Error('the preview is not a PNG data URL')
-        batch.previews[scene.id] = png
-        batch.generated.push(scene.id)
-        if (key) {
-          await Promise.resolve(store.storeThumbnail(key, png)).catch(error => log(`Thumbnails: the preview of ${scene.id} could not be kept`, error))
-        }
-      } catch (error) {
-        batch.failed.push(scene.id)
-        log(`Thumbnails: the preview of ${scene.id} could not be drawn`, error)
-      }
     }
   } finally {
-    if (renderer) releaseThumbnailRenderer(renderer)
+    if (!--batches && renderer) {
+      releaseThumbnailRenderer(renderer)
+      renderer = null
+    }
   }
   return batch
 }

@@ -1,0 +1,324 @@
+{
+ "name": "Zigzag",
+ "description": "A wide hallway with four walls to run round",
+ "camera": {
+  "fov": 75
+ },
+ "lights": [
+  {
+   "type": "ambient",
+   "color": 16777215,
+   "intensity": 0.5
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": 0
+   },
+   "distance": 50,
+   "decay": 2
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": -50
+   },
+   "distance": 50,
+   "decay": 2
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": -100
+   },
+   "distance": 50,
+   "decay": 2
+  }
+ ],
+ "objects": [
+  {
+   "name": "mainFloor",
+   "geometry": {
+    "type": "box",
+    "width": 40,
+    "height": 1,
+    "depth": 140
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 0.4,
+     "y": 1.4
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": -0.5,
+    "z": -60
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "goalFloor",
+   "geometry": {
+    "type": "box",
+    "width": 40,
+    "height": 1,
+    "depth": 20
+   },
+   "material": {
+    "color": 255,
+    "metalness": 0.2,
+    "roughness": 0.7
+   },
+   "position": {
+    "x": 0,
+    "y": -0.5,
+    "z": -140
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "leftWall",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 10,
+    "depth": 160
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1.6,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": -20.5,
+    "y": 5,
+    "z": -70
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "firstBaffle",
+   "geometry": {
+    "type": "box",
+    "width": 22,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 0.2,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "rougness": 1
+   },
+   "position": {
+    "x": -9,
+    "y": 5,
+    "z": -30
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "rightWall",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 10,
+    "depth": 160
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1.6,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 20.5,
+    "y": 5,
+    "z": -70
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "startWall",
+   "geometry": {
+    "type": "box",
+    "width": 40,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 0.4,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": 10.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "endWall",
+   "geometry": {
+    "type": "box",
+    "width": 40,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "color": 255,
+    "metalness": 0.2,
+    "roughness": 0.7
+   },
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": -150.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "secondBaffle",
+   "geometry": {
+    "type": "box",
+    "width": 22,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Stripes.jpg",
+    "repeat": {
+     "x": 0.2,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 9,
+    "y": 5,
+    "z": -58
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "thirdBaffle",
+   "geometry": {
+    "type": "box",
+    "width": 22,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 0.2,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": -9,
+    "y": 5,
+    "z": -86
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "fourthBaffle",
+   "geometry": {
+    "type": "box",
+    "width": 22,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 0.2,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 9,
+    "y": 5,
+    "z": -114
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  }
+ ]
+}

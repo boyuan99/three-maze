@@ -1,0 +1,238 @@
+{
+ "name": "Square arena",
+ "description": "An arena with a white and a black card on its far wall",
+ "camera": {
+  "fov": 75
+ },
+ "lights": [
+  {
+   "type": "ambient",
+   "color": 16777215,
+   "intensity": 0.5
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": 0
+   },
+   "distance": 50,
+   "decay": 2
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": -25,
+    "y": 5,
+    "z": -30
+   },
+   "distance": 50,
+   "decay": 2
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 25,
+    "y": 5,
+    "z": -30
+   },
+   "distance": 50,
+   "decay": 2
+  }
+ ],
+ "objects": [
+  {
+   "name": "floor",
+   "geometry": {
+    "type": "box",
+    "width": 100,
+    "height": 1,
+    "depth": 100
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1,
+     "y": 1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": -0.5,
+    "z": -30
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "north",
+   "geometry": {
+    "type": "box",
+    "width": 100,
+    "height": 14,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1,
+     "y": 0.14
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": 7,
+    "z": -80.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "south",
+   "geometry": {
+    "type": "box",
+    "width": 100,
+    "height": 14,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1,
+     "y": 0.14
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": 7,
+    "z": 20.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "west",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 14,
+    "depth": 100
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1,
+     "y": 0.14
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": -50.5,
+    "y": 7,
+    "z": -30
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "east",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 14,
+    "depth": 100
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1,
+     "y": 0.14
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 50.5,
+    "y": 7,
+    "z": -30
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "cardLeft",
+   "geometry": {
+    "type": "box",
+    "width": 12,
+    "height": 10,
+    "depth": 0.6
+   },
+   "material": {
+    "color": 16777215,
+    "roughness": 0.9
+   },
+   "position": {
+    "x": -22,
+    "y": 5,
+    "z": -79.7
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "cardRight",
+   "geometry": {
+    "type": "box",
+    "width": 12,
+    "height": 10,
+    "depth": 0.6
+   },
+   "material": {
+    "color": "#050505",
+    "roughness": 0.9
+   },
+   "position": {
+    "x": 22,
+    "y": 5,
+    "z": -79.7
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  }
+ ]
+}

@@ -1,5 +1,7 @@
 // Store loaded scenes on the browser side
 
+const SCENES_STORED = 'three-maze-scenes-stored'
+
 class StorageService {
   async storeScene(sceneData) {
     if (window.electron) {
@@ -15,6 +17,21 @@ class StorageService {
         return false
       }
     }
+  }
+
+  // Tells the program's other windows that this one has stored scenes: the scene designer adds them from
+  // a window of its own (src/designer/app/commands.ts)
+  announceScenes() {
+    const channel = new BroadcastChannel(SCENES_STORED)
+    channel.postMessage(true)
+    channel.close()
+  }
+
+  // Calls back whenever another window has announced scenes; gives a function that stops it
+  onScenesAnnounced(callback) {
+    const channel = new BroadcastChannel(SCENES_STORED)
+    channel.onmessage = () => callback()
+    return () => channel.close()
   }
 
   async getStoredScenes() {
@@ -102,12 +119,7 @@ class StorageService {
     }
   }
 
-  async getControlFile(sceneId) {
-    const controlFiles = await this.getStoredControlFiles()
-    return controlFiles[sceneId] || null
-  }
-
-  // Thumbnails of the scene lists, by key (src/thumbnails.ts, plan item REN-7): in Electron, PNG
+  // Thumbnails of the list, by key (src/thumbnails.ts, plan item REN-7): in Electron, PNG
   // files in the user-data folder kept by the main process; in a browser, for this page's life only
   async getThumbnails(keys) {
     if (window.electron?.getThumbnails) return await window.electron.getThumbnails(keys)
@@ -124,11 +136,6 @@ class StorageService {
   async isSceneWindowOpen() {
     if (window.electron?.getSceneWindowState) return (await window.electron.getSceneWindowState()).open === true
     return false
-  }
-
-  // Calls back with true or false whenever a scene window opens or the last one closes
-  onSceneWindowsChanged(callback) {
-    window.electron?.onSceneWindowsChanged?.(callback)
   }
 }
 

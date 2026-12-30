@@ -1,22 +1,19 @@
-// Scene-list thumbnails (src/thumbnails.ts, plan item REN-7; ADR-0003 1b): kept by a content hash,
+// The pictures of the list (src/thumbnails.ts, plan item REN-7; ADR-0003 1b): kept by a content hash,
 // drawn with at most one renderer per batch whose WebGL context is released, and never while a scene
-// window is open. Also the main process's side (electron/main.js): the thumbnail files and the
-// scene-window state, run from main.js's own source text as the e2e harness runs it.
+// window is open. Also the main process's side: the thumbnail files (electron/stores.cjs).
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { createPinia, setActivePinia } from 'pinia'
 import type * as THREE from 'three'
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import packageJson from '../../package.json'
 import {
-  canonicalJson, generatePreviews, releaseThumbnailRenderer, THUMBNAIL_FORMAT, thumbnailKey
+  canonicalJson, generatePreviews, releaseThumbnailRenderer, THUMBNAIL_FORMAT, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, thumbnailKey
 } from '../../src/thumbnails.ts'
 import type { ThumbnailScene, ThumbnailStore } from '../../src/thumbnails.ts'
 
-const require = createRequire(import.meta.url)
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..')
+const { createStores, registerStoresIpc } = createRequire(import.meta.url)('../../electron/stores.cjs')
 
 const PNG = (n: number) => `data:image/png;base64,${Buffer.from(`png ${n}`).toString('base64')}`
 
@@ -55,19 +52,19 @@ function renderers() {
   return { made, createRenderer }
 }
 
-/** Scenes as the store keeps them: two from files, one defined in code */
+/** Two mazes, and one scene defined in code */
 function scenes() {
   const used: unknown[] = []
   const make = (id: string, config: unknown, n: number): ThumbnailScene & { calls: number } => {
     const scene = {
       id, config, calls: 0,
-      previewGenerator: async (renderer: THREE.WebGLRenderer) => { scene.calls++; used.push(renderer); return PNG(n) }
+      previewGenerator: async (...given: unknown[]) => { scene.calls++; used.push(given); return PNG(n) }
     }
     return scene
   }
   const list = [
     make('serial_custom_1', { name: 'Hallway04', objects: [{ type: 'box' }], _basePath: 'mazes/Hallway04/' }, 1),
-    make('gallery_custom_2', { name: 'Example01', objects: [] }, 2),
+    make('serial_custom_2', { name: 'Example01', objects: [] }, 2),
     make('scene1', undefined, 3)
   ]
   return { list, used }
@@ -82,18 +79,24 @@ describe('keys', () => {
     expect(canonicalJson(null)).toBe('null')
   })
 
-  it('hashes the configuration for a scene from a file and the id with the app version for one in code (D9 a)', async () => {
+  it('hashes the configuration for a maze and the id with the app version for a scene in code (D9 a)', async () => {
     const a = await thumbnailKey({ id: 'serial_custom_1', config: { name: 'x', objects: [1, 2] } })
     expect(a).toMatch(/^[0-9a-f]{64}$/)
-    // Same configuration, other key order or another custom id of the same kind: the same thumbnail
-    expect(await thumbnailKey({ id: 'serial_custom_99', config: { objects: [1, 2], name: 'x' } })).toBe(a)
-    // A change of the configuration, or another kind of list (drawn by another world class)
+    // Same configuration, other key order or another id: the same thumbnail. All mazes are drawn in one way
+    expect(await thumbnailKey({ id: 'Hallway04', config: { objects: [1, 2], name: 'x' } })).toBe(a)
     expect(await thumbnailKey({ id: 'serial_custom_1', config: { name: 'x', objects: [1, 3] } })).not.toBe(a)
-    expect(await thumbnailKey({ id: 'physics_custom_1', config: { name: 'x', objects: [1, 2] } })).not.toBe(a)
     const code = await thumbnailKey({ id: 'scene1' })
     const { createHash } = await import('node:crypto')
     expect(code).toBe(createHash('sha256').update(`${THUMBNAIL_FORMAT}\ncode\nscene1\n${packageJson.version}`).digest('hex'))
     expect(await thumbnailKey({ id: 'scene2' })).not.toBe(code)
+  })
+
+  it('take none that was drawn in another way before: those of 300 x 200 pixels are still on the disk', async () => {
+    const { createHash } = await import('node:crypto')
+    const keyOf = (format: string) => createHash('sha256').update(`${format}\nconfig\n{"name":"x"}`).digest('hex')
+    const key = await thumbnailKey({ id: 'serial_custom_1', config: { name: 'x' } })
+    expect([key, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT]).toEqual([keyOf(THUMBNAIL_FORMAT), 640, 360])
+    expect(key).not.toBe(keyOf('three-maze-thumbnail-1'))
   })
 })
 
@@ -103,10 +106,10 @@ describe('a batch of thumbnails', () => {
     const s = store()
     const r = renderers()
     const batch = await generatePreviews(list, s, { createRenderer: r.createRenderer, log })
-    expect(batch).toMatchObject({ generated: ['serial_custom_1', 'gallery_custom_2', 'scene1'], cached: [], skipped: [], failed: [], renderers: 1 })
-    expect(batch.previews).toEqual({ serial_custom_1: PNG(1), gallery_custom_2: PNG(2), scene1: PNG(3) })
+    expect(batch).toMatchObject({ generated: ['serial_custom_1', 'serial_custom_2', 'scene1'], cached: [], skipped: [], failed: [], renderers: 1 })
+    expect(batch.previews).toEqual({ serial_custom_1: PNG(1), serial_custom_2: PNG(2), scene1: PNG(3) })
     expect(r.made).toHaveLength(1)
-    expect(new Set(used)).toEqual(new Set([r.made[0]]))
+    expect(used).toEqual(Array(3).fill([r.made[0], THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT]))
     expect(r.made[0]!.order).toEqual(['dispose', 'forceContextLoss'])
     expect(s.kept.size).toBe(3)
   })
@@ -117,7 +120,7 @@ describe('a batch of thumbnails', () => {
     const r = renderers()
     await generatePreviews(list, s, { createRenderer: r.createRenderer, log })
     const second = await generatePreviews(list, s, { createRenderer: r.createRenderer, log })
-    expect(second).toMatchObject({ cached: ['serial_custom_1', 'gallery_custom_2', 'scene1'], generated: [], renderers: 0 })
+    expect(second).toMatchObject({ cached: ['serial_custom_1', 'serial_custom_2', 'scene1'], generated: [], renderers: 0 })
     expect(second.previews.scene1).toBe(PNG(3))
     expect(list.map(scene => scene.calls)).toEqual([1, 1, 1])
     expect(r.made).toHaveLength(1)
@@ -130,7 +133,7 @@ describe('a batch of thumbnails', () => {
     await generatePreviews(list, s, { createRenderer: r.createRenderer, log })
     ;(list[1]!.config as { objects: unknown[] }).objects.push({ type: 'sphere' })
     const batch = await generatePreviews(list, s, { createRenderer: r.createRenderer, log })
-    expect(batch).toMatchObject({ cached: ['serial_custom_1', 'scene1'], generated: ['gallery_custom_2'], renderers: 1 })
+    expect(batch).toMatchObject({ cached: ['serial_custom_1', 'scene1'], generated: ['serial_custom_2'], renderers: 1 })
     expect(list.map(scene => scene.calls)).toEqual([1, 2, 1])
   })
 
@@ -138,7 +141,7 @@ describe('a batch of thumbnails', () => {
     const { list } = scenes()
     const r = renderers()
     const batch = await generatePreviews(list, store({ open: true }), { createRenderer: r.createRenderer, log })
-    expect(batch).toMatchObject({ generated: [], skipped: ['serial_custom_1', 'gallery_custom_2', 'scene1'], renderers: 0 })
+    expect(batch).toMatchObject({ generated: [], skipped: ['serial_custom_1', 'serial_custom_2', 'scene1'], renderers: 0 })
     expect(batch.previews).toEqual({})
     expect(list.map(scene => scene.calls)).toEqual([0, 0, 0])
     expect(r.made).toHaveLength(0)
@@ -150,7 +153,7 @@ describe('a batch of thumbnails', () => {
     list[0]!.previewGenerator = async () => { open = true; return PNG(1) } // the session starts meanwhile
     const r = renderers()
     const batch = await generatePreviews(list, store({ open: () => open }), { createRenderer: r.createRenderer, log })
-    expect(batch).toMatchObject({ generated: ['serial_custom_1'], skipped: ['gallery_custom_2', 'scene1'], renderers: 1 })
+    expect(batch).toMatchObject({ generated: ['serial_custom_1'], skipped: ['serial_custom_2', 'scene1'], renderers: 1 })
     expect(list.slice(1).map(scene => scene.calls)).toEqual([0, 0])
     expect(r.made[0]!.order).toEqual(['dispose', 'forceContextLoss'])
   })
@@ -162,7 +165,7 @@ describe('a batch of thumbnails', () => {
     const r = renderers()
     const logged: string[] = []
     const batch = await generatePreviews(list, store(), { createRenderer: r.createRenderer, log: message => logged.push(message) })
-    expect(batch).toMatchObject({ generated: ['scene1'], failed: ['serial_custom_1', 'gallery_custom_2'], renderers: 1 })
+    expect(batch).toMatchObject({ generated: ['scene1'], failed: ['serial_custom_1', 'serial_custom_2'], renderers: 1 })
     expect(logged).toHaveLength(2)
     expect(r.made[0]!.order).toEqual(['dispose', 'forceContextLoss'])
   })
@@ -176,6 +179,50 @@ describe('a batch of thumbnails', () => {
     expect(unreadable.generated).toHaveLength(3)
   })
 
+  it('shows a thumbnail that is not to be kept, and draws it again on the next visit', async () => {
+    const { list } = scenes()
+    const s = store()
+    const r = renderers()
+    list[0]!.previewGenerator = async () => ({ png: PNG(1), keep: false }) // the sky of the maze is not there yet
+    const first = await generatePreviews(list, s, { createRenderer: r.createRenderer, log })
+    expect([first.previews.serial_custom_1, first.failed, s.kept.size]).toEqual([PNG(1), [], 2])
+    list[0]!.previewGenerator = async () => PNG(4)
+    const second = await generatePreviews(list, s, { createRenderer: r.createRenderer, log })
+    expect(second).toMatchObject({ generated: ['serial_custom_1'], cached: ['serial_custom_2', 'scene1'] })
+    expect([second.previews.serial_custom_1, s.kept.size]).toEqual([PNG(4), 3])
+  })
+
+  it('draws one thumbnail for all scenes with the same maze', async () => {
+    const { list } = scenes(), s = store()
+    const again = { ...list[0]!, id: 'serial_custom_experiment_b.py', previewGenerator: vi.fn(async () => PNG(9)) }
+    const batch = await generatePreviews([...list, again], s, { createRenderer: renderers().createRenderer, log })
+    expect(batch.previews[again.id]).toBe(PNG(1))
+    expect([again.previewGenerator.mock.calls.length, s.writes]).toEqual([0, 3])
+  })
+
+  it('draws one at a time whoever asks, with one renderer, and releases it when nobody asks for more', async () => {
+    const r = renderers(), order: string[] = []
+    let drawing = 0, mostAtOnce = 0
+    const scene = (id: string): ThumbnailScene => ({
+      id, config: { name: id }, previewGenerator: async () => {
+        mostAtOnce = Math.max(mostAtOnce, ++drawing)
+        await new Promise(resolve => setImmediate(resolve))
+        drawing--
+        order.push(id)
+        return PNG(1)
+      }
+    })
+    const options = { createRenderer: r.createRenderer, log }, list = ['a', 'b', 'c', 'd'].map(id => scene(`serial_custom_${id}`))
+    const all = generatePreviews(list, store(), options)
+    // Loaded meanwhile: it need not wait for the whole list
+    const [one, rest] = await Promise.all([generatePreviews([scene('serial_custom_new')], store(), options), all])
+    expect([one.generated.length, rest.generated.length, one.renderers + rest.renderers]).toEqual([1, 4, 1])
+    expect(order.indexOf('serial_custom_new')).toBeLessThan(4)
+    expect([mostAtOnce, r.made.length, r.made[0]!.order]).toEqual([1, 1, ['dispose', 'forceContextLoss']])
+    await generatePreviews(list, store(), options)
+    expect(r.made.map(({ order }) => order.length)).toEqual([2, 2])
+  })
+
   it('releases a renderer by dispose and then forceContextLoss', () => {
     const order: string[] = []
     releaseThumbnailRenderer({ dispose: () => order.push('dispose'), forceContextLoss: () => order.push('forceContextLoss') } as unknown as THREE.WebGLRenderer)
@@ -183,124 +230,26 @@ describe('a batch of thumbnails', () => {
   })
 })
 
-describe('the scenes store', () => {
-  beforeEach(() => {
-    setActivePinia(createPinia())
-  })
-
-  it('takes its thumbnails from the batch, notes those left for later, and follows the scene windows once', async () => {
-    const storage = (await import('../../src/storage.js')).storageService
-    const changed: Array<(open: boolean) => void> = []
-    vi.spyOn(storage, 'getThumbnails').mockResolvedValue({})
-    vi.spyOn(storage, 'storeThumbnail').mockResolvedValue(true)
-    vi.spyOn(storage, 'onSceneWindowsChanged').mockImplementation(callback => { changed.push(callback) })
-    const open = vi.spyOn(storage, 'isSceneWindowOpen').mockResolvedValue(true)
-    const { useScenesStore } = await import('../../src/stores/scenes.js')
-    const scenesStore = useScenesStore()
-    const scene = { id: 'serial_custom_7', config: { name: 'x', objects: [] }, previewGenerator: vi.fn(async () => PNG(7)) }
-    expect(await scenesStore.generatePreviews([scene])).toEqual({})
-    expect(scenesStore.previewsPaused).toBe(true)
-    expect(scene.previewGenerator).not.toHaveBeenCalled()
-    // The main process says a scene window opened, then that the last one closed
-    changed[0]!(true)
-    expect(scenesStore.sceneWindowOpen).toBe(true)
-    changed[0]!(false)
-    expect(scenesStore.sceneWindowOpen).toBe(false)
-    open.mockResolvedValue(false)
-    expect(await scenesStore.generatePreviews([])).toEqual({})
-    expect(scenesStore.previewsPaused).toBe(false)
-    expect(changed).toHaveLength(1) // it follows the scene windows once, whatever the number of batches
-    vi.restoreAllMocks()
-  })
-
-  it('knows of a scene window already open when it starts following them, so that its closing redraws', async () => {
-    const storage = (await import('../../src/storage.js')).storageService
-    const changed: Array<(open: boolean) => void> = []
-    try {
-      vi.spyOn(storage, 'getThumbnails').mockResolvedValue({})
-      vi.spyOn(storage, 'storeThumbnail').mockResolvedValue(true)
-      vi.spyOn(storage, 'onSceneWindowsChanged').mockImplementation(callback => { changed.push(callback) })
-      // The control window was reloaded during a session: no notification comes until the window closes
-      const open = vi.spyOn(storage, 'isSceneWindowOpen').mockResolvedValue(true)
-      const { useScenesStore } = await import('../../src/stores/scenes.js')
-      const scenesStore = useScenesStore()
-      const scene = { id: 'serial_custom_8', config: { name: 'y', objects: [] }, previewGenerator: vi.fn(async () => PNG(8)) }
-      expect(await scenesStore.generatePreviews([scene])).toEqual({})
-      expect([scenesStore.previewsPaused, scenesStore.sceneWindowOpen]).toEqual([true, true])
-      // Closing it is a change the list pages see (their watch draws what was left)
-      open.mockResolvedValue(false)
-      changed[0]!(false)
-      expect(scenesStore.sceneWindowOpen).toBe(false)
-      // A scene loaded from a file meanwhile is a batch of its own: whatever becomes of it (here it
-      // cannot be drawn, Node has no WebGL), it does not clear what the list left undrawn
-      const loaded = { id: 'serial_custom_9', config: { name: 'z', objects: [] }, previewGenerator: vi.fn(async () => PNG(9)) }
-      expect(await scenesStore.previewOf(loaded)).toBeNull()
-      expect(scenesStore.previewsPaused).toBe(true)
-      // The list's own batch, with no scene window open, leaves nothing for later
-      expect(await scenesStore.generatePreviews([scene])).toEqual({})
-      expect(scenesStore.previewsPaused).toBe(false)
-    } finally {
-      vi.restoreAllMocks()
-    }
-  })
-})
-
-describe('main process: thumbnail files and the scene-window state (electron/main.js)', () => {
-  const mainJs = require('../e2e/harness/mainjs.cjs')
-  const src = mainJs.readMainJs(REPO_ROOT)
+describe('the files that the main process keeps them in (electron/stores.cjs)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'three-maze-thumbnails-'))
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const handlers: Record<string, (event: object, ...args: unknown[]) => Promise<unknown>> = {}
+  registerStoresIpc({ ipcMain: { handle: (channel: string, fn: (typeof handlers)[string]) => { handlers[channel] = fn } }, stores: createStores(dir), folder: dir })
+  const ask = (channel: string, ...args: unknown[]) => handlers[channel]!({}, ...args)
 
-  /** main.js's thumbnail handlers and sceneWindowOpen, evaluated with stand-ins for Electron */
-  function load(sceneWindows: Map<string, { isDestroyed(): boolean }>, opening = 0) {
-    const handlers: Record<string, (...args: unknown[]) => unknown> = {}
-    const ipcMain = { handle: (channel: string, fn: (...args: unknown[]) => unknown) => { handlers[channel] = fn } }
-    const blocks = mainJs.ipcBlocks(src).filter((b: { channel: string }) => ['get-thumbnails', 'store-thumbnail', 'get-scene-window-state'].includes(b.channel))
-    const constants = ['const THUMBNAIL_KEY = ', 'const PNG_DATA_URL = ', 'const MAX_THUMBNAIL_BYTES = '].map(start => mainJs.grab(src, start))
-    const code = [...constants, mainJs.grab(src, 'function sceneWindowOpen('), ...blocks.map((b: { code: string }) => b.code)].join('\n')
-    // eslint-disable-next-line no-new-func
-    new Function('ipcMain', 'fs', 'path', 'thumbnailsPath', 'sceneWindows', 'sceneWindowsOpening', 'console', 'Buffer', code)(
-      ipcMain, fs, path, dir, sceneWindows, opening, { error: () => {} }, Buffer)
-    expect(Object.keys(handlers).sort()).toEqual(['get-scene-window-state', 'get-thumbnails', 'store-thumbnail'])
-    return handlers
-  }
-
-  it('keeps PNG thumbnails as files named by their key and gives them back as data URLs', async () => {
-    const h = load(new Map())
+  it('are PNG files named by their key, given back as data URLs', async () => {
     const key = 'ab'.repeat(32)
-    expect(await h['store-thumbnail']!({}, key, PNG(1))).toBe(true)
-    expect(fs.readFileSync(path.join(dir, `${key}.png`), 'utf8')).toBe('png 1')
-    expect(fs.readdirSync(dir).filter(name => name.endsWith('.tmp'))).toEqual([])
-    expect(await h['get-thumbnails']!({}, [key, 'cd'.repeat(32)])).toEqual({ [key]: PNG(1) })
+    expect(await ask('store-thumbnail', key, PNG(1))).toBe(true)
+    expect(fs.readFileSync(path.join(dir, 'thumbnails', `${key}.png`), 'utf8')).toBe('png 1')
+    expect(fs.readdirSync(path.join(dir, 'thumbnails')).filter(name => name.endsWith('.tmp'))).toEqual([])
+    expect(await ask('get-thumbnails', [key, 'cd'.repeat(32)])).toEqual({ [key]: PNG(1) })
   })
 
-  it('refuses keys that are not a SHA-256, data that is not a PNG data URL, and an oversized thumbnail', async () => {
-    const h = load(new Map())
-    for (const key of ['../evil', 'AB'.repeat(32), 'ab'.repeat(31), 42]) expect(await h['store-thumbnail']!({}, key, PNG(1))).toBe(false)
-    expect(await h['store-thumbnail']!({}, 'ef'.repeat(32), 'data:image/jpeg;base64,AAAA')).toBe(false)
-    expect(await h['store-thumbnail']!({}, 'ef'.repeat(32), `data:image/png;base64,${Buffer.alloc(4 * 1024 * 1024 + 1).toString('base64')}`)).toBe(false)
-    expect(await h['get-thumbnails']!({}, ['../../package', null])).toEqual({})
-    expect(await h['get-thumbnails']!({}, 'not a list')).toEqual({})
-  })
-
-  it('says a scene window is open while one is being created or is registered and not destroyed', async () => {
-    const alive = { isDestroyed: () => false }
-    const gone = { isDestroyed: () => true }
-    expect(await load(new Map())['get-scene-window-state']!({})).toEqual({ open: false })
-    expect(await load(new Map(), 1)['get-scene-window-state']!({})).toEqual({ open: true })
-    expect(await load(new Map([['a', gone]]))['get-scene-window-state']!({})).toEqual({ open: false })
-    expect(await load(new Map([['a', gone], ['b', alive]]))['get-scene-window-state']!({})).toEqual({ open: true })
-  })
-
-  it('counts a window as open from the open-scene request until it is registered or has failed', () => {
-    const openScene = mainJs.grab(src, "ipcMain.on('open-scene',")
-    const at = (text: string) => openScene.indexOf(text)
-    expect(at('sceneWindowsOpening++')).toBeGreaterThan(-1)
-    expect(at('sceneWindowsOpening++')).toBeLessThan(at('await createSceneWindow(sceneName)'))
-    expect(at('} finally {')).toBeGreaterThan(at('await createSceneWindow(sceneName)'))
-    expect(at('sceneWindowsOpening--')).toBeGreaterThan(at('} finally {'))
-    const createSceneWindow = mainJs.grab(src, 'async function createSceneWindow(')
-    expect(createSceneWindow.indexOf('notifySceneWindows()')).toBeGreaterThan(createSceneWindow.indexOf('sceneWindows.set(sceneName, sceneWindow)'))
-    expect(createSceneWindow.match(/notifySceneWindows\(\)/g)).toHaveLength(3) // registered, closed, closing
+  it('refuse keys that are not a SHA-256, data that is not a PNG data URL, and an oversized thumbnail', async () => {
+    for (const key of ['../evil', 'AB'.repeat(32), 'ab'.repeat(31), 42]) expect(await ask('store-thumbnail', key, PNG(1))).toBe(false)
+    expect(await ask('store-thumbnail', 'ef'.repeat(32), 'data:image/jpeg;base64,AAAA')).toBe(false)
+    expect(await ask('store-thumbnail', 'ef'.repeat(32), `data:image/png;base64,${Buffer.alloc(4 * 1024 * 1024 + 1).toString('base64')}`)).toBe(false)
+    expect(await ask('get-thumbnails', ['../../package', null])).toEqual({})
+    expect(await ask('get-thumbnails', 'not a list')).toEqual({})
   })
 })

@@ -1,0 +1,320 @@
+{
+ "name": "T maze",
+ "description": "A stem and two arms, a card at the end of each",
+ "camera": {
+  "fov": 75
+ },
+ "lights": [
+  {
+   "type": "ambient",
+   "color": 16777215,
+   "intensity": 0.5
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": 0
+   },
+   "distance": 50,
+   "decay": 2
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": -50
+   },
+   "distance": 50,
+   "decay": 2
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": -40,
+    "y": 5,
+    "z": -100
+   },
+   "distance": 50,
+   "decay": 2
+  },
+  {
+   "type": "point",
+   "color": 16777215,
+   "intensity": 1,
+   "position": {
+    "x": 40,
+    "y": 5,
+    "z": -100
+   },
+   "distance": 50,
+   "decay": 2
+  }
+ ],
+ "objects": [
+  {
+   "name": "stemFloor",
+   "geometry": {
+    "type": "box",
+    "width": 20,
+    "height": 1,
+    "depth": 100
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 0.2,
+     "y": 1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": -0.5,
+    "z": -40
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "armFloor",
+   "geometry": {
+    "type": "box",
+    "width": 120,
+    "height": 1,
+    "depth": 20
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1.2,
+     "y": 0.2
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": -0.5,
+    "z": -100
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "stemLeft",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 10,
+    "depth": 100
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": -10.5,
+    "y": 5,
+    "z": -40
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "stemRight",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 10,
+    "depth": 100
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 10.5,
+    "y": 5,
+    "z": -40
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "startWall",
+   "geometry": {
+    "type": "box",
+    "width": 20,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "color": "#c0c0c0",
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": 10.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "farWall",
+   "geometry": {
+    "type": "box",
+    "width": 120,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "map": "assets/Chess_Pattern.jpg",
+    "repeat": {
+     "x": 1.2,
+     "y": 0.1
+    },
+    "metalness": 0,
+    "roughness": 1
+   },
+   "position": {
+    "x": 0,
+    "y": 5,
+    "z": -110.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "nearLeft",
+   "geometry": {
+    "type": "box",
+    "width": 49,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "color": "#c0c0c0",
+    "roughness": 1
+   },
+   "position": {
+    "x": -35.5,
+    "y": 5,
+    "z": -89.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "nearRight",
+   "geometry": {
+    "type": "box",
+    "width": 49,
+    "height": 10,
+    "depth": 1
+   },
+   "material": {
+    "color": "#c0c0c0",
+    "roughness": 1
+   },
+   "position": {
+    "x": 35.5,
+    "y": 5,
+    "z": -89.5
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "endLeft",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 10,
+    "depth": 20
+   },
+   "material": {
+    "color": "#ffffff",
+    "roughness": 1
+   },
+   "position": {
+    "x": -60.5,
+    "y": 5,
+    "z": -100
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  },
+  {
+   "name": "endRight",
+   "geometry": {
+    "type": "box",
+    "width": 1,
+    "height": 10,
+    "depth": 20
+   },
+   "material": {
+    "color": 255,
+    "metalness": 0.2,
+    "roughness": 0.7
+   },
+   "position": {
+    "x": 60.5,
+    "y": 5,
+    "z": -100
+   },
+   "receiveShadow": true,
+   "physics": {
+    "enabled": true,
+    "type": "static"
+   }
+  }
+ ]
+}

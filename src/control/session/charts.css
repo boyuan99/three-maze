@@ -1,0 +1,10 @@
+/* What goes on over time (SpeedChart.vue, TimesChart.vue): one series each, in ink; green is a reward, blue the trial that is picked */
+.control .chart { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.control .chart:focus-visible { outline-offset: 2px; }
+/* It takes the room there is and makes none itself. On a layer of its own: nothing round it is painted anew when it goes on */
+.control .chart__drawing { position: absolute; inset: 0; display: block; overflow: visible; pointer-events: none; will-change: transform; }
+.control .chart__grid { fill: none; stroke: var(--rule); }
+.control .chart__axis { fill: none; stroke: var(--tick); }
+.control .chart__figure { font: var(--regular) var(--text-key) var(--mono); fill: var(--ink-3); paint-order: stroke; stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; }
+.control .chart__figure.is-tight { letter-spacing: -0.06em; }
+.control .chart__word { font: var(--regular) var(--text-note) var(--sans); fill: var(--ink-3); paint-order: stroke; stroke: var(--page); stroke-width: 3px; stroke-linejoin: round; }

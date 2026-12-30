@@ -1,0 +1,35 @@
+/* The control window: its sizes, and the few classes that its pages share. Colours are the tokens of src/ui and nothing else.
+   Sizes that are larger than the scene designer's are for reading from one to two metres; they grow with the window and all
+   stand here. What a part looks like is in the part (parts/*.vue). */
+.control {
+  --edge: 28px;                                                /* side margin of everything */
+  --gap: 32px;                                                 /* between two columns */
+  --picture: clamp(340px, min(39vw, 78vh - 180px), 640px);     /* the animal's view, 16 to 9 */
+  --voice: clamp(30px, min(2.9vw, 4.2vh), 44px);               /* how things stand */
+  --far: clamp(66px, min(7.6vw, 16vh - 45px), 150px);          /* time, trials, rewards: across the room */
+  --near: clamp(21px, 1.8vw, 30px);                            /* words where these figures will stand */
+  --band: 24px;                                                /* the session on the page of the serial monitor */
+  --step: clamp(44px, min(3.6vw, 5.9vh), 64px);                /* a way of stepping in, and its word */
+  --step-text: clamp(15px, 1.18vw, 21px);
+  --dark-screen: #000;                                         /* a stimulus that is black: a picture, not a colour of the page */
+  position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; min-width: 960px;
+}
+@media (min-width: 1300px) { .control { --edge: 40px; --gap: 44px; } }
+@media (min-width: 1700px) { .control { --edge: 56px; --gap: 56px; } }
+
+/* So low a window that the lower part would vanish scrolls instead */
+.control .page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden auto; }
+/* Pushes what follows it to the end of its line */
+.control .push { flex: 1; }
+.control :where(i) { font-style: normal; }
+.control :where(b) { font-weight: inherit; }
+.control .link { display: inline-flex; align-items: center; gap: 5px; flex: none; white-space: nowrap; }
+.control .is-warned { color: var(--yellow); }
+.control .is-bad { color: var(--red); }
+/* Two lines at most; a tooltip has all of it (v-whole) */
+.control .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* In the place of a list that is not there */
+.control .none { margin: 0 var(--edge); padding: 14px 0; color: var(--ink-3); }
+
+/* Words that open a menu are as strong as those of a button here */
+.control .menu-button.is-words { font-weight: var(--medium); color: var(--ink); }
