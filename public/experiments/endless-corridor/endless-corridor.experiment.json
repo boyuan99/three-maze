@@ -1,0 +1,384 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Endless corridor",
+    "description": "Lap after lap the mouse runs down a 300 cm corridor whose walls change every 50 cm, to a reward near the end. A one-way corridor as in two-photon imaging of head-fixed mice: every lap shows the same places in the same order, for place fields, how they change over days, and running towards a reward. The corridor goes on before and after the lap, so a mouse that runs on never sees an end."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "corridor": {
+      "fall": "none",
+      "environment": {
+        "background": "#55534e",
+        "fog": { "type": "linear", "color": "#55534e", "near": 30, "far": 145 }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-6d6a64-858179.png", "period": [20, 20] },
+        "levelStripes12cm": { "image": "assets/stripes-h-12cm-12pct-97938a-3c3b38.png", "period": [12, 12] },
+        "verticalGrating6cm": { "image": "assets/grating-v-6cm-d6d2c8-3c3b38.png", "period": [6, 6] },
+        "dots3cm": { "image": "assets/dots-3cm-42pct-every-16cm-seed-4-d6d2c8-3c3b38.png", "period": [16, 16] },
+        "slantedGrating56_569mm": {
+          "image": "assets/grating-45deg-5.6569cm-d6d2c8-3c3b38.png", "period": [8.0001, 8.0001]
+        },
+        "checker8cm": { "image": "assets/checker-8cm-d6d2c8-3c3b38.png", "period": [8, 8] },
+        "rings12cm": { "image": "assets/rings-2-12cm-2f5f8f-dbe4ec.png", "period": [12, 12] }
+      },
+      "materials": {
+        "floor": { "texture": "dots7mm" },
+        "joints": { "color": "#1e1d1b" },
+        "plain": { "texture": "levelStripes12cm" },
+        "bars": { "texture": "verticalGrating6cm" },
+        "dots": { "texture": "dots3cm" },
+        "slants": { "texture": "slantedGrating56_569mm" },
+        "squares": { "texture": "checker8cm" },
+        "reward": { "texture": "rings12cm" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "before", "label": "The end of the lap before, in the mist behind",
+          "children": [
+            {
+              "type": "box", "id": "beforeFloor", "size": [14, 1, 150], "position": [0, -0.5, 75],
+              "material": "floor"
+            },
+            {
+              "type": "group", "id": "slantsBefore",
+              "children": [
+                {
+                  "type": "wall", "id": "slantsBeforeLeft", "from": [-6.5, 150], "to": [-6.5, 102],
+                  "height": 12, "material": "slants"
+                },
+                {
+                  "type": "wall", "id": "slantsBeforeRight", "from": [6.5, 102], "to": [6.5, 150],
+                  "height": 12, "material": "slants"
+                },
+                {
+                  "type": "wall", "id": "slantsBeforeJointLeft", "from": [-6.5, 102],
+                  "to": [-6.5, 100], "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "slantsBeforeJointRight", "from": [6.5, 100],
+                  "to": [6.5, 102], "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "squaresBefore",
+              "children": [
+                {
+                  "type": "wall", "id": "squaresBeforeLeft", "from": [-6.5, 100], "to": [-6.5, 52],
+                  "height": 12, "material": "squares"
+                },
+                {
+                  "type": "wall", "id": "squaresBeforeRight", "from": [6.5, 52], "to": [6.5, 100],
+                  "height": 12, "material": "squares"
+                },
+                {
+                  "type": "wall", "id": "squaresBeforeJointLeft", "from": [-6.5, 52],
+                  "to": [-6.5, 50], "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "squaresBeforeJointRight", "from": [6.5, 50],
+                  "to": [6.5, 52], "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rewardBefore",
+              "children": [
+                {
+                  "type": "wall", "id": "rewardBeforeLeft", "from": [-6.5, 50], "to": [-6.5, 2],
+                  "height": 12, "material": "reward"
+                },
+                {
+                  "type": "wall", "id": "rewardBeforeRight", "from": [6.5, 2], "to": [6.5, 50],
+                  "height": 12, "material": "reward"
+                },
+                {
+                  "type": "wall", "id": "rewardBeforeJointLeft", "from": [-6.5, 2], "to": [-6.5, 0],
+                  "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "rewardBeforeJointRight", "from": [6.5, 0], "to": [6.5, 2],
+                  "height": 12, "material": "joints"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "lap",
+          "children": [
+            { "type": "box", "id": "lapFloor", "size": [14, 1, 300], "position": [0, -0.5, -150], "material": "floor" },
+            {
+              "type": "group", "id": "plain",
+              "children": [
+                {
+                  "type": "wall", "id": "plainLeft", "from": [-6.5, 0], "to": [-6.5, -48],
+                  "height": 12, "material": "plain"
+                },
+                {
+                  "type": "wall", "id": "plainRight", "from": [6.5, -48], "to": [6.5, 0],
+                  "height": 12, "material": "plain"
+                },
+                {
+                  "type": "wall", "id": "plainJointLeft", "from": [-6.5, -48], "to": [-6.5, -50],
+                  "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "plainJointRight", "from": [6.5, -50], "to": [6.5, -48],
+                  "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "bars",
+              "children": [
+                {
+                  "type": "wall", "id": "barsLeft", "from": [-6.5, -50], "to": [-6.5, -98],
+                  "height": 12, "material": "bars"
+                },
+                {
+                  "type": "wall", "id": "barsRight", "from": [6.5, -98], "to": [6.5, -50],
+                  "height": 12, "material": "bars"
+                },
+                {
+                  "type": "wall", "id": "barsJointLeft", "from": [-6.5, -98], "to": [-6.5, -100],
+                  "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "barsJointRight", "from": [6.5, -100], "to": [6.5, -98],
+                  "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "dots",
+              "children": [
+                {
+                  "type": "wall", "id": "dotsLeft", "from": [-6.5, -100], "to": [-6.5, -148],
+                  "height": 12, "material": "dots"
+                },
+                {
+                  "type": "wall", "id": "dotsRight", "from": [6.5, -148], "to": [6.5, -100],
+                  "height": 12, "material": "dots"
+                },
+                {
+                  "type": "wall", "id": "dotsJointLeft", "from": [-6.5, -148], "to": [-6.5, -150],
+                  "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "dotsJointRight", "from": [6.5, -150], "to": [6.5, -148],
+                  "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "slants",
+              "children": [
+                {
+                  "type": "wall", "id": "slantsLeft", "from": [-6.5, -150], "to": [-6.5, -198],
+                  "height": 12, "material": "slants"
+                },
+                {
+                  "type": "wall", "id": "slantsRight", "from": [6.5, -198], "to": [6.5, -150],
+                  "height": 12, "material": "slants"
+                },
+                {
+                  "type": "wall", "id": "slantsJointLeft", "from": [-6.5, -198], "to": [-6.5, -200],
+                  "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "slantsJointRight", "from": [6.5, -200], "to": [6.5, -198],
+                  "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "squares",
+              "children": [
+                {
+                  "type": "wall", "id": "squaresLeft", "from": [-6.5, -200], "to": [-6.5, -248],
+                  "height": 12, "material": "squares"
+                },
+                {
+                  "type": "wall", "id": "squaresRight", "from": [6.5, -248], "to": [6.5, -200],
+                  "height": 12, "material": "squares"
+                },
+                {
+                  "type": "wall", "id": "squaresJointLeft", "from": [-6.5, -248],
+                  "to": [-6.5, -250], "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "squaresJointRight", "from": [6.5, -250], "to": [6.5, -248],
+                  "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "reward",
+              "children": [
+                {
+                  "type": "wall", "id": "rewardLeft", "from": [-6.5, -250], "to": [-6.5, -298],
+                  "height": 12, "material": "reward"
+                },
+                {
+                  "type": "wall", "id": "rewardRight", "from": [6.5, -298], "to": [6.5, -250],
+                  "height": 12, "material": "reward"
+                },
+                {
+                  "type": "wall", "id": "rewardJointLeft", "from": [-6.5, -298], "to": [-6.5, -300],
+                  "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "rewardJointRight", "from": [6.5, -300], "to": [6.5, -298],
+                  "height": 12, "material": "joints"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "after",
+          "label": "The beginning of the next lap, in the mist ahead",
+          "children": [
+            {
+              "type": "box", "id": "afterFloor", "size": [14, 1, 150], "position": [0, -0.5, -375],
+              "material": "floor"
+            },
+            {
+              "type": "group", "id": "plainAfter",
+              "children": [
+                {
+                  "type": "wall", "id": "plainAfterLeft", "from": [-6.5, -300], "to": [-6.5, -348],
+                  "height": 12, "material": "plain"
+                },
+                {
+                  "type": "wall", "id": "plainAfterRight", "from": [6.5, -348], "to": [6.5, -300],
+                  "height": 12, "material": "plain"
+                },
+                {
+                  "type": "wall", "id": "plainAfterJointLeft", "from": [-6.5, -348],
+                  "to": [-6.5, -350], "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "plainAfterJointRight", "from": [6.5, -350],
+                  "to": [6.5, -348], "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "barsAfter",
+              "children": [
+                {
+                  "type": "wall", "id": "barsAfterLeft", "from": [-6.5, -350], "to": [-6.5, -398],
+                  "height": 12, "material": "bars"
+                },
+                {
+                  "type": "wall", "id": "barsAfterRight", "from": [6.5, -398], "to": [6.5, -350],
+                  "height": 12, "material": "bars"
+                },
+                {
+                  "type": "wall", "id": "barsAfterJointLeft", "from": [-6.5, -398],
+                  "to": [-6.5, -400], "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "barsAfterJointRight", "from": [6.5, -400],
+                  "to": [6.5, -398], "height": 12, "material": "joints"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "dotsAfter",
+              "children": [
+                {
+                  "type": "wall", "id": "dotsAfterLeft", "from": [-6.5, -400], "to": [-6.5, -448],
+                  "height": 12, "material": "dots"
+                },
+                {
+                  "type": "wall", "id": "dotsAfterRight", "from": [6.5, -448], "to": [6.5, -400],
+                  "height": 12, "material": "dots"
+                },
+                {
+                  "type": "wall", "id": "dotsAfterJointLeft", "from": [-6.5, -448],
+                  "to": [-6.5, -450], "height": 12, "material": "joints"
+                },
+                {
+                  "type": "wall", "id": "dotsAfterJointRight", "from": [6.5, -450],
+                  "to": [6.5, -448], "height": 12, "material": "joints"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "ends",
+          "children": [
+            {
+              "type": "wall", "id": "farEnd", "from": [-7, -450.5], "to": [7, -450.5], "height": 12,
+              "material": "joints"
+            },
+            {
+              "type": "wall", "id": "nearEnd", "from": [7, 150.5], "to": [-7, 150.5], "height": 12,
+              "material": "joints"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "rewardSite": { "position": [0, 6, -275], "size": [12, 12, 22] },
+        "lapEnd": { "position": [0, 6, -307], "size": [12, 12, 14] }
+      }
+    }
+  },
+  "initialWorld": "corridor",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 60,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "trials": {
+      "seed": 7, "seedPerSession": true,
+      "factors": { "interval": { "uniform": [1.5, 3] } },
+      "blocks": [{ "id": "laps", "trials": 150 }]
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }, { "timer": { "start": "lapTime", "duration": 90 } }],
+          "on": {
+            "enter:rewardSite": [
+              { "do": [{ "reward": { "durationMs": { "var": "rewardMs" } } }], "goto": "runOn" }
+            ],
+            "timer:lapTime": [{ "do": [{ "trial": { "end": "tooSlow" } }], "goto": "interval" }]
+          }
+        },
+        "runOn": {
+          "on": {
+            "enter:lapEnd": [{ "do": [{ "trial": { "end": "rewarded" } }], "goto": "interval" }],
+            "timer:lapTime": [{ "do": [{ "trial": { "end": "rewarded" } }], "goto": "interval" }]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": { "factor": "interval" } } }
+          ],
+          "on": {
+            "timer:interval": [{ "do": [{ "display": "on" }, { "freeze": false }], "goto": "run" }]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["interval"] }
+  }
+}

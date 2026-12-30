@@ -1,0 +1,315 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Familiar path, new path",
+    "description": "The mouse runs along a path it knows, and after 15 laps along one through a landscape it has never seen. The first laps in a new place: how place fields form, and what novelty does to running, theta and dopamine. The new landscape is as light to a mouse as the old one. Run the first path alone on the days before, so that it is familiar, and let half of the animals start in the other landscape."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "park": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/beach.exr", "yaw": 60 }
+      },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.5 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.9, "position": [-60, 100, 50] }
+      ],
+      "textures": {
+        "noise4cm": { "image": "assets/noise-4cm-every-60cm-seed-5-6e7756-838b68.png", "period": [60, 60] },
+        "checker6cm": { "image": "assets/checker-6cm-b3b9ac-d3d9cc.png", "period": [6, 6] }
+      },
+      "materials": {
+        "ground": { "shading": "lambert", "texture": "noise4cm" },
+        "path": { "shading": "lambert", "texture": "checker6cm" },
+        "stone": { "shading": "lambert", "color": "#cdd3c6" },
+        "accent": { "shading": "lambert", "color": "#3d5f4e" },
+        "reward": { "shading": "lambert", "color": "#2f5f8f" }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "ground", "size": [900, 1, 900], "position": [0, -3.5, 0],
+          "material": "ground", "collider": "none"
+        },
+        {
+          "type": "group", "id": "path",
+          "children": [
+            { "type": "box", "id": "pathFloor", "size": [14, 1, 202], "position": [0, -0.5, 0], "material": "path" },
+            { "type": "box", "id": "pathFoot", "size": [16, 2, 204], "position": [0, -2, 0], "material": "stone" },
+            {
+              "type": "wall", "id": "parapetLeft", "from": [-6.5, 100], "to": [-6.5, -100],
+              "height": 2.4, "material": "stone"
+            },
+            {
+              "type": "wall", "id": "parapetRight", "from": [6.5, -100], "to": [6.5, 100],
+              "height": 2.4, "material": "stone"
+            },
+            { "type": "box", "id": "startWall", "size": [18, 9, 2], "position": [0, 4.5, 101], "material": "stone" },
+            { "type": "box", "id": "rewardWall", "size": [18, 12, 2], "position": [0, 6, -101], "material": "reward" }
+          ]
+        },
+        {
+          "type": "group", "id": "landmarks",
+          "children": [
+            {
+              "type": "group", "id": "columns",
+              "children": [
+                {
+                  "type": "cylinder", "id": "column1", "radius": 1.8, "height": 19,
+                  "position": [-16, 6.5, 84], "material": "stone"
+                },
+                {
+                  "type": "cylinder", "id": "column2", "radius": 1.8, "height": 19,
+                  "position": [-16, 6.5, 75], "material": "stone"
+                },
+                {
+                  "type": "cylinder", "id": "column3", "radius": 1.8, "height": 19,
+                  "position": [-16, 6.5, 66], "material": "stone"
+                }
+              ]
+            },
+            {
+              "type": "box", "id": "cube", "size": [13, 13, 13], "position": [19, 3.5, 42],
+              "yaw": 30, "material": "accent"
+            },
+            {
+              "type": "group", "id": "pyramid",
+              "children": [
+                {
+                  "type": "box", "id": "pyramidFoot", "size": [22, 5, 22],
+                  "position": [-21, -0.5, 12], "material": "stone"
+                },
+                {
+                  "type": "box", "id": "pyramidMiddle", "size": [15, 5, 15],
+                  "position": [-21, 4.5, 12], "material": "stone"
+                },
+                {
+                  "type": "box", "id": "pyramidTop", "size": [8, 5, 8], "position": [-21, 9.5, 12],
+                  "material": "accent"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "arch",
+              "children": [
+                {
+                  "type": "box", "id": "archNear", "size": [3, 17, 3], "position": [17, 5.5, -11],
+                  "material": "stone"
+                },
+                { "type": "box", "id": "archFar", "size": [3, 17, 3], "position": [17, 5.5, -25], "material": "stone" },
+                {
+                  "type": "box", "id": "archBeam", "size": [3.6, 4, 21], "position": [17, 16, -18],
+                  "material": "accent"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "ballOnPlinth",
+              "children": [
+                {
+                  "type": "cylinder", "id": "plinth", "radius": 4, "height": 6,
+                  "position": [-18, 0, -50], "material": "stone"
+                },
+                { "type": "sphere", "id": "ball", "radius": 7, "position": [-18, 10, -50], "material": "accent" }
+              ]
+            },
+            {
+              "type": "group", "id": "obelisk",
+              "children": [
+                {
+                  "type": "box", "id": "obeliskShaft", "size": [5, 17, 5],
+                  "position": [18, 5.5, -78], "material": "stone"
+                },
+                {
+                  "type": "box", "id": "obeliskTop", "size": [5.6, 12, 5.6],
+                  "position": [18, 20, -78], "material": "accent"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 94], "heading": 0 } },
+      "zones": { "reward": { "position": [0, 3, -94], "size": [12, 6, 12] } },
+      "taskParams": { "next": "desert" }
+    },
+    "desert": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/desert.exr", "yaw": -25 }
+      },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.5 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.9, "position": [-60, 100, 50] }
+      ],
+      "textures": {
+        "noise4cm": { "image": "assets/noise-4cm-every-60cm-seed-5-a07656-b78a68.png", "period": [60, 60] },
+        "levelStripes6cm": { "image": "assets/stripes-h-6cm-50pct-d0b9ac-eed9cc.png", "period": [6, 6] }
+      },
+      "materials": {
+        "ground": { "shading": "lambert", "texture": "noise4cm" },
+        "path": { "shading": "lambert", "texture": "levelStripes6cm" },
+        "stone": { "shading": "lambert", "color": "#e8d3c6" },
+        "accent": { "shading": "lambert", "color": "#9c5d4e" },
+        "reward": { "shading": "lambert", "color": "#2f5f8f" }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "ground", "size": [900, 1, 900], "position": [0, -3.5, 0],
+          "material": "ground", "collider": "none"
+        },
+        {
+          "type": "group", "id": "path",
+          "children": [
+            { "type": "box", "id": "pathFloor", "size": [14, 1, 202], "position": [0, -0.5, 0], "material": "path" },
+            { "type": "box", "id": "pathFoot", "size": [16, 2, 204], "position": [0, -2, 0], "material": "stone" },
+            {
+              "type": "wall", "id": "parapetLeft", "from": [-6.5, 100], "to": [-6.5, -100],
+              "height": 2.4, "material": "stone"
+            },
+            {
+              "type": "wall", "id": "parapetRight", "from": [6.5, -100], "to": [6.5, 100],
+              "height": 2.4, "material": "stone"
+            },
+            { "type": "box", "id": "startWall", "size": [18, 9, 2], "position": [0, 4.5, 101], "material": "stone" },
+            { "type": "box", "id": "rewardWall", "size": [18, 12, 2], "position": [0, 6, -101], "material": "reward" }
+          ]
+        },
+        {
+          "type": "group", "id": "landmarks",
+          "children": [
+            {
+              "type": "group", "id": "fan",
+              "children": [
+                { "type": "box", "id": "leaf1", "size": [14, 14, 1.6], "position": [18, 4, 88], "material": "stone" },
+                {
+                  "type": "box", "id": "leaf2", "size": [14, 11.5, 1.6], "position": [18, 2.75, 82],
+                  "material": "accent"
+                },
+                { "type": "box", "id": "leaf3", "size": [14, 9, 1.6], "position": [18, 1.5, 76], "material": "stone" },
+                {
+                  "type": "box", "id": "leaf4", "size": [14, 6.5, 1.6], "position": [18, 0.25, 70],
+                  "material": "accent"
+                }
+              ]
+            },
+            {
+              "type": "cylinder", "id": "drum", "radius": 8, "height": 12, "position": [-19, 3, 48],
+              "material": "accent"
+            },
+            {
+              "type": "group", "id": "threeBalls",
+              "children": [
+                { "type": "sphere", "id": "ballLarge", "radius": 7, "position": [18, 4, 26], "material": "stone" },
+                { "type": "sphere", "id": "ballMiddle", "radius": 5, "position": [18, 2, 13], "material": "accent" },
+                { "type": "sphere", "id": "ballSmall", "radius": 3, "position": [18, 0, 4], "material": "stone" }
+              ]
+            },
+            {
+              "type": "group", "id": "gate",
+              "children": [
+                {
+                  "type": "box", "id": "gateLeft", "size": [3, 17, 3], "position": [-11, 5.5, -14],
+                  "material": "stone"
+                },
+                {
+                  "type": "box", "id": "gateRight", "size": [3, 17, 3], "position": [11, 5.5, -14],
+                  "material": "stone"
+                },
+                {
+                  "type": "box", "id": "gateBeam", "size": [27, 3, 3], "position": [0, 15.5, -14],
+                  "material": "accent"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "cross",
+              "children": [
+                {
+                  "type": "box", "id": "crossPost", "size": [4, 26, 4], "position": [18, 10, -48],
+                  "material": "stone"
+                },
+                {
+                  "type": "box", "id": "crossArms", "size": [4.6, 4, 17], "position": [18, 14, -48],
+                  "material": "accent"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "stairs",
+              "children": [
+                { "type": "box", "id": "stair1", "size": [10, 4, 6], "position": [-18, -1, -64], "material": "stone" },
+                { "type": "box", "id": "stair2", "size": [10, 8, 6], "position": [-18, 1, -70], "material": "accent" },
+                { "type": "box", "id": "stair3", "size": [10, 12, 6], "position": [-18, 3, -76], "material": "stone" },
+                { "type": "box", "id": "stair4", "size": [10, 16, 6], "position": [-18, 5, -82], "material": "accent" }
+              ]
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 94], "heading": 0 } },
+      "zones": { "reward": { "position": [0, 3, -94], "size": [12, 6, 12] } },
+      "taskParams": { "next": "park" }
+    }
+  },
+  "initialWorld": "park",
+  "task": {
+    "variables": {
+      "laps": { "initial": 0 },
+      "isNew": { "initial": false },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": {
+      "worldDone": { "all": [{ "var": "laps", "ge": 15 }, { "var": "isNew", "eq": false }] }
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "display": "on" }, { "freeze": false }, { "trial": "start" }],
+          "on": {
+            "enter:reward": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "set": { "laps": { "add": 1 } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": 2 } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "if": "worldDone", "goto": "changeWorld" },
+              { "goto": "run" }
+            ]
+          }
+        },
+        "changeWorld": {
+          "entry": [
+            { "set": { "isNew": true } },
+            { "switchWorld": { "world": { "param": "next" } } }
+          ],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        }
+      }
+    },
+    "end": { "maxTrials": 40, "maxDuration": 3600 }
+  }
+}

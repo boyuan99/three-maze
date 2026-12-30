@@ -1,0 +1,600 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Upright or level bars",
+    "description": "The mouse runs to a fork, looks at the gratings at the ends of the two arms and goes to the upright bars. Visual discrimination as a two-choice task, for learning curves. In half of the trials black and white are exchanged, so only the direction of the bars tells the side. A wrong choice is asked again until it is right; such trials are marked. Copies of the worlds with finer bars or less contrast make a psychometric curve of it."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "left": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-b9bab6-dcdbd5.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-3-7c7972-96928a-6a6761-88847c.png", "period": [30, 30] },
+        "verticalGrating6cm": { "image": "assets/grating-v-6cm-ffffff-000000.png", "period": [6, 6] },
+        "levelGrating6cm": { "image": "assets/grating-h-6cm-ffffff-000000.png", "period": [6, 6] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "uprightBars": { "texture": "verticalGrating6cm" },
+        "levelBars": { "texture": "levelGrating6cm" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [88, 1, 100], "position": [0, -0.5, 4], "material": "floor" },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-9.5, 49.1421], "to": [-9.5, 4.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [9.5, 4.1421], "to": [9.5, 50.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [9, 49.6421], "to": [-10, 49.6421],
+              "height": 9, "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm", "yaw": 45,
+          "children": [
+            {
+              "type": "wall", "id": "leftArmOuter", "from": [-9.5, -4.1421], "to": [-9.5, -47],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmInner", "from": [9.5, -46], "to": [9.5, -10],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "leftScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "leftGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "uprightBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm", "yaw": -45,
+          "children": [
+            {
+              "type": "wall", "id": "rightArmInner", "from": [-9.5, -10], "to": [-9.5, -47],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmOuter", "from": [9.5, -46], "to": [9.5, -4.1421],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "rightScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "rightGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "levelBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "postLeft", "radius": 0.97, "height": 9,
+              "position": [-10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postRight", "radius": 0.97, "height": 9,
+              "position": [10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postMiddle", "radius": 0.97, "height": 9,
+              "position": [0, 4.4, -14.1421], "material": "plainWalls"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 44.1421], "heading": 0 } },
+      "zones": {
+        "upright": { "position": [-28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": 45 },
+        "level": { "position": [28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": -45 }
+      }
+    },
+    "right": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-b9bab6-dcdbd5.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-3-7c7972-96928a-6a6761-88847c.png", "period": [30, 30] },
+        "verticalGrating6cm": { "image": "assets/grating-v-6cm-ffffff-000000.png", "period": [6, 6] },
+        "levelGrating6cm": { "image": "assets/grating-h-6cm-ffffff-000000.png", "period": [6, 6] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "uprightBars": { "texture": "verticalGrating6cm" },
+        "levelBars": { "texture": "levelGrating6cm" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [88, 1, 100], "position": [0, -0.5, 4], "material": "floor" },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-9.5, 49.1421], "to": [-9.5, 4.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [9.5, 4.1421], "to": [9.5, 50.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [9, 49.6421], "to": [-10, 49.6421],
+              "height": 9, "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm", "yaw": 45,
+          "children": [
+            {
+              "type": "wall", "id": "leftArmOuter", "from": [-9.5, -4.1421], "to": [-9.5, -47],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmInner", "from": [9.5, -46], "to": [9.5, -10],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "leftScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "leftGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "levelBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm", "yaw": -45,
+          "children": [
+            {
+              "type": "wall", "id": "rightArmInner", "from": [-9.5, -10], "to": [-9.5, -47],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmOuter", "from": [9.5, -46], "to": [9.5, -4.1421],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "rightScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "rightGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "uprightBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "postLeft", "radius": 0.97, "height": 9,
+              "position": [-10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postRight", "radius": 0.97, "height": 9,
+              "position": [10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postMiddle", "radius": 0.97, "height": 9,
+              "position": [0, 4.4, -14.1421], "material": "plainWalls"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 44.1421], "heading": 0 } },
+      "zones": {
+        "upright": { "position": [28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": -45 },
+        "level": { "position": [-28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": 45 }
+      }
+    },
+    "leftNegative": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-b9bab6-dcdbd5.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-3-7c7972-96928a-6a6761-88847c.png", "period": [30, 30] },
+        "verticalGrating6cm": { "image": "assets/grating-v-6cm.png", "period": [6, 6] },
+        "levelGrating6cm": { "image": "assets/grating-h-6cm.png", "period": [6, 6] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "uprightBars": { "texture": "verticalGrating6cm" },
+        "levelBars": { "texture": "levelGrating6cm" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [88, 1, 100], "position": [0, -0.5, 4], "material": "floor" },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-9.5, 49.1421], "to": [-9.5, 4.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [9.5, 4.1421], "to": [9.5, 50.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [9, 49.6421], "to": [-10, 49.6421],
+              "height": 9, "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm", "yaw": 45,
+          "children": [
+            {
+              "type": "wall", "id": "leftArmOuter", "from": [-9.5, -4.1421], "to": [-9.5, -47],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmInner", "from": [9.5, -46], "to": [9.5, -10],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "leftScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "leftGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "uprightBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm", "yaw": -45,
+          "children": [
+            {
+              "type": "wall", "id": "rightArmInner", "from": [-9.5, -10], "to": [-9.5, -47],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmOuter", "from": [9.5, -46], "to": [9.5, -4.1421],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "rightScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "rightGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "levelBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "postLeft", "radius": 0.97, "height": 9,
+              "position": [-10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postRight", "radius": 0.97, "height": 9,
+              "position": [10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postMiddle", "radius": 0.97, "height": 9,
+              "position": [0, 4.4, -14.1421], "material": "plainWalls"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 44.1421], "heading": 0 } },
+      "zones": {
+        "upright": { "position": [-28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": 45 },
+        "level": { "position": [28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": -45 }
+      }
+    },
+    "rightNegative": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-b9bab6-dcdbd5.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-3-7c7972-96928a-6a6761-88847c.png", "period": [30, 30] },
+        "verticalGrating6cm": { "image": "assets/grating-v-6cm.png", "period": [6, 6] },
+        "levelGrating6cm": { "image": "assets/grating-h-6cm.png", "period": [6, 6] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "uprightBars": { "texture": "verticalGrating6cm" },
+        "levelBars": { "texture": "levelGrating6cm" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [88, 1, 100], "position": [0, -0.5, 4], "material": "floor" },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-9.5, 49.1421], "to": [-9.5, 4.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [9.5, 4.1421], "to": [9.5, 50.1421],
+              "height": 9, "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [9, 49.6421], "to": [-10, 49.6421],
+              "height": 9, "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm", "yaw": 45,
+          "children": [
+            {
+              "type": "wall", "id": "leftArmOuter", "from": [-9.5, -4.1421], "to": [-9.5, -47],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmInner", "from": [9.5, -46], "to": [9.5, -10],
+              "height": 9, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "leftScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "leftGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "levelBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm", "yaw": -45,
+          "children": [
+            {
+              "type": "wall", "id": "rightArmInner", "from": [-9.5, -10], "to": [-9.5, -47],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmOuter", "from": [9.5, -46], "to": [9.5, -4.1421],
+              "height": 9, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [-9, -46.5], "to": [10, -46.5],
+              "height": 9, "material": "plainWalls"
+            },
+            {
+              "type": "box", "id": "rightScreen", "size": [18, 9, 1], "position": [0, 13.5, -46.5],
+              "material": "plainWalls"
+            },
+            {
+              "type": "plane", "id": "rightGrating", "size": [18, 18], "position": [0, 9, -45.9],
+              "material": "uprightBars"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "postLeft", "radius": 0.97, "height": 9,
+              "position": [-10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postRight", "radius": 0.97, "height": 9,
+              "position": [10, 4.4, 4.1421], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postMiddle", "radius": 0.97, "height": 9,
+              "position": [0, 4.4, -14.1421], "material": "plainWalls"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 44.1421], "heading": 0 } },
+      "zones": {
+        "upright": { "position": [28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": -45 },
+        "level": { "position": [-28.2843, 4.5, -28.2843], "size": [18, 9, 12], "yaw": 45 }
+      }
+    }
+  },
+  "initialWorld": "left",
+  "task": {
+    "variables": {
+      "pause": { "initial": 2 },
+      "correction": { "initial": false },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "trials": {
+      "seed": 180598, "seedPerSession": true,
+      "factors": {
+        "side": { "balancedShuffle": ["left", "right"], "maxRun": 4 },
+        "isNegative": { "balancedShuffle": [false, true] }
+      },
+      "blocks": [
+        { "id": "block1", "trials": 40 },
+        { "id": "block2", "trials": 40 },
+        { "id": "block3", "trials": 40 },
+        { "id": "block4", "trials": 40 },
+        { "id": "block5", "trials": 40 }
+      ]
+    },
+    "stateMachine": {
+      "initial": "interval",
+      "states": {
+        "changeWorld": {
+          "entry": [{ "trial": "start" }],
+          "always": [
+            {
+              "if": {
+                "all": [
+                  { "factor": "side", "eq": "left" },
+                  { "factor": "isNegative", "eq": false }
+                ]
+              },
+              "do": [{ "switchWorld": "left" }],
+              "goto": "arrive"
+            },
+            {
+              "if": {
+                "all": [
+                  { "factor": "side", "eq": "right" },
+                  { "factor": "isNegative", "eq": false }
+                ]
+              },
+              "do": [{ "switchWorld": "right" }],
+              "goto": "arrive"
+            },
+            {
+              "if": {
+                "all": [{ "factor": "side", "eq": "left" }, { "factor": "isNegative", "eq": true }]
+              },
+              "do": [{ "switchWorld": "leftNegative" }],
+              "goto": "arrive"
+            },
+            {
+              "if": {
+                "all": [
+                  { "factor": "side", "eq": "right" },
+                  { "factor": "isNegative", "eq": true }
+                ]
+              },
+              "do": [{ "switchWorld": "rightNegative" }],
+              "goto": "arrive"
+            }
+          ]
+        },
+        "arrive": { "on": { "world:switched": [{ "goto": "run" }] } },
+        "run": {
+          "entry": [{ "display": "on" }, { "freeze": false }],
+          "on": {
+            "enter:upright": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "correct" } },
+                  { "set": { "pause": 2, "correction": false } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "enter:level": [
+              {
+                "do": [
+                  { "trial": { "end": "error" } },
+                  { "set": { "pause": 6, "correction": true } }
+                ],
+                "goto": "interval"
+              }
+            ]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": { "var": "pause" } } }
+          ],
+          "on": {
+            "timer:interval": [
+              {
+                "if": { "var": "correction", "eq": true },
+                "do": [{ "teleport": "start" }, { "trial": "start" }],
+                "goto": "run"
+              },
+              { "goto": "changeWorld" }
+            ]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["correction"] }
+  }
+}

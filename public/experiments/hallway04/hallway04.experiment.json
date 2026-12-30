@@ -1,0 +1,104 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Hallway04, 40 cm wide",
+    "description": "The mouse runs along a wide hallway between walls, ahead or back, and gets water where the floor turns blue, 70 cm from the start. The experiment hallway04 of v0.3, in its own maze: hallway01 at twice the width. 70 ms of water at either end, at once back to the middle, and so on until somebody ends the session."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 1 },
+  "worlds": {
+    "hallway": {
+      "fall": "gravity",
+      "lights": [
+        { "type": "ambient", "intensity": 0.5 },
+        { "type": "point", "intensity": 1, "position": [0, 5, 0], "distance": 50, "decay": 2 },
+        { "type": "point", "intensity": 1, "position": [0, 5, -50], "distance": 50, "decay": 2 },
+        { "type": "point", "intensity": 1, "position": [0, 5, 50], "distance": 50, "decay": 2 }
+      ],
+      "textures": { "chessPattern": { "image": "assets/Chess_Pattern.jpg", "period": [100, 100] } },
+      "materials": {
+        "chessPattern": { "shading": "standard", "texture": "chessPattern" },
+        "blue": { "shading": "standard", "color": "#0000ff", "roughness": 0.7, "metalness": 0.2 }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "mainFloor", "size": [40, 1, 140], "position": [0, -0.5, 0],
+          "material": "chessPattern"
+        },
+        { "type": "box", "id": "frontBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, 85], "material": "blue" },
+        { "type": "box", "id": "backBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, -85], "material": "blue" },
+        {
+          "type": "box", "id": "leftWall", "size": [1, 10, 140], "position": [-20.5, 5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "rightWall", "size": [1, 10, 140], "position": [20.5, 5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "leftFrontBlueWall", "size": [1, 10, 30], "position": [-20.5, 5, 85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "rightFrontBlueWall", "size": [1, 10, 30], "position": [20.5, 5, 85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "leftBackBlueWall", "size": [1, 10, 30], "position": [-20.5, 5, -85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "rightBackBlueWall", "size": [1, 10, 30], "position": [20.5, 5, -85],
+          "material": "blue"
+        },
+        { "type": "box", "id": "frontWall", "size": [40, 10, 1], "position": [0, 5, 100.5], "material": "blue" },
+        { "type": "box", "id": "backWall", "size": [40, 10, 1], "position": [0, 5, -100.5], "material": "blue" }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "rewardAhead": { "position": [0, 5, -85], "size": [40, 10, 30] },
+        "rewardBehind": { "position": [0, 5, 85], "size": [40, 10, 30] }
+      }
+    }
+  },
+  "initialWorld": "hallway",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:rewardAhead": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } },
+                  { "teleport": "start" }
+                ],
+                "goto": "run"
+              }
+            ],
+            "enter:rewardBehind": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } },
+                  { "teleport": "start" }
+                ],
+                "goto": "run"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

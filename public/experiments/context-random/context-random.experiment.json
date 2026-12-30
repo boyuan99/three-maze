@@ -1,0 +1,261 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Two contexts at random",
+    "description": "The mouse runs down a corridor with dots or with bars, drawn for every lap, and stops where the reward is in this one. Context discrimination within a session: the same corridor means two things, and where the animal stops shows which one it takes it for. To stop at the place of the other context ends the lap, and costs eight seconds in the dark. Both contexts are equally light to a mouse."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "dots": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-b9bec0-e4e4df.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "dots35mm": { "image": "assets/dots-3.5cm-40pct-every-20cm-seed-2-ece9e2-2f6a55.png", "period": [20, 20] },
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-6-8b9582-a3ad99-77826f-97a18d.png", "period": [30, 30] }
+      },
+      "materials": {
+        "walls": { "shading": "lambert", "texture": "dots35mm" },
+        "ends": { "shading": "lambert", "color": "#2f6a55", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "gates": { "shading": "lambert", "color": "#3c3b38" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [16, 1, 202], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "leftWall", "from": [-7.5, 100], "to": [-7.5, -101],
+              "height": 10, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "rightWall", "from": [7.5, -100], "to": [7.5, 101],
+              "height": 10, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "nearWall", "from": [7, 100.5], "to": [-8, 100.5], "height": 10,
+              "material": "ends"
+            },
+            {
+              "type": "wall", "id": "farWall", "from": [-7, -100.5], "to": [8, -100.5],
+              "height": 10, "material": "ends"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "gates",
+          "children": [
+            { "type": "box", "id": "gate1Left", "size": [3, 16, 3], "position": [-9.5, 7, 50], "material": "gates" },
+            { "type": "box", "id": "gate1Right", "size": [3, 16, 3], "position": [9.5, 7, 50], "material": "gates" },
+            {
+              "type": "box", "id": "gate1Beam", "size": [26, 2.5, 3.5], "position": [0, 16.25, 50],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate2Left", "size": [3, 16, 3], "position": [-9.5, 7, 0], "material": "gates" },
+            { "type": "box", "id": "gate2Right", "size": [3, 16, 3], "position": [9.5, 7, 0], "material": "gates" },
+            {
+              "type": "box", "id": "gate2Beam", "size": [26, 2.5, 3.5], "position": [0, 16.25, 0],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate3Left", "size": [3, 16, 3], "position": [-9.5, 7, -50], "material": "gates" },
+            { "type": "box", "id": "gate3Right", "size": [3, 16, 3], "position": [9.5, 7, -50], "material": "gates" },
+            {
+              "type": "box", "id": "gate3Beam", "size": [26, 2.5, 3.5], "position": [0, 16.25, -50],
+              "material": "gates"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 94], "heading": 0 } },
+      "zones": {
+        "reward": { "position": [0, 5, 30], "size": [14, 10, 16] },
+        "otherPlace": { "position": [0, 5, -40], "size": [14, 10, 16] },
+        "trackEnd": { "position": [0, 5, -95], "size": [14, 10, 10] }
+      }
+    },
+    "bars": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-b9bec0-e4e4df.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "verticalStripes8cm": { "image": "assets/stripes-v-8cm-41pct-ece9e2-b06656.png", "period": [8, 8] },
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-6-a89482-bfac99-948170-b3a08d.png", "period": [30, 30] }
+      },
+      "materials": {
+        "walls": { "shading": "lambert", "texture": "verticalStripes8cm" },
+        "ends": { "shading": "lambert", "color": "#b06656", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "gates": { "shading": "lambert", "color": "#3c3b38" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [16, 1, 202], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "leftWall", "from": [-7.5, 100], "to": [-7.5, -101],
+              "height": 10, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "rightWall", "from": [7.5, -100], "to": [7.5, 101],
+              "height": 10, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "nearWall", "from": [7, 100.5], "to": [-8, 100.5], "height": 10,
+              "material": "ends"
+            },
+            {
+              "type": "wall", "id": "farWall", "from": [-7, -100.5], "to": [8, -100.5],
+              "height": 10, "material": "ends"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "gates",
+          "children": [
+            { "type": "box", "id": "gate1Left", "size": [3, 16, 3], "position": [-9.5, 7, 50], "material": "gates" },
+            { "type": "box", "id": "gate1Right", "size": [3, 16, 3], "position": [9.5, 7, 50], "material": "gates" },
+            {
+              "type": "box", "id": "gate1Beam", "size": [26, 2.5, 3.5], "position": [0, 16.25, 50],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate2Left", "size": [3, 16, 3], "position": [-9.5, 7, 0], "material": "gates" },
+            { "type": "box", "id": "gate2Right", "size": [3, 16, 3], "position": [9.5, 7, 0], "material": "gates" },
+            {
+              "type": "box", "id": "gate2Beam", "size": [26, 2.5, 3.5], "position": [0, 16.25, 0],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate3Left", "size": [3, 16, 3], "position": [-9.5, 7, -50], "material": "gates" },
+            { "type": "box", "id": "gate3Right", "size": [3, 16, 3], "position": [9.5, 7, -50], "material": "gates" },
+            {
+              "type": "box", "id": "gate3Beam", "size": [26, 2.5, 3.5], "position": [0, 16.25, -50],
+              "material": "gates"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 94], "heading": 0 } },
+      "zones": {
+        "reward": { "position": [0, 5, -40], "size": [14, 10, 16] },
+        "otherPlace": { "position": [0, 5, 30], "size": [14, 10, 16] },
+        "trackEnd": { "position": [0, 5, -95], "size": [14, 10, 10] }
+      }
+    }
+  },
+  "initialWorld": "dots",
+  "task": {
+    "variables": {
+      "pause": { "initial": 2, "resetEachTrial": true },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "trials": {
+      "seed": 54752, "seedPerSession": true,
+      "factors": { "drawnWorld": { "balancedShuffle": ["dots", "bars"], "maxRun": 4 } },
+      "blocks": [
+        { "id": "guided", "trials": 20, "params": { "stay": 0 } },
+        { "id": "stopping", "trials": 80, "params": { "stay": 2.5 } }
+      ]
+    },
+    "stateMachine": {
+      "initial": "interval",
+      "states": {
+        "changeWorld": {
+          "entry": [
+            { "trial": "start" },
+            { "switchWorld": { "world": { "factor": "drawnWorld" } } }
+          ],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        },
+        "run": {
+          "entry": [
+            { "display": "on" },
+            { "freeze": false },
+            { "timer": { "start": "limit", "duration": 60 } }
+          ],
+          "on": {
+            "enter:reward": [
+              { "do": [{ "timer": { "start": "stay", "duration": { "param": "stay" } } }] }
+            ],
+            "exit:reward": [{ "do": [{ "timer": { "cancel": "stay" } }] }],
+            "timer:stay": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "timer": { "cancel": "limit" } }
+                ],
+                "goto": "rewarded"
+              }
+            ],
+            "enter:otherPlace": [
+              {
+                "if": { "param": "stay", "gt": 0 },
+                "do": [{ "timer": { "start": "stray", "duration": { "param": "stay" } } }]
+              }
+            ],
+            "exit:otherPlace": [{ "do": [{ "timer": { "cancel": "stray" } }] }],
+            "timer:stray": [
+              {
+                "do": [
+                  { "trial": { "end": "wrongPlace" } },
+                  { "timer": { "cancel": "limit" } },
+                  { "set": { "pause": 8 } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "enter:trackEnd": [
+              {
+                "do": [{ "trial": { "end": "missed" } }, { "timer": { "cancel": "limit" } }],
+                "goto": "interval"
+              }
+            ],
+            "timer:limit": [
+              {
+                "do": [
+                  { "trial": { "end": "missed" } },
+                  { "timer": { "cancel": "stay" } },
+                  { "timer": { "cancel": "stray" } }
+                ],
+                "goto": "interval"
+              }
+            ]
+          }
+        },
+        "rewarded": {
+          "on": {
+            "enter:trackEnd": [{ "do": [{ "trial": { "end": "rewarded" } }], "goto": "interval" }]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": { "var": "pause" } } }
+          ],
+          "on": { "timer:interval": [{ "goto": "changeWorld" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 }
+  }
+}

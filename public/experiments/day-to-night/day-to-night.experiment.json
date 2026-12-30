@@ -1,0 +1,1552 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Day, dusk, night",
+    "description": "The mouse looks for reward in a clearing between mountains while around it day turns into dusk, dusk into night and night into day. The same place in another light: whether the map holds, whether only the rates change, and what comes back with the day."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "shadows": true, "anisotropy": 8 },
+  "worlds": {
+    "day": {
+      "fall": "none",
+      "environment": { "background": "#e6ece8", "skybox": { "image": "assets/day.exr" } },
+      "lights": [
+        { "type": "ambient", "color": "#dfe9f2", "intensity": 1.5 },
+        {
+          "type": "directional", "color": "#fff6e4", "intensity": 2.1, "position": [128, 201, -183],
+          "castShadow": true
+        }
+      ],
+      "textures": {
+        "grass": { "image": "assets/grass-30cm-seed-5-768458-84925f-6a784f-909c6b.png", "period": [30, 30] }
+      },
+      "materials": {
+        "grass": { "shading": "lambert", "texture": "grass" },
+        "bark": { "shading": "lambert", "color": "#5b4a3c" },
+        "crowns": { "shading": "lambert", "color": "#5c6f44" },
+        "stone": { "shading": "lambert", "color": "#a7a299" },
+        "fence": { "shading": "lambert", "color": "#8d8069" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [116, 1, 116], "position": [0, -0.5, 0], "material": "grass" },
+        {
+          "type": "box", "id": "land", "size": [320, 1, 320], "position": [0, -0.6, 0],
+          "material": "grass", "collider": "none"
+        },
+        {
+          "type": "group", "id": "clearing",
+          "children": [
+            {
+              "type": "group", "id": "fence",
+              "children": [
+                {
+                  "type": "wall", "id": "fence1", "from": [-0.0349, 55.6086],
+                  "to": [-9.622, 54.7698], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence2", "from": [-9.6907, 54.7577],
+                  "to": [-18.9865, 52.2669], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence3", "from": [-19.052, 52.243],
+                  "to": [-27.7741, 48.1759], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence4", "from": [-27.8345, 48.141],
+                  "to": [-35.7178, 42.621], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence5", "from": [-35.7712, 42.5762],
+                  "to": [-42.5762, 35.7712], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence6", "from": [-42.621, 35.7178],
+                  "to": [-48.141, 27.8345], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence7", "from": [-48.1759, 27.7741],
+                  "to": [-52.243, 19.052], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence8", "from": [-52.2669, 18.9865],
+                  "to": [-54.7577, 9.6907], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence9", "from": [-54.7698, 9.622],
+                  "to": [-55.6086, 0.0349], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence10", "from": [-55.6086, -0.0349],
+                  "to": [-54.7698, -9.622], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence11", "from": [-54.7577, -9.6907],
+                  "to": [-52.2669, -18.9865], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence12", "from": [-52.243, -19.052],
+                  "to": [-48.1759, -27.7741], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence13", "from": [-48.141, -27.8345],
+                  "to": [-42.621, -35.7178], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence14", "from": [-42.5762, -35.7712],
+                  "to": [-35.7712, -42.5762], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence15", "from": [-35.7178, -42.621],
+                  "to": [-27.8345, -48.141], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence16", "from": [-27.7741, -48.1759],
+                  "to": [-19.052, -52.243], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence17", "from": [-18.9865, -52.2669],
+                  "to": [-9.6907, -54.7577], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence18", "from": [-9.622, -54.7698],
+                  "to": [-0.0349, -55.6086], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence19", "from": [0.0349, -55.6086],
+                  "to": [9.622, -54.7698], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence20", "from": [9.6907, -54.7577],
+                  "to": [18.9865, -52.2669], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence21", "from": [19.052, -52.243],
+                  "to": [27.7741, -48.1759], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence22", "from": [27.8345, -48.141],
+                  "to": [35.7178, -42.621], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence23", "from": [35.7712, -42.5762],
+                  "to": [42.5762, -35.7712], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence24", "from": [42.621, -35.7178],
+                  "to": [48.141, -27.8345], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence25", "from": [48.1759, -27.7741],
+                  "to": [52.243, -19.052], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence26", "from": [52.2669, -18.9865],
+                  "to": [54.7577, -9.6907], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence27", "from": [54.7698, -9.622],
+                  "to": [55.6086, -0.0349], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence28", "from": [55.6086, 0.0349],
+                  "to": [54.7698, 9.622], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence29", "from": [54.7577, 9.6907],
+                  "to": [52.2669, 18.9865], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence30", "from": [52.243, 19.052],
+                  "to": [48.1759, 27.7741], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence31", "from": [48.141, 27.8345],
+                  "to": [42.621, 35.7178], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence32", "from": [42.5762, 35.7712],
+                  "to": [35.7712, 42.5762], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence33", "from": [35.7178, 42.621],
+                  "to": [27.8345, 48.141], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence34", "from": [27.7741, 48.1759],
+                  "to": [19.052, 52.243], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence35", "from": [18.9865, 52.2669],
+                  "to": [9.6907, 54.7577], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence36", "from": [9.622, 54.7698],
+                  "to": [0.0349, 55.6086], "height": 2.2, "thickness": 0.8, "material": "fence"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "posts",
+              "children": [
+                {
+                  "type": "cylinder", "id": "post1", "radius": 0.36, "height": 2.2,
+                  "position": [0, 1, 55.6101], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post2", "radius": 0.36, "height": 2.2,
+                  "position": [-9.6566, 1, 54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post3", "radius": 0.36, "height": 2.2,
+                  "position": [-19.0198, 1, 52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post4", "radius": 0.36, "height": 2.2,
+                  "position": [-27.805, 1, 48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post5", "radius": 0.36, "height": 2.2,
+                  "position": [-35.7455, 1, 42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post6", "radius": 0.36, "height": 2.2,
+                  "position": [-42.5998, 1, 35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post7", "radius": 0.36, "height": 2.2,
+                  "position": [-48.1598, 1, 27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post8", "radius": 0.36, "height": 2.2,
+                  "position": [-52.2564, 1, 19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post9", "radius": 0.36, "height": 2.2,
+                  "position": [-54.7652, 1, 9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post10", "radius": 0.36, "height": 2.2,
+                  "position": [-55.6101, 1, 0], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post11", "radius": 0.36, "height": 2.2,
+                  "position": [-54.7652, 1, -9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post12", "radius": 0.36, "height": 2.2,
+                  "position": [-52.2564, 1, -19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post13", "radius": 0.36, "height": 2.2,
+                  "position": [-48.1598, 1, -27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post14", "radius": 0.36, "height": 2.2,
+                  "position": [-42.5998, 1, -35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post15", "radius": 0.36, "height": 2.2,
+                  "position": [-35.7455, 1, -42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post16", "radius": 0.36, "height": 2.2,
+                  "position": [-27.805, 1, -48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post17", "radius": 0.36, "height": 2.2,
+                  "position": [-19.0198, 1, -52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post18", "radius": 0.36, "height": 2.2,
+                  "position": [-9.6566, 1, -54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post19", "radius": 0.36, "height": 2.2,
+                  "position": [0, 1, -55.6101], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post20", "radius": 0.36, "height": 2.2,
+                  "position": [9.6566, 1, -54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post21", "radius": 0.36, "height": 2.2,
+                  "position": [19.0198, 1, -52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post22", "radius": 0.36, "height": 2.2,
+                  "position": [27.805, 1, -48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post23", "radius": 0.36, "height": 2.2,
+                  "position": [35.7455, 1, -42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post24", "radius": 0.36, "height": 2.2,
+                  "position": [42.5998, 1, -35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post25", "radius": 0.36, "height": 2.2,
+                  "position": [48.1598, 1, -27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post26", "radius": 0.36, "height": 2.2,
+                  "position": [52.2564, 1, -19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post27", "radius": 0.36, "height": 2.2,
+                  "position": [54.7652, 1, -9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post28", "radius": 0.36, "height": 2.2,
+                  "position": [55.6101, 1, 0], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post29", "radius": 0.36, "height": 2.2,
+                  "position": [54.7652, 1, 9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post30", "radius": 0.36, "height": 2.2,
+                  "position": [52.2564, 1, 19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post31", "radius": 0.36, "height": 2.2,
+                  "position": [48.1598, 1, 27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post32", "radius": 0.36, "height": 2.2,
+                  "position": [42.5998, 1, 35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post33", "radius": 0.36, "height": 2.2,
+                  "position": [35.7455, 1, 42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post34", "radius": 0.36, "height": 2.2,
+                  "position": [27.805, 1, 48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post35", "radius": 0.36, "height": 2.2,
+                  "position": [19.0198, 1, 52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post36", "radius": 0.36, "height": 2.2,
+                  "position": [9.6566, 1, 54.7652], "material": "fence"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "trees",
+          "children": [
+            {
+              "type": "group", "id": "tree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree1Trunk", "radius": 1.98, "height": 15.4,
+                  "position": [-18, 7.7, -72], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree1Crown", "radius": 11, "position": [-18, 22.44, -72],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree2Trunk", "radius": 1.53, "height": 11.9,
+                  "position": [-34, 5.95, -68], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree2Crown", "radius": 8.5,
+                  "position": [-34, 17.34, -68], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree3",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree3Trunk", "radius": 1.8, "height": 14,
+                  "position": [70, 7, -30], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree3Crown", "radius": 10, "position": [70, 20.4, -30],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree4",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree4Trunk", "radius": 1.44, "height": 11.2,
+                  "position": [78, 5.6, 20], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree4Crown", "radius": 8, "position": [78, 16.32, 20],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree5",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree5Trunk", "radius": 1.89, "height": 14.7,
+                  "position": [66, 7.35, 34], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree5Crown", "radius": 10.5, "position": [66, 21.42, 34],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree6",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree6Trunk", "radius": 2.07, "height": 16.1,
+                  "position": [-76, 8.05, 30], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree6Crown", "radius": 11.5,
+                  "position": [-76, 23.46, 30], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree7",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree7Trunk", "radius": 1.62, "height": 12.6,
+                  "position": [30, 6.3, 78], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree7Crown", "radius": 9, "position": [30, 18.36, 78],
+                  "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "stones",
+          "children": [
+            { "type": "sphere", "id": "boulder", "radius": 7, "position": [22, 3, -20], "material": "stone" },
+            { "type": "sphere", "id": "boulderSmall", "radius": 4, "position": [13, 2, 27], "material": "stone" },
+            { "type": "sphere", "id": "boulderAlone", "radius": 5, "position": [-26, 2.5, 14], "material": "stone" },
+            {
+              "type": "box", "id": "standingStone", "size": [3, 11, 2], "position": [-16, 5.5, -30],
+              "yaw": 25, "material": "stone"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "spot1": { "position": [0, 4, -22], "size": [18, 8, 18] },
+        "spot2": { "position": [6, 4, -44], "size": [18, 8, 18] },
+        "spot3": { "position": [-37, 4, -14], "size": [18, 8, 18] },
+        "spot4": { "position": [-8, 4, 22], "size": [18, 8, 18] },
+        "spot5": { "position": [-31, 4, 33], "size": [18, 8, 18] },
+        "spot6": { "position": [4, 4, 44], "size": [18, 8, 18] },
+        "spot7": { "position": [32, 4, 26], "size": [18, 8, 18] },
+        "spot8": { "position": [43, 4, 2], "size": [18, 8, 18] },
+        "spot9": { "position": [15, 4, 6], "size": [18, 8, 18] },
+        "spot10": { "position": [34, 4, -32], "size": [18, 8, 18] },
+        "spot11": { "position": [-31, 4, -33], "size": [18, 8, 18] },
+        "spot12": { "position": [-14, 4, -2], "size": [18, 8, 18] }
+      },
+      "taskParams": { "seconds": 600, "next": "dusk" }
+    },
+    "dusk": {
+      "fall": "none",
+      "environment": { "background": "#f2bd86", "skybox": { "image": "assets/dusk.exr" } },
+      "lights": [
+        { "type": "ambient", "color": "#c2b4c8", "intensity": 1.35 },
+        {
+          "type": "directional", "color": "#ffb27a", "intensity": 1.7, "position": [-257, 73, -137],
+          "castShadow": true
+        }
+      ],
+      "textures": {
+        "grass": { "image": "assets/grass-30cm-seed-5-768458-84925f-6a784f-909c6b.png", "period": [30, 30] }
+      },
+      "materials": {
+        "grass": { "shading": "lambert", "texture": "grass" },
+        "bark": { "shading": "lambert", "color": "#5b4a3c" },
+        "crowns": { "shading": "lambert", "color": "#5c6f44" },
+        "stone": { "shading": "lambert", "color": "#a7a299" },
+        "fence": { "shading": "lambert", "color": "#8d8069" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [116, 1, 116], "position": [0, -0.5, 0], "material": "grass" },
+        {
+          "type": "box", "id": "land", "size": [320, 1, 320], "position": [0, -0.6, 0],
+          "material": "grass", "collider": "none"
+        },
+        {
+          "type": "group", "id": "clearing",
+          "children": [
+            {
+              "type": "group", "id": "fence",
+              "children": [
+                {
+                  "type": "wall", "id": "fence1", "from": [-0.0349, 55.6086],
+                  "to": [-9.622, 54.7698], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence2", "from": [-9.6907, 54.7577],
+                  "to": [-18.9865, 52.2669], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence3", "from": [-19.052, 52.243],
+                  "to": [-27.7741, 48.1759], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence4", "from": [-27.8345, 48.141],
+                  "to": [-35.7178, 42.621], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence5", "from": [-35.7712, 42.5762],
+                  "to": [-42.5762, 35.7712], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence6", "from": [-42.621, 35.7178],
+                  "to": [-48.141, 27.8345], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence7", "from": [-48.1759, 27.7741],
+                  "to": [-52.243, 19.052], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence8", "from": [-52.2669, 18.9865],
+                  "to": [-54.7577, 9.6907], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence9", "from": [-54.7698, 9.622],
+                  "to": [-55.6086, 0.0349], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence10", "from": [-55.6086, -0.0349],
+                  "to": [-54.7698, -9.622], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence11", "from": [-54.7577, -9.6907],
+                  "to": [-52.2669, -18.9865], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence12", "from": [-52.243, -19.052],
+                  "to": [-48.1759, -27.7741], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence13", "from": [-48.141, -27.8345],
+                  "to": [-42.621, -35.7178], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence14", "from": [-42.5762, -35.7712],
+                  "to": [-35.7712, -42.5762], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence15", "from": [-35.7178, -42.621],
+                  "to": [-27.8345, -48.141], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence16", "from": [-27.7741, -48.1759],
+                  "to": [-19.052, -52.243], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence17", "from": [-18.9865, -52.2669],
+                  "to": [-9.6907, -54.7577], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence18", "from": [-9.622, -54.7698],
+                  "to": [-0.0349, -55.6086], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence19", "from": [0.0349, -55.6086],
+                  "to": [9.622, -54.7698], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence20", "from": [9.6907, -54.7577],
+                  "to": [18.9865, -52.2669], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence21", "from": [19.052, -52.243],
+                  "to": [27.7741, -48.1759], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence22", "from": [27.8345, -48.141],
+                  "to": [35.7178, -42.621], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence23", "from": [35.7712, -42.5762],
+                  "to": [42.5762, -35.7712], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence24", "from": [42.621, -35.7178],
+                  "to": [48.141, -27.8345], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence25", "from": [48.1759, -27.7741],
+                  "to": [52.243, -19.052], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence26", "from": [52.2669, -18.9865],
+                  "to": [54.7577, -9.6907], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence27", "from": [54.7698, -9.622],
+                  "to": [55.6086, -0.0349], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence28", "from": [55.6086, 0.0349],
+                  "to": [54.7698, 9.622], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence29", "from": [54.7577, 9.6907],
+                  "to": [52.2669, 18.9865], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence30", "from": [52.243, 19.052],
+                  "to": [48.1759, 27.7741], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence31", "from": [48.141, 27.8345],
+                  "to": [42.621, 35.7178], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence32", "from": [42.5762, 35.7712],
+                  "to": [35.7712, 42.5762], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence33", "from": [35.7178, 42.621],
+                  "to": [27.8345, 48.141], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence34", "from": [27.7741, 48.1759],
+                  "to": [19.052, 52.243], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence35", "from": [18.9865, 52.2669],
+                  "to": [9.6907, 54.7577], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence36", "from": [9.622, 54.7698],
+                  "to": [0.0349, 55.6086], "height": 2.2, "thickness": 0.8, "material": "fence"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "posts",
+              "children": [
+                {
+                  "type": "cylinder", "id": "post1", "radius": 0.36, "height": 2.2,
+                  "position": [0, 1, 55.6101], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post2", "radius": 0.36, "height": 2.2,
+                  "position": [-9.6566, 1, 54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post3", "radius": 0.36, "height": 2.2,
+                  "position": [-19.0198, 1, 52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post4", "radius": 0.36, "height": 2.2,
+                  "position": [-27.805, 1, 48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post5", "radius": 0.36, "height": 2.2,
+                  "position": [-35.7455, 1, 42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post6", "radius": 0.36, "height": 2.2,
+                  "position": [-42.5998, 1, 35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post7", "radius": 0.36, "height": 2.2,
+                  "position": [-48.1598, 1, 27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post8", "radius": 0.36, "height": 2.2,
+                  "position": [-52.2564, 1, 19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post9", "radius": 0.36, "height": 2.2,
+                  "position": [-54.7652, 1, 9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post10", "radius": 0.36, "height": 2.2,
+                  "position": [-55.6101, 1, 0], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post11", "radius": 0.36, "height": 2.2,
+                  "position": [-54.7652, 1, -9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post12", "radius": 0.36, "height": 2.2,
+                  "position": [-52.2564, 1, -19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post13", "radius": 0.36, "height": 2.2,
+                  "position": [-48.1598, 1, -27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post14", "radius": 0.36, "height": 2.2,
+                  "position": [-42.5998, 1, -35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post15", "radius": 0.36, "height": 2.2,
+                  "position": [-35.7455, 1, -42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post16", "radius": 0.36, "height": 2.2,
+                  "position": [-27.805, 1, -48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post17", "radius": 0.36, "height": 2.2,
+                  "position": [-19.0198, 1, -52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post18", "radius": 0.36, "height": 2.2,
+                  "position": [-9.6566, 1, -54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post19", "radius": 0.36, "height": 2.2,
+                  "position": [0, 1, -55.6101], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post20", "radius": 0.36, "height": 2.2,
+                  "position": [9.6566, 1, -54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post21", "radius": 0.36, "height": 2.2,
+                  "position": [19.0198, 1, -52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post22", "radius": 0.36, "height": 2.2,
+                  "position": [27.805, 1, -48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post23", "radius": 0.36, "height": 2.2,
+                  "position": [35.7455, 1, -42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post24", "radius": 0.36, "height": 2.2,
+                  "position": [42.5998, 1, -35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post25", "radius": 0.36, "height": 2.2,
+                  "position": [48.1598, 1, -27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post26", "radius": 0.36, "height": 2.2,
+                  "position": [52.2564, 1, -19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post27", "radius": 0.36, "height": 2.2,
+                  "position": [54.7652, 1, -9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post28", "radius": 0.36, "height": 2.2,
+                  "position": [55.6101, 1, 0], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post29", "radius": 0.36, "height": 2.2,
+                  "position": [54.7652, 1, 9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post30", "radius": 0.36, "height": 2.2,
+                  "position": [52.2564, 1, 19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post31", "radius": 0.36, "height": 2.2,
+                  "position": [48.1598, 1, 27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post32", "radius": 0.36, "height": 2.2,
+                  "position": [42.5998, 1, 35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post33", "radius": 0.36, "height": 2.2,
+                  "position": [35.7455, 1, 42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post34", "radius": 0.36, "height": 2.2,
+                  "position": [27.805, 1, 48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post35", "radius": 0.36, "height": 2.2,
+                  "position": [19.0198, 1, 52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post36", "radius": 0.36, "height": 2.2,
+                  "position": [9.6566, 1, 54.7652], "material": "fence"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "trees",
+          "children": [
+            {
+              "type": "group", "id": "tree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree1Trunk", "radius": 1.98, "height": 15.4,
+                  "position": [-18, 7.7, -72], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree1Crown", "radius": 11, "position": [-18, 22.44, -72],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree2Trunk", "radius": 1.53, "height": 11.9,
+                  "position": [-34, 5.95, -68], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree2Crown", "radius": 8.5,
+                  "position": [-34, 17.34, -68], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree3",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree3Trunk", "radius": 1.8, "height": 14,
+                  "position": [70, 7, -30], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree3Crown", "radius": 10, "position": [70, 20.4, -30],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree4",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree4Trunk", "radius": 1.44, "height": 11.2,
+                  "position": [78, 5.6, 20], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree4Crown", "radius": 8, "position": [78, 16.32, 20],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree5",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree5Trunk", "radius": 1.89, "height": 14.7,
+                  "position": [66, 7.35, 34], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree5Crown", "radius": 10.5, "position": [66, 21.42, 34],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree6",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree6Trunk", "radius": 2.07, "height": 16.1,
+                  "position": [-76, 8.05, 30], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree6Crown", "radius": 11.5,
+                  "position": [-76, 23.46, 30], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree7",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree7Trunk", "radius": 1.62, "height": 12.6,
+                  "position": [30, 6.3, 78], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree7Crown", "radius": 9, "position": [30, 18.36, 78],
+                  "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "stones",
+          "children": [
+            { "type": "sphere", "id": "boulder", "radius": 7, "position": [22, 3, -20], "material": "stone" },
+            { "type": "sphere", "id": "boulderSmall", "radius": 4, "position": [13, 2, 27], "material": "stone" },
+            { "type": "sphere", "id": "boulderAlone", "radius": 5, "position": [-26, 2.5, 14], "material": "stone" },
+            {
+              "type": "box", "id": "standingStone", "size": [3, 11, 2], "position": [-16, 5.5, -30],
+              "yaw": 25, "material": "stone"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "spot1": { "position": [0, 4, -22], "size": [18, 8, 18] },
+        "spot2": { "position": [6, 4, -44], "size": [18, 8, 18] },
+        "spot3": { "position": [-37, 4, -14], "size": [18, 8, 18] },
+        "spot4": { "position": [-8, 4, 22], "size": [18, 8, 18] },
+        "spot5": { "position": [-31, 4, 33], "size": [18, 8, 18] },
+        "spot6": { "position": [4, 4, 44], "size": [18, 8, 18] },
+        "spot7": { "position": [32, 4, 26], "size": [18, 8, 18] },
+        "spot8": { "position": [43, 4, 2], "size": [18, 8, 18] },
+        "spot9": { "position": [15, 4, 6], "size": [18, 8, 18] },
+        "spot10": { "position": [34, 4, -32], "size": [18, 8, 18] },
+        "spot11": { "position": [-31, 4, -33], "size": [18, 8, 18] },
+        "spot12": { "position": [-14, 4, -2], "size": [18, 8, 18] }
+      },
+      "taskParams": { "seconds": 600, "next": "night" }
+    },
+    "night": {
+      "fall": "none",
+      "environment": { "background": "#1f2a45", "skybox": { "image": "assets/night.exr" } },
+      "lights": [
+        { "type": "ambient", "color": "#8396c6", "intensity": 0.5 },
+        {
+          "type": "directional", "color": "#b9c9ef", "intensity": 0.55,
+          "position": [-85, 168, -234], "castShadow": true
+        }
+      ],
+      "textures": {
+        "grass": { "image": "assets/grass-30cm-seed-5-768458-84925f-6a784f-909c6b.png", "period": [30, 30] }
+      },
+      "materials": {
+        "grass": { "shading": "lambert", "texture": "grass" },
+        "bark": { "shading": "lambert", "color": "#5b4a3c" },
+        "crowns": { "shading": "lambert", "color": "#5c6f44" },
+        "stone": { "shading": "lambert", "color": "#a7a299" },
+        "fence": { "shading": "lambert", "color": "#8d8069" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [116, 1, 116], "position": [0, -0.5, 0], "material": "grass" },
+        {
+          "type": "box", "id": "land", "size": [320, 1, 320], "position": [0, -0.6, 0],
+          "material": "grass", "collider": "none"
+        },
+        {
+          "type": "group", "id": "clearing",
+          "children": [
+            {
+              "type": "group", "id": "fence",
+              "children": [
+                {
+                  "type": "wall", "id": "fence1", "from": [-0.0349, 55.6086],
+                  "to": [-9.622, 54.7698], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence2", "from": [-9.6907, 54.7577],
+                  "to": [-18.9865, 52.2669], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence3", "from": [-19.052, 52.243],
+                  "to": [-27.7741, 48.1759], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence4", "from": [-27.8345, 48.141],
+                  "to": [-35.7178, 42.621], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence5", "from": [-35.7712, 42.5762],
+                  "to": [-42.5762, 35.7712], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence6", "from": [-42.621, 35.7178],
+                  "to": [-48.141, 27.8345], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence7", "from": [-48.1759, 27.7741],
+                  "to": [-52.243, 19.052], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence8", "from": [-52.2669, 18.9865],
+                  "to": [-54.7577, 9.6907], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence9", "from": [-54.7698, 9.622],
+                  "to": [-55.6086, 0.0349], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence10", "from": [-55.6086, -0.0349],
+                  "to": [-54.7698, -9.622], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence11", "from": [-54.7577, -9.6907],
+                  "to": [-52.2669, -18.9865], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence12", "from": [-52.243, -19.052],
+                  "to": [-48.1759, -27.7741], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence13", "from": [-48.141, -27.8345],
+                  "to": [-42.621, -35.7178], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence14", "from": [-42.5762, -35.7712],
+                  "to": [-35.7712, -42.5762], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence15", "from": [-35.7178, -42.621],
+                  "to": [-27.8345, -48.141], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence16", "from": [-27.7741, -48.1759],
+                  "to": [-19.052, -52.243], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence17", "from": [-18.9865, -52.2669],
+                  "to": [-9.6907, -54.7577], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence18", "from": [-9.622, -54.7698],
+                  "to": [-0.0349, -55.6086], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence19", "from": [0.0349, -55.6086],
+                  "to": [9.622, -54.7698], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence20", "from": [9.6907, -54.7577],
+                  "to": [18.9865, -52.2669], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence21", "from": [19.052, -52.243],
+                  "to": [27.7741, -48.1759], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence22", "from": [27.8345, -48.141],
+                  "to": [35.7178, -42.621], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence23", "from": [35.7712, -42.5762],
+                  "to": [42.5762, -35.7712], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence24", "from": [42.621, -35.7178],
+                  "to": [48.141, -27.8345], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence25", "from": [48.1759, -27.7741],
+                  "to": [52.243, -19.052], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence26", "from": [52.2669, -18.9865],
+                  "to": [54.7577, -9.6907], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence27", "from": [54.7698, -9.622],
+                  "to": [55.6086, -0.0349], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence28", "from": [55.6086, 0.0349],
+                  "to": [54.7698, 9.622], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence29", "from": [54.7577, 9.6907],
+                  "to": [52.2669, 18.9865], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence30", "from": [52.243, 19.052],
+                  "to": [48.1759, 27.7741], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence31", "from": [48.141, 27.8345],
+                  "to": [42.621, 35.7178], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence32", "from": [42.5762, 35.7712],
+                  "to": [35.7712, 42.5762], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence33", "from": [35.7178, 42.621],
+                  "to": [27.8345, 48.141], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence34", "from": [27.7741, 48.1759],
+                  "to": [19.052, 52.243], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence35", "from": [18.9865, 52.2669],
+                  "to": [9.6907, 54.7577], "height": 2.2, "thickness": 0.8, "material": "fence"
+                },
+                {
+                  "type": "wall", "id": "fence36", "from": [9.622, 54.7698],
+                  "to": [0.0349, 55.6086], "height": 2.2, "thickness": 0.8, "material": "fence"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "posts",
+              "children": [
+                {
+                  "type": "cylinder", "id": "post1", "radius": 0.36, "height": 2.2,
+                  "position": [0, 1, 55.6101], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post2", "radius": 0.36, "height": 2.2,
+                  "position": [-9.6566, 1, 54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post3", "radius": 0.36, "height": 2.2,
+                  "position": [-19.0198, 1, 52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post4", "radius": 0.36, "height": 2.2,
+                  "position": [-27.805, 1, 48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post5", "radius": 0.36, "height": 2.2,
+                  "position": [-35.7455, 1, 42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post6", "radius": 0.36, "height": 2.2,
+                  "position": [-42.5998, 1, 35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post7", "radius": 0.36, "height": 2.2,
+                  "position": [-48.1598, 1, 27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post8", "radius": 0.36, "height": 2.2,
+                  "position": [-52.2564, 1, 19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post9", "radius": 0.36, "height": 2.2,
+                  "position": [-54.7652, 1, 9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post10", "radius": 0.36, "height": 2.2,
+                  "position": [-55.6101, 1, 0], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post11", "radius": 0.36, "height": 2.2,
+                  "position": [-54.7652, 1, -9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post12", "radius": 0.36, "height": 2.2,
+                  "position": [-52.2564, 1, -19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post13", "radius": 0.36, "height": 2.2,
+                  "position": [-48.1598, 1, -27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post14", "radius": 0.36, "height": 2.2,
+                  "position": [-42.5998, 1, -35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post15", "radius": 0.36, "height": 2.2,
+                  "position": [-35.7455, 1, -42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post16", "radius": 0.36, "height": 2.2,
+                  "position": [-27.805, 1, -48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post17", "radius": 0.36, "height": 2.2,
+                  "position": [-19.0198, 1, -52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post18", "radius": 0.36, "height": 2.2,
+                  "position": [-9.6566, 1, -54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post19", "radius": 0.36, "height": 2.2,
+                  "position": [0, 1, -55.6101], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post20", "radius": 0.36, "height": 2.2,
+                  "position": [9.6566, 1, -54.7652], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post21", "radius": 0.36, "height": 2.2,
+                  "position": [19.0198, 1, -52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post22", "radius": 0.36, "height": 2.2,
+                  "position": [27.805, 1, -48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post23", "radius": 0.36, "height": 2.2,
+                  "position": [35.7455, 1, -42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post24", "radius": 0.36, "height": 2.2,
+                  "position": [42.5998, 1, -35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post25", "radius": 0.36, "height": 2.2,
+                  "position": [48.1598, 1, -27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post26", "radius": 0.36, "height": 2.2,
+                  "position": [52.2564, 1, -19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post27", "radius": 0.36, "height": 2.2,
+                  "position": [54.7652, 1, -9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post28", "radius": 0.36, "height": 2.2,
+                  "position": [55.6101, 1, 0], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post29", "radius": 0.36, "height": 2.2,
+                  "position": [54.7652, 1, 9.6566], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post30", "radius": 0.36, "height": 2.2,
+                  "position": [52.2564, 1, 19.0198], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post31", "radius": 0.36, "height": 2.2,
+                  "position": [48.1598, 1, 27.805], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post32", "radius": 0.36, "height": 2.2,
+                  "position": [42.5998, 1, 35.7455], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post33", "radius": 0.36, "height": 2.2,
+                  "position": [35.7455, 1, 42.5998], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post34", "radius": 0.36, "height": 2.2,
+                  "position": [27.805, 1, 48.1598], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post35", "radius": 0.36, "height": 2.2,
+                  "position": [19.0198, 1, 52.2564], "material": "fence"
+                },
+                {
+                  "type": "cylinder", "id": "post36", "radius": 0.36, "height": 2.2,
+                  "position": [9.6566, 1, 54.7652], "material": "fence"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "trees",
+          "children": [
+            {
+              "type": "group", "id": "tree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree1Trunk", "radius": 1.98, "height": 15.4,
+                  "position": [-18, 7.7, -72], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree1Crown", "radius": 11, "position": [-18, 22.44, -72],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree2Trunk", "radius": 1.53, "height": 11.9,
+                  "position": [-34, 5.95, -68], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree2Crown", "radius": 8.5,
+                  "position": [-34, 17.34, -68], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree3",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree3Trunk", "radius": 1.8, "height": 14,
+                  "position": [70, 7, -30], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree3Crown", "radius": 10, "position": [70, 20.4, -30],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree4",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree4Trunk", "radius": 1.44, "height": 11.2,
+                  "position": [78, 5.6, 20], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree4Crown", "radius": 8, "position": [78, 16.32, 20],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree5",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree5Trunk", "radius": 1.89, "height": 14.7,
+                  "position": [66, 7.35, 34], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree5Crown", "radius": 10.5, "position": [66, 21.42, 34],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree6",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree6Trunk", "radius": 2.07, "height": 16.1,
+                  "position": [-76, 8.05, 30], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree6Crown", "radius": 11.5,
+                  "position": [-76, 23.46, 30], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "tree7",
+              "children": [
+                {
+                  "type": "cylinder", "id": "tree7Trunk", "radius": 1.62, "height": 12.6,
+                  "position": [30, 6.3, 78], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "tree7Crown", "radius": 9, "position": [30, 18.36, 78],
+                  "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "stones",
+          "children": [
+            { "type": "sphere", "id": "boulder", "radius": 7, "position": [22, 3, -20], "material": "stone" },
+            { "type": "sphere", "id": "boulderSmall", "radius": 4, "position": [13, 2, 27], "material": "stone" },
+            { "type": "sphere", "id": "boulderAlone", "radius": 5, "position": [-26, 2.5, 14], "material": "stone" },
+            {
+              "type": "box", "id": "standingStone", "size": [3, 11, 2], "position": [-16, 5.5, -30],
+              "yaw": 25, "material": "stone"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "spot1": { "position": [0, 4, -22], "size": [18, 8, 18] },
+        "spot2": { "position": [6, 4, -44], "size": [18, 8, 18] },
+        "spot3": { "position": [-37, 4, -14], "size": [18, 8, 18] },
+        "spot4": { "position": [-8, 4, 22], "size": [18, 8, 18] },
+        "spot5": { "position": [-31, 4, 33], "size": [18, 8, 18] },
+        "spot6": { "position": [4, 4, 44], "size": [18, 8, 18] },
+        "spot7": { "position": [32, 4, 26], "size": [18, 8, 18] },
+        "spot8": { "position": [43, 4, 2], "size": [18, 8, 18] },
+        "spot9": { "position": [15, 4, 6], "size": [18, 8, 18] },
+        "spot10": { "position": [34, 4, -32], "size": [18, 8, 18] },
+        "spot11": { "position": [-31, 4, -33], "size": [18, 8, 18] },
+        "spot12": { "position": [-14, 4, -2], "size": [18, 8, 18] }
+      },
+      "taskParams": { "seconds": 600, "next": "day" }
+    }
+  },
+  "initialWorld": "day",
+  "task": {
+    "variables": {
+      "stay": { "initial": 1 },
+      "rewardMs": {
+        "initial": 40,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": { "lastStay": { "var": "stay", "ge": 4 } },
+    "trials": {
+      "seed": 21, "seedPerSession": true,
+      "factors": {
+        "spot": {
+          "balancedShuffle": [
+            "spot1", "spot2", "spot3", "spot4", "spot5", "spot6", "spot7", "spot8", "spot9",
+            "spot10", "spot11", "spot12"
+          ]
+        }
+      },
+      "blocks": [{ "id": "search", "trials": 2400 }]
+    },
+    "stateMachine": {
+      "initial": "arrive",
+      "states": {
+        "arrive": {
+          "entry": [{ "timer": { "start": "stay", "duration": { "param": "seconds" } } }],
+          "always": [{ "goto": "search" }]
+        },
+        "search": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:spot1": [
+              {
+                "if": { "factor": "spot", "eq": "spot1" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot2": [
+              {
+                "if": { "factor": "spot", "eq": "spot2" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot3": [
+              {
+                "if": { "factor": "spot", "eq": "spot3" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot4": [
+              {
+                "if": { "factor": "spot", "eq": "spot4" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot5": [
+              {
+                "if": { "factor": "spot", "eq": "spot5" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot6": [
+              {
+                "if": { "factor": "spot", "eq": "spot6" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot7": [
+              {
+                "if": { "factor": "spot", "eq": "spot7" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot8": [
+              {
+                "if": { "factor": "spot", "eq": "spot8" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot9": [
+              {
+                "if": { "factor": "spot", "eq": "spot9" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot10": [
+              {
+                "if": { "factor": "spot", "eq": "spot10" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot11": [
+              {
+                "if": { "factor": "spot", "eq": "spot11" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "enter:spot12": [
+              {
+                "if": { "factor": "spot", "eq": "spot12" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "search"
+              }
+            ],
+            "timer:stay": [
+              { "if": "lastStay", "do": [{ "trial": { "end": "timeUp" } }, { "endSession": {} }] },
+              { "do": [{ "trial": { "end": "timeUp" } }], "goto": "changeWorld" }
+            ]
+          }
+        },
+        "changeWorld": {
+          "entry": [
+            { "set": { "stay": { "add": 1 } } },
+            {
+              "switchWorld": {
+                "world": { "param": "next" },
+                "keep": "pose",
+                "transition": { "type": "fade", "duration": 6, "motion": "continue" }
+              }
+            }
+          ],
+          "on": { "world:switched": [{ "goto": "arrive" }] }
+        }
+      }
+    },
+    "record": { "perTrial": ["spot", "stay"] }
+  }
+}

@@ -1,0 +1,321 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Rule reversal",
+    "description": "Reeds or waves on the walls tell the mouse which arm has the reward, and once it has learned that, the rule turns round. For flexible behaviour: the rule turns whenever 8 of the last 10 choices were right, and nothing shows it but the missing reward. The table has the rule of every trial. Both prints are equally light to a mouse. Guessing comes to 8 of 10 as well, once in 70 trials on average: ask for more before you record, such as 26 of 30."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "reeds": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-aebac1-e8e4da.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "reeds": { "image": "assets/reeds.png", "period": [5, 15] },
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-5-8d877c-a8a297-777268-999388.png", "period": [30, 30] }
+      },
+      "materials": {
+        "reeds": { "shading": "lambert", "texture": "reeds" },
+        "plainWalls": { "shading": "lambert", "color": "#d6d2c8", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [100, 1, 140], "position": [0, -0.5, 28], "material": "floor" },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 94.1645], "to": [-7.5, 4.1645],
+              "height": 10, "material": "reeds"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 4.1645], "to": [7.5, 95.1645],
+              "height": 10, "material": "reeds"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 94.6645], "to": [-8, 94.6645],
+              "height": 10, "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm", "yaw": 55,
+          "children": [
+            {
+              "type": "wall", "id": "leftArmOuter", "from": [-7.5, -4.1645], "to": [-7.5, -51.6017],
+              "height": 10, "material": "reeds"
+            },
+            {
+              "type": "wall", "id": "leftArmInner", "from": [7.5, -50.6017], "to": [7.5, -5.6017],
+              "height": 10, "material": "reeds"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-7, -51.1017], "to": [8, -51.1017],
+              "height": 10, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm", "yaw": -55,
+          "children": [
+            {
+              "type": "wall", "id": "rightArmInner", "from": [-7.5, -5.6017],
+              "to": [-7.5, -51.6017], "height": 10, "material": "reeds"
+            },
+            {
+              "type": "wall", "id": "rightArmOuter", "from": [7.5, -50.6017], "to": [7.5, -4.1645],
+              "height": 10, "material": "reeds"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [-7, -51.1017], "to": [8, -51.1017],
+              "height": 10, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "postLeft", "radius": 0.97, "height": 10,
+              "position": [-8, 4.9, 4.1645], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postRight", "radius": 0.97, "height": 10,
+              "position": [8, 4.9, 4.1645], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postMiddle", "radius": 0.97, "height": 10,
+              "position": [0, 4.9, -9.7662], "material": "plainWalls"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 89.1645], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-36.5356, 5, -25.5825], "size": [14, 10, 12], "yaw": 55 },
+        "goalRight": { "position": [36.5356, 5, -25.5825], "size": [14, 10, 12], "yaw": -55 }
+      },
+      "taskParams": { "sideInA": "right", "sideInB": "left" }
+    },
+    "waves": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-aebac1-e8e4da.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "waves": { "image": "assets/waves.png", "period": [15, 5] },
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-5-8d877c-a8a297-777268-999388.png", "period": [30, 30] }
+      },
+      "materials": {
+        "waves": { "shading": "lambert", "texture": "waves" },
+        "plainWalls": { "shading": "lambert", "color": "#d6d2c8", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [100, 1, 140], "position": [0, -0.5, 28], "material": "floor" },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 94.1645], "to": [-7.5, 4.1645],
+              "height": 10, "material": "waves"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 4.1645], "to": [7.5, 95.1645],
+              "height": 10, "material": "waves"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 94.6645], "to": [-8, 94.6645],
+              "height": 10, "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm", "yaw": 55,
+          "children": [
+            {
+              "type": "wall", "id": "leftArmOuter", "from": [-7.5, -4.1645], "to": [-7.5, -51.6017],
+              "height": 10, "material": "waves"
+            },
+            {
+              "type": "wall", "id": "leftArmInner", "from": [7.5, -50.6017], "to": [7.5, -5.6017],
+              "height": 10, "material": "waves"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-7, -51.1017], "to": [8, -51.1017],
+              "height": 10, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm", "yaw": -55,
+          "children": [
+            {
+              "type": "wall", "id": "rightArmInner", "from": [-7.5, -5.6017],
+              "to": [-7.5, -51.6017], "height": 10, "material": "waves"
+            },
+            {
+              "type": "wall", "id": "rightArmOuter", "from": [7.5, -50.6017], "to": [7.5, -4.1645],
+              "height": 10, "material": "waves"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [-7, -51.1017], "to": [8, -51.1017],
+              "height": 10, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "postLeft", "radius": 0.97, "height": 10,
+              "position": [-8, 4.9, 4.1645], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postRight", "radius": 0.97, "height": 10,
+              "position": [8, 4.9, 4.1645], "material": "plainWalls"
+            },
+            {
+              "type": "cylinder", "id": "postMiddle", "radius": 0.97, "height": 10,
+              "position": [0, 4.9, -9.7662], "material": "plainWalls"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 89.1645], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-36.5356, 5, -25.5825], "size": [14, 10, 12], "yaw": 55 },
+        "goalRight": { "position": [36.5356, 5, -25.5825], "size": [14, 10, 12], "yaw": -55 }
+      },
+      "taskParams": { "sideInA": "left", "sideInB": "right" }
+    }
+  },
+  "initialWorld": "reeds",
+  "task": {
+    "variables": {
+      "choice": { "enum": ["none", "left", "right"], "initial": "none", "resetEachTrial": true },
+      "rule": { "enum": ["A", "B"], "initial": "A" },
+      "correctLately": { "countOf": "correct", "inLast": 10 },
+      "pause": { "initial": 2 },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": {
+      "correct": {
+        "any": [
+          {
+            "all": [
+              { "var": "rule", "eq": "A" },
+              { "var": "choice", "eq": { "param": "sideInA" } }
+            ]
+          },
+          {
+            "all": [
+              { "var": "rule", "eq": "B" },
+              { "var": "choice", "eq": { "param": "sideInB" } }
+            ]
+          }
+        ]
+      },
+      "learned": { "var": "correctLately", "ge": 8 }
+    },
+    "trials": {
+      "seed": 59435, "seedPerSession": true,
+      "factors": { "drawnWorld": { "balancedShuffle": ["reeds", "waves"], "maxRun": 4 } },
+      "blocks": [
+        { "id": "block1", "trials": 20 },
+        { "id": "block2", "trials": 20 },
+        { "id": "block3", "trials": 20 },
+        { "id": "block4", "trials": 20 },
+        { "id": "block5", "trials": 20 },
+        { "id": "block6", "trials": 20 },
+        { "id": "block7", "trials": 20 },
+        { "id": "block8", "trials": 20 },
+        { "id": "block9", "trials": 20 },
+        { "id": "block10", "trials": 20 },
+        { "id": "block11", "trials": 20 },
+        { "id": "block12", "trials": 20 }
+      ]
+    },
+    "stateMachine": {
+      "initial": "interval",
+      "states": {
+        "changeWorld": {
+          "entry": [
+            { "trial": "start" },
+            { "switchWorld": { "world": { "factor": "drawnWorld" } } }
+          ],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        },
+        "run": {
+          "entry": [{ "display": "on" }, { "freeze": false }],
+          "on": {
+            "enter:goalLeft": [{ "do": [{ "set": { "choice": "left" } }], "goto": "judge" }],
+            "enter:goalRight": [{ "do": [{ "set": { "choice": "right" } }], "goto": "judge" }]
+          }
+        },
+        "judge": {
+          "always": [
+            {
+              "if": "correct",
+              "do": [
+                { "reward": { "durationMs": { "var": "rewardMs" } } },
+                { "trial": { "end": "correct" } },
+                { "set": { "pause": 2 } }
+              ],
+              "goto": "turnRule"
+            },
+            {
+              "do": [{ "trial": { "end": "error" } }, { "set": { "pause": 4 } }],
+              "goto": "interval"
+            }
+          ]
+        },
+        "turnRule": {
+          "always": [
+            {
+              "if": { "all": ["learned", { "var": "rule", "eq": "A" }] },
+              "do": [{ "set": { "rule": "B", "correctLately": 0 } }],
+              "goto": "interval"
+            },
+            {
+              "if": "learned",
+              "do": [{ "set": { "rule": "A", "correctLately": 0 } }],
+              "goto": "interval"
+            },
+            { "goto": "interval" }
+          ]
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": { "var": "pause" } } }
+          ],
+          "on": { "timer:interval": [{ "goto": "changeWorld" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["rule", "choice", "correctLately"] }
+  }
+}

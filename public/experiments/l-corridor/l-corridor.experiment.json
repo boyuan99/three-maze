@@ -1,0 +1,71 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "L corridor",
+    "description": "The mouse runs past a pillar and round a corner to the water, 15 cm before the end of the second arm. The experiment l_corridor of v0.3, in its own maze: 70 ms of water, at once back to the start, and so on until somebody ends the session."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 1 },
+  "worlds": {
+    "corridor": {
+      "fall": "gravity",
+      "lights": [
+        { "type": "ambient", "intensity": 2 },
+        { "type": "directional", "intensity": 2, "position": [30, 60, 20] }
+      ],
+      "textures": { "checks": { "image": "assets/checks.png", "period": [10, 10] } },
+      "materials": {
+        "checks": { "shading": "standard", "texture": "checks" },
+        "blue": { "shading": "standard", "color": "#3060c0" },
+        "wall": { "shading": "standard", "color": "#c0c0c0" },
+        "pillar": { "shading": "standard", "color": "#c03030" }
+      },
+      "objects": [
+        { "type": "box", "id": "firstFloor", "size": [26, 1, 96], "position": [0, -0.5, -35], "material": "checks" },
+        { "type": "box", "id": "secondFloor", "size": [60, 1, 26], "position": [43, -0.5, -70], "material": "blue" },
+        { "type": "box", "id": "wallBehindStart", "size": [26, 11, 3], "position": [0, 4.5, 11.5], "material": "wall" },
+        { "type": "box", "id": "leftWall", "size": [3, 11, 90], "position": [-11.5, 4.5, -35], "material": "wall" },
+        { "type": "box", "id": "rightWall", "size": [3, 11, 70], "position": [11.5, 4.5, -25], "material": "wall" },
+        { "type": "box", "id": "farWall", "size": [86, 11, 3], "position": [30, 4.5, -81.5], "material": "wall" },
+        { "type": "box", "id": "innerWall", "size": [60, 11, 3], "position": [43, 4.5, -58.5], "material": "wall" },
+        { "type": "box", "id": "endWall", "size": [3, 11, 20], "position": [71.5, 4.5, -70], "material": "blue" },
+        {
+          "type": "cylinder", "id": "pillar", "radius": 2, "height": 11, "position": [4, 4.5, -30],
+          "material": "pillar"
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": { "reward": { "position": [62.5, 5, -70], "size": [15, 10, 20] } }
+    }
+  },
+  "initialWorld": "corridor",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:reward": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } },
+                  { "teleport": "start" }
+                ],
+                "goto": "run"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

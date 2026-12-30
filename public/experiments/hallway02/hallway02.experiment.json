@@ -1,0 +1,95 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Hallway02, open edges",
+    "description": "The mouse runs along a wide floor without walls, gets water where it turns blue, 70 cm ahead or back, and falls if it runs over an edge. The experiment hallway02 of v0.3, in its own maze: 70 ms of water at either end. Who falls can no longer run, and is back in the middle after 5 s, without water; the table of trials says that it fell."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 1 },
+  "worlds": {
+    "hallway": {
+      "fall": "gravity",
+      "environment": {
+        "skybox": { "image": "assets/evening_road_01_puresky_1k.exr", "lighting": true }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 0.6 },
+        { "type": "directional", "intensity": 1, "position": [10, 20, 10], "castShadow": true },
+        { "type": "point", "intensity": 1, "position": [0, 5, 0], "distance": 50, "decay": 2 }
+      ],
+      "textures": { "chessPattern": { "image": "assets/Chess_Pattern.jpg", "period": [100, 100] } },
+      "materials": {
+        "chessPattern": { "shading": "standard", "texture": "chessPattern", "roughness": 0.8 },
+        "blueFloor": { "shading": "standard", "color": "#0000ff", "roughness": 0.7, "metalness": 0.2 }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "mainFloor", "size": [40, 1, 140], "position": [0, -0.5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "frontBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, 85],
+          "material": "blueFloor"
+        },
+        {
+          "type": "box", "id": "backBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, -85],
+          "material": "blueFloor"
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "floor": { "position": [0, 5.425, 0], "size": [42, 9.15, 202] },
+        "rewardAhead": { "position": [0, 5, -85], "size": [42, 10, 30] },
+        "rewardBehind": { "position": [0, 5, 85], "size": [42, 10, 30] },
+        "below": { "position": [0, -3.5, 0], "size": [42, 5, 202] }
+      }
+    }
+  },
+  "initialWorld": "hallway",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:rewardAhead": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } },
+                  { "teleport": "start" }
+                ],
+                "goto": "run"
+              }
+            ],
+            "enter:rewardBehind": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } },
+                  { "teleport": "start" }
+                ],
+                "goto": "run"
+              }
+            ],
+            "exit:floor": [{ "do": [{ "trial": { "end": "fell" } }], "goto": "falling" }]
+          }
+        },
+        "falling": {
+          "entry": [{ "freeze": true }, { "timer": { "start": "fall", "duration": 5 } }],
+          "on": {
+            "timer:fall": [{ "do": [{ "teleport": "start" }, { "freeze": false }], "goto": "run" }]
+          }
+        }
+      }
+    }
+  }
+}

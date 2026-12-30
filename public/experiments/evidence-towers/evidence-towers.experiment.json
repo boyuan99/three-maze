@@ -1,0 +1,2750 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "More towers",
+    "description": "The mouse passes towers that come out of the fog on its left and on its right, and turns to the side that had more. Accumulating evidence over space and time: a decision that builds up from single cues, with a delay before the choice. No single tower gives the side away, only the count. A wrong choice is asked again until it is right; such trials are marked."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "left6right1": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower5", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower6", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left1right6": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower5", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower6", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left5right2a": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower5", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left2right5a": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower5", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left5right2b": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower5", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left2right5b": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower5", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left5right2c": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower5", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left2right5c": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower5", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left5right2d": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower5", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left2right5d": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower5", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left4right3a": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left3right4a": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left4right3b": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left3right4b": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left4right3c": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left3right4c": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left4right3d": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left3right4d": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    },
+    "left4right3e": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower4", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "left" }
+    },
+    "left3right4e": {
+      "fall": "none",
+      "environment": {
+        "background": "#2a3644",
+        "fog": { "type": "linear", "color": "#2a3644", "near": 12, "far": 48 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-9-717a81-8c959b-5c656c-7f888f.png", "period": [30, 30] }
+      },
+      "materials": {
+        "stemWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "leftArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "rightArmWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "plainWalls": { "shading": "lambert", "color": "#7a868f", "texture": "shade" },
+        "goalWalls": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "towers": { "shading": "lambert", "color": "#f6e4c0" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [16, 1, 260], "position": [0, -0.5, 138], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [80, 1, 16], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-7.5, 267], "to": [-7.5, 8], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [7.5, 7], "to": [7.5, 268], "height": 6,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [7, 267.5], "to": [-8, 267.5], "height": 6,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-7, 7.5], "to": [-40, 7.5], "height": 6,
+              "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-39, -7.5], "to": [-7, -7.5],
+              "height": 6, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-39.5, 7], "to": [-39.5, -8],
+              "height": 6, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [7, -7.5], "to": [40, -7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [39, 7.5], "to": [8, 7.5], "height": 6,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [39.5, -7], "to": [39.5, 8], "height": 6,
+              "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "junctionWall", "from": [-7, -7.5], "to": [7, -7.5], "height": 6,
+          "material": "plainWalls"
+        },
+        {
+          "type": "group", "id": "leftTowers",
+          "children": [
+            {
+              "type": "box", "id": "leftTower1", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 178],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower2", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 152],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "leftTower3", "size": [2.5, 16, 2.5], "position": [-9.7, 7, 100],
+              "material": "towers"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightTowers",
+          "children": [
+            {
+              "type": "box", "id": "rightTower1", "size": [2.5, 16, 2.5], "position": [9.7, 7, 230],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower2", "size": [2.5, 16, 2.5], "position": [9.7, 7, 204],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower3", "size": [2.5, 16, 2.5], "position": [9.7, 7, 126],
+              "material": "towers"
+            },
+            {
+              "type": "box", "id": "rightTower4", "size": [2.5, 16, 2.5], "position": [9.7, 7, 74],
+              "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 262], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-32, 3, 0], "size": [14, 6, 14] },
+        "goalRight": { "position": [32, 3, 0], "size": [14, 6, 14] }
+      },
+      "taskParams": { "side": "right" }
+    }
+  },
+  "initialWorld": "left6right1",
+  "task": {
+    "variables": {
+      "choice": { "enum": ["none", "left", "right"], "initial": "none", "resetEachTrial": true },
+      "pause": { "initial": 3 },
+      "correction": { "initial": false },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": { "correct": { "var": "choice", "eq": { "param": "side" } } },
+    "trials": {
+      "seed": 59435, "seedPerSession": true,
+      "factors": {
+        "drawnWorld": {
+          "balancedShuffle": [
+            "left6right1", "left1right6", "left5right2a", "left2right5a", "left5right2b",
+            "left2right5b", "left5right2c", "left2right5c", "left5right2d", "left2right5d",
+            "left4right3a", "left3right4a", "left4right3b", "left3right4b", "left4right3c",
+            "left3right4c", "left4right3d", "left3right4d", "left4right3e", "left3right4e"
+          ]
+        }
+      },
+      "blocks": [
+        { "id": "block1", "trials": 20 },
+        { "id": "block2", "trials": 20 },
+        { "id": "block3", "trials": 20 },
+        { "id": "block4", "trials": 20 },
+        { "id": "block5", "trials": 20 },
+        { "id": "block6", "trials": 20 },
+        { "id": "block7", "trials": 20 },
+        { "id": "block8", "trials": 20 },
+        { "id": "block9", "trials": 20 },
+        { "id": "block10", "trials": 20 },
+        { "id": "block11", "trials": 20 },
+        { "id": "block12", "trials": 20 }
+      ]
+    },
+    "stateMachine": {
+      "initial": "interval",
+      "states": {
+        "changeWorld": {
+          "entry": [
+            { "trial": "start" },
+            { "switchWorld": { "world": { "factor": "drawnWorld" } } }
+          ],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        },
+        "run": {
+          "entry": [{ "display": "on" }, { "freeze": false }],
+          "on": {
+            "enter:goalLeft": [{ "do": [{ "set": { "choice": "left" } }], "goto": "judge" }],
+            "enter:goalRight": [{ "do": [{ "set": { "choice": "right" } }], "goto": "judge" }]
+          }
+        },
+        "judge": {
+          "always": [
+            {
+              "if": "correct",
+              "do": [
+                { "reward": { "durationMs": { "var": "rewardMs" } } },
+                { "trial": { "end": "correct" } },
+                { "set": { "pause": 3, "correction": false } }
+              ],
+              "goto": "interval"
+            },
+            {
+              "do": [
+                { "trial": { "end": "error" } },
+                { "set": { "pause": 12, "correction": true } }
+              ],
+              "goto": "interval"
+            }
+          ]
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": { "var": "pause" } } }
+          ],
+          "on": {
+            "timer:interval": [
+              {
+                "if": { "var": "correction", "eq": true },
+                "do": [{ "teleport": "start" }, { "trial": "start" }],
+                "goto": "run"
+              },
+              { "goto": "changeWorld" }
+            ]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["choice", "correction"] }
+  }
+}

@@ -1,0 +1,278 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Labyrinth",
+    "description": "Forty-nine cells and one way through: the mouse finds the reward in a distant dead end, trial after trial with fewer detours. For learning a complex space from scratch: exploration, sudden insight, shortest ways and the errors at every fork. Landmarks on the horizon and a few signs inside support both a map and a list of turns."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "labyrinth": {
+      "fall": "none",
+      "environment": {
+        "background": "#8d6f78",
+        "skybox": { "image": "assets/four-landmarks-at-dusk.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-8a8175-a2988a.png", "period": [20, 20] },
+        "levelStripes65mm": { "image": "assets/stripes-h-6.5cm-12pct-cfc6b6-8d8474.png", "period": [6.5, 6.5] },
+        "levelStripes65mm2": { "image": "assets/stripes-h-6.5cm-12pct-a89f90-6f675b.png", "period": [6.5, 6.5] },
+        "triangles5cm": { "image": "assets/triangles-5cm-ece9e2-a5583a.png", "period": [5, 5] },
+        "rings5cm": { "image": "assets/rings-1-5cm-ece9e2-2f6b68.png", "period": [5, 5] },
+        "verticalGrating25mm": { "image": "assets/grating-v-2.5cm-ece9e2-6a4a63.png", "period": [2.5, 2.5] },
+        "checker5cm": { "image": "assets/checker-5cm-ece9e2-c08c36.png", "period": [5, 5] },
+        "levelGrating25mm": { "image": "assets/grating-h-2.5cm-ece9e2-66794b.png", "period": [2.5, 2.5] }
+      },
+      "materials": {
+        "floor": { "texture": "dots7mm" },
+        "goalFloor": { "color": "#2f5f8f" },
+        "wallsAcross": { "texture": "levelStripes65mm" },
+        "wallsAlong": { "texture": "levelStripes65mm2" },
+        "signTriangle": { "texture": "triangles5cm" },
+        "signRing": { "texture": "rings5cm" },
+        "signBars": { "texture": "verticalGrating25mm" },
+        "signSquares": { "texture": "checker5cm" },
+        "signLevels": { "texture": "levelGrating25mm" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [99.6, 1, 99.6], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "box", "id": "goalFloor", "size": [12.4, 0.04, 12.4], "position": [0, 0.02, -42],
+          "material": "goalFloor"
+        },
+        {
+          "type": "group", "id": "wallsAlong", "label": "Walls from near to far, the darker ones",
+          "children": [
+            {
+              "type": "box", "id": "along1", "size": [1.6, 6.5, 96.4], "position": [-49, 3.25, 0],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along2", "size": [1.6, 6.5, 15.6], "position": [-35, 3.25, -14],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along3", "size": [1.6, 6.5, 15.6], "position": [-35, 3.25, 28],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along4", "size": [1.6, 6.5, 15.6], "position": [-21, 3.25, -28],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along5", "size": [1.6, 6.5, 15.6], "position": [-21, 3.25, 14],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along6", "size": [1.6, 6.5, 14], "position": [-21, 3.25, 41.2],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along7", "size": [1.6, 6.5, 15.6], "position": [-7, 3.25, 0],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along8", "size": [1.6, 6.5, 15.6], "position": [-7, 3.25, 28],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along9", "size": [1.6, 6.5, 14], "position": [7, 3.25, -41.2],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along10", "size": [1.6, 6.5, 15.6], "position": [7, 3.25, -14],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along11", "size": [1.6, 6.5, 29.6], "position": [7, 3.25, 21],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along12", "size": [1.6, 6.5, 15.6], "position": [21, 3.25, 0],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along13", "size": [1.6, 6.5, 15.6], "position": [35, 3.25, -28],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along14", "size": [1.6, 6.5, 15.6], "position": [35, 3.25, 0],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along15", "size": [1.6, 6.5, 15.6], "position": [35, 3.25, 28],
+              "material": "wallsAlong"
+            },
+            {
+              "type": "box", "id": "along16", "size": [1.6, 6.5, 96.4], "position": [49, 3.25, 0],
+              "material": "wallsAlong"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "wallsAcross",
+          "label": "Walls from left to right, the lighter ones",
+          "children": [
+            {
+              "type": "box", "id": "across1", "size": [99.6, 6.5, 1.6], "position": [0, 3.25, -49],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across2", "size": [99.6, 6.5, 1.6], "position": [0, 3.25, 49],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across3", "size": [14, 6.5, 1.6],
+              "position": [-41.2, 3.25, -35], "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across4", "size": [26.4, 6.5, 1.6], "position": [-7, 3.25, -35],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across5", "size": [14, 6.5, 1.6], "position": [27.2, 3.25, -35],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across6", "size": [12.4, 6.5, 1.6],
+              "position": [-28, 3.25, -21], "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across7", "size": [14, 6.5, 1.6], "position": [-0.8, 3.25, -21],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across8", "size": [26.4, 6.5, 1.6], "position": [21, 3.25, -21],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across9", "size": [14, 6.5, 1.6], "position": [-14.8, 3.25, -7],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across10", "size": [12.4, 6.5, 1.6], "position": [0, 3.25, -7],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across11", "size": [12.4, 6.5, 1.6], "position": [28, 3.25, -7],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across12", "size": [14, 6.5, 1.6], "position": [-28.8, 3.25, 7],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across13", "size": [12.4, 6.5, 1.6], "position": [-14, 3.25, 7],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across14", "size": [12.4, 6.5, 1.6], "position": [14, 3.25, 7],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across15", "size": [12.4, 6.5, 1.6],
+              "position": [-28, 3.25, 21], "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across16", "size": [12.4, 6.5, 1.6], "position": [0, 3.25, 21],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across17", "size": [14, 6.5, 1.6], "position": [27.2, 3.25, 21],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across18", "size": [12.4, 6.5, 1.6], "position": [42, 3.25, 21],
+              "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across19", "size": [12.4, 6.5, 1.6],
+              "position": [-42, 3.25, 35], "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across20", "size": [12.4, 6.5, 1.6],
+              "position": [-14, 3.25, 35], "material": "wallsAcross"
+            },
+            {
+              "type": "box", "id": "across21", "size": [14, 6.5, 1.6], "position": [14.8, 3.25, 35],
+              "material": "wallsAcross"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "signs",
+          "children": [
+            {
+              "type": "plane", "id": "signTriangle", "size": [5, 5], "position": [-48.1, 3.3, -42],
+              "yaw": 90, "material": "signTriangle"
+            },
+            {
+              "type": "plane", "id": "signRing", "size": [5, 5], "position": [-21.9, 3.3, 14],
+              "yaw": -90, "material": "signRing"
+            },
+            {
+              "type": "plane", "id": "signBars", "size": [5, 5], "position": [-42, 3.3, 34.1],
+              "yaw": 180, "material": "signBars"
+            },
+            {
+              "type": "plane", "id": "signSquares", "size": [5, 5], "position": [-7.9, 3.3, 0],
+              "yaw": -90, "material": "signSquares"
+            },
+            {
+              "type": "plane", "id": "signLevels", "size": [5, 5], "position": [0, 3.3, 21.9],
+              "material": "signLevels"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [-42, 0, 42], "heading": -90 } },
+      "zones": { "goal": { "position": [0, 3.25, -42], "size": [12.4, 6.5, 12.4] } }
+    }
+  },
+  "initialWorld": "labyrinth",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 100,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "stateMachine": {
+      "initial": "explore",
+      "states": {
+        "explore": {
+          "entry": [{ "trial": "start" }, { "timer": { "start": "searchTime", "duration": 300 } }],
+          "on": {
+            "enter:goal": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "timer:searchTime": [
+              { "do": [{ "trial": { "end": "notFound" } }], "goto": "interval" }
+            ]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": 5 } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "do": [{ "display": "on" }, { "freeze": false }], "goto": "explore" }
+            ]
+          }
+        }
+      }
+    },
+    "end": { "maxTrials": 40, "maxDuration": 5400 }
+  }
+}

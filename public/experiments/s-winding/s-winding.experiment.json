@@ -1,0 +1,2542 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Winding track",
+    "description": "A canyon winds to the right and to the left without an end, and the mouse steers through it from one pale slab to the next. For the first days on the ball, and to measure how well an animal steers by what it sees. A mouse that only runs on slides along the rock and gets little. A slab adds to the reward if the mouse has come there without running against the rock, and the table has the slabs of every lap. A lap begins to the right or to the left, at random."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "canyon": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9b58f",
+        "skybox": { "image": "assets/even-sky-4f8fc0-efe6cf.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 2 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.5, "position": [0, 100, 100] }
+      ],
+      "textures": {
+        "rock": { "image": "assets/rock.png", "period": [4, 8] },
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-21.5cm-seed-3-b59a74-cdb48e.png", "period": [21.5, 21.5] }
+      },
+      "materials": {
+        "rock": { "shading": "lambert", "texture": "rock" },
+        "sand": { "shading": "lambert", "texture": "dots7mm" },
+        "slabs": { "shading": "lambert", "color": "#e6d9bf" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "before", "label": "What can be seen behind the first start",
+          "children": [
+            {
+              "type": "box", "id": "beforeSand", "size": [39.3328, 1, 86],
+              "position": [11.0664, -0.5, 43], "material": "sand"
+            },
+            {
+              "type": "group", "id": "beforeLeft",
+              "children": [
+                {
+                  "type": "group", "id": "before1Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before1Left1", "from": [-7.8, 86],
+                      "to": [-7.8, 84.1873], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Left2", "from": [-7.795, 84.1027],
+                      "to": [-7.3896, 80.5051], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Left3", "from": [-7.3751, 80.4216],
+                      "to": [-6.5695, 76.892], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Left4", "from": [-6.5458, 76.8107],
+                      "to": [-5.3501, 73.3935], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Left5", "from": [-5.3174, 73.3153],
+                      "to": [-3.7466, 70.0535], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Left6", "from": [-3.7053, 69.9794],
+                      "to": [-1.7792, 66.914], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Left7", "from": [-1.7299, 66.845],
+                      "to": [0.5273, 64.0145], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Left8", "from": [0.584, 63.9515],
+                      "to": [1.8622, 62.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, 84.1475], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, 80.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, 76.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, 73.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, 70.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, 66.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, 63.9841], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "before2Left", "from": [1.8622, 62.6733],
+                  "to": [9.2397, 55.2958], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "before3Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before3Left1", "from": [9.7899, 55.8488],
+                      "to": [12.052, 53.0925], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Left2", "from": [12.0498, 53.0958],
+                      "to": [13.7306, 49.9512], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Left3", "from": [13.7291, 49.9548],
+                      "to": [14.7642, 46.5427], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Left4", "from": [14.7634, 46.5465],
+                      "to": [15.1129, 42.998], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3LeftBack1", "from": [9.2711, 55.2192],
+                      "to": [11.3332, 52.7065], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3LeftBack2", "from": [11.4181, 52.5795],
+                      "to": [12.9504, 49.7128], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3LeftBack3", "from": [13.0088, 49.5716],
+                      "to": [13.9524, 46.4611], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3LeftBack4", "from": [13.9822, 46.3112],
+                      "to": [14.3008, 43.0764], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, 55.3243], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, 52.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, 49.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, 46.3924], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "before4Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before4Left1", "from": [15.1129, 43.002],
+                      "to": [14.7634, 39.4535], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Left2", "from": [14.7642, 39.4573],
+                      "to": [13.7291, 36.0452], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Left3", "from": [13.7306, 36.0488],
+                      "to": [12.0498, 32.9042], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Left4", "from": [12.052, 32.9075],
+                      "to": [9.7899, 30.1512], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4LeftBack1", "from": [14.3008, 42.9236],
+                      "to": [13.9822, 39.6888], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4LeftBack2", "from": [13.9524, 39.5389],
+                      "to": [13.0088, 36.4284], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4LeftBack3", "from": [12.9504, 36.2872],
+                      "to": [11.4181, 33.4205], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4LeftBack4", "from": [11.3332, 33.2935],
+                      "to": [9.2711, 30.7808], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [14.3328, 3.9, 43], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, 39.6076], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, 36.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, 33.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, 30.6757], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "before5Left", "from": [9.2397, 30.7042],
+                  "to": [1.8622, 23.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "before6Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before6Left1", "from": [1.8622, 23.3267],
+                      "to": [0.5805, 22.0449], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Left2", "from": [0.5242, 21.9816],
+                      "to": [-1.733, 19.151], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Left3", "from": [-1.7818, 19.0818],
+                      "to": [-3.708, 16.0163], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Left4", "from": [-3.7487, 15.942],
+                      "to": [-5.3196, 12.6802], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Left5", "from": [-5.3517, 12.6018],
+                      "to": [-6.5475, 9.1846], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Left6", "from": [-6.5706, 9.1031],
+                      "to": [-7.3763, 5.5735], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Left7", "from": [-7.3902, 5.4899],
+                      "to": [-7.7955, 1.8923], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Left8", "from": [-7.8, 1.8077], "to": [-7.8, 0],
+                      "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, 22.0159], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, 19.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, 15.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, 12.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, 9.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, 5.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, 1.8525], "material": "rock"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "beforeRight",
+              "children": [
+                {
+                  "type": "group", "id": "before1Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before1Right1", "from": [7.3694, 82.4535],
+                      "to": [7.0199, 86.002], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Right2", "from": [8.4037, 79.0452],
+                      "to": [7.3686, 82.4573], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Right3", "from": [10.083, 75.9042],
+                      "to": [8.4022, 79.0488], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1Right4", "from": [12.3429, 73.1512],
+                      "to": [10.0808, 75.9075], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1RightBack1", "from": [8.1506, 82.6888],
+                      "to": [7.8165, 86.0804], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1RightBack2", "from": [9.124, 79.4284],
+                      "to": [8.1804, 82.5389], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1RightBack3", "from": [10.7147, 76.4205],
+                      "to": [9.1825, 79.2872], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before1RightBack4", "from": [12.8617, 73.7808],
+                      "to": [10.7996, 76.2935], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1RightPost1", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, 82.6076], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1RightPost2", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, 79.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1RightPost3", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, 76.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before1RightPost4", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, 73.6757], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "before2Right", "from": [20.2706, 66.3267],
+                  "to": [12.8931, 73.7042], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "before3Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before3Right1", "from": [21.5523, 65.0449],
+                      "to": [20.2706, 66.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Right2", "from": [23.8659, 62.151],
+                      "to": [21.6086, 64.9816], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Right3", "from": [25.8408, 59.0163],
+                      "to": [23.9146, 62.0818], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Right4", "from": [27.4524, 55.6802],
+                      "to": [25.8815, 58.942], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Right5", "from": [28.6803, 52.1846],
+                      "to": [27.4845, 55.6018], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Right6", "from": [29.5091, 48.5735],
+                      "to": [28.7035, 52.1031], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Right7", "from": [29.9283, 44.8923],
+                      "to": [29.523, 48.4899], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before3Right8", "from": [29.9328, 43],
+                      "to": [29.9328, 44.8077], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3RightPost1", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, 65.0159], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3RightPost2", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, 62.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3RightPost3", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, 58.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, 55.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3RightPost5", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, 52.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3RightPost6", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, 48.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before3RightPost7", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, 44.8525], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "before4Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before4Right1", "from": [29.9328, 41.1873],
+                      "to": [29.9328, 43], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Right2", "from": [29.5224, 37.5051],
+                      "to": [29.9278, 41.1027], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Right3", "from": [28.7023, 33.892],
+                      "to": [29.508, 37.4216], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Right4", "from": [27.4829, 30.3935],
+                      "to": [28.6786, 33.8107], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Right5", "from": [25.8794, 27.0535],
+                      "to": [27.4502, 30.3153], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Right6", "from": [23.912, 23.914],
+                      "to": [25.8381, 26.9794], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Right7", "from": [21.6055, 21.0145],
+                      "to": [23.8627, 23.845], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before4Right8", "from": [20.2706, 19.6733],
+                      "to": [21.5488, 20.9515], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4RightPost1", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, 41.1475], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4RightPost2", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, 37.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4RightPost3", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, 33.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, 30.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4RightPost5", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, 27.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4RightPost6", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, 23.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before4RightPost7", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, 20.9841], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "before5Right", "from": [12.8931, 12.2958],
+                  "to": [20.2706, 19.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "before6Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "before6Right1", "from": [10.0808, 10.0925],
+                      "to": [12.3429, 12.8488], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Right2", "from": [8.4022, 6.9512],
+                      "to": [10.083, 10.0958], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Right3", "from": [7.3686, 3.5427],
+                      "to": [8.4037, 6.9548], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6Right4", "from": [7.0199, -0.002],
+                      "to": [7.3694, 3.5465], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6RightBack1", "from": [10.7996, 9.7065],
+                      "to": [12.8617, 12.2192], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6RightBack2", "from": [9.1825, 6.7128],
+                      "to": [10.7147, 9.5795], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6RightBack3", "from": [8.1804, 3.4611],
+                      "to": [9.124, 6.5716], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "before6RightBack4", "from": [7.8165, -0.0804],
+                      "to": [8.1506, 3.3112], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6RightPost1", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, 12.3243], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6RightPost2", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, 9.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6RightPost3", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, 6.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "before6RightPost4", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, 3.3924], "material": "rock"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "box", "id": "beforeSlab1", "size": [8, 1, 8],
+              "position": [22.1328, -0.46, 43], "material": "slabs"
+            },
+            { "type": "box", "id": "beforeSlab2", "size": [8, 1, 8], "position": [0, -0.46, 0], "material": "slabs" }
+          ]
+        },
+        {
+          "type": "group", "id": "lap",
+          "children": [
+            {
+              "type": "box", "id": "lapSand", "size": [39.3328, 1, 172],
+              "position": [11.0664, -0.5, -86], "material": "sand"
+            },
+            {
+              "type": "group", "id": "lapLeft",
+              "children": [
+                {
+                  "type": "group", "id": "lap1Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap1Left1", "from": [-7.8, 0], "to": [-7.8, -1.8127],
+                      "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Left2", "from": [-7.795, -1.8973],
+                      "to": [-7.3896, -5.4949], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Left3", "from": [-7.3751, -5.5784],
+                      "to": [-6.5695, -9.108], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Left4", "from": [-6.5458, -9.1893],
+                      "to": [-5.3501, -12.6065], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Left5", "from": [-5.3174, -12.6847],
+                      "to": [-3.7466, -15.9465], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Left6", "from": [-3.7053, -16.0206],
+                      "to": [-1.7792, -19.086], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Left7", "from": [-1.7299, -19.155],
+                      "to": [0.5273, -21.9855], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Left8", "from": [0.584, -22.0485],
+                      "to": [1.8622, -23.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, -1.8525], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, -5.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, -9.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, -12.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, -15.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, -19.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, -22.0159], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap2Left", "from": [1.8622, -23.3267],
+                  "to": [9.2397, -30.7042], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap3Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap3Left1", "from": [9.7899, -30.1512],
+                      "to": [12.052, -32.9075], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Left2", "from": [12.0498, -32.9042],
+                      "to": [13.7306, -36.0488], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Left3", "from": [13.7291, -36.0452],
+                      "to": [14.7642, -39.4573], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Left4", "from": [14.7634, -39.4535],
+                      "to": [15.1129, -43.002], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3LeftBack1", "from": [9.2711, -30.7808],
+                      "to": [11.3332, -33.2935], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3LeftBack2", "from": [11.4181, -33.4205],
+                      "to": [12.9504, -36.2872], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3LeftBack3", "from": [13.0088, -36.4284],
+                      "to": [13.9524, -39.5389], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3LeftBack4", "from": [13.9822, -39.6888],
+                      "to": [14.3008, -42.9236], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, -30.6757], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, -33.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, -36.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, -39.6076], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "lap4Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap4Left1", "from": [15.1129, -42.998],
+                      "to": [14.7634, -46.5465], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Left2", "from": [14.7642, -46.5427],
+                      "to": [13.7291, -49.9548], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Left3", "from": [13.7306, -49.9512],
+                      "to": [12.0498, -53.0958], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Left4", "from": [12.052, -53.0925],
+                      "to": [9.7899, -55.8488], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4LeftBack1", "from": [14.3008, -43.0764],
+                      "to": [13.9822, -46.3112], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4LeftBack2", "from": [13.9524, -46.4611],
+                      "to": [13.0088, -49.5716], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4LeftBack3", "from": [12.9504, -49.7128],
+                      "to": [11.4181, -52.5795], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4LeftBack4", "from": [11.3332, -52.7065],
+                      "to": [9.2711, -55.2192], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [14.3328, 3.9, -43], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, -46.3924], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, -49.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, -52.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, -55.3243], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap5Left", "from": [9.2397, -55.2958],
+                  "to": [1.8622, -62.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap6Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap6Left1", "from": [1.8622, -62.6733],
+                      "to": [0.5805, -63.9551], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Left2", "from": [0.5242, -64.0184],
+                      "to": [-1.733, -66.849], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Left3", "from": [-1.7818, -66.9182],
+                      "to": [-3.708, -69.9837], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Left4", "from": [-3.7487, -70.058],
+                      "to": [-5.3196, -73.3198], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Left5", "from": [-5.3517, -73.3982],
+                      "to": [-6.5475, -76.8154], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Left6", "from": [-6.5706, -76.8969],
+                      "to": [-7.3763, -80.4265], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Left7", "from": [-7.3902, -80.5101],
+                      "to": [-7.7955, -84.1077], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Left8", "from": [-7.8, -84.1923],
+                      "to": [-7.8, -86], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, -63.9841], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, -66.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, -70.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, -73.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, -76.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, -80.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, -84.1475], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "lap7Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap7Left1", "from": [-7.8, -86],
+                      "to": [-7.8, -87.8127], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Left2", "from": [-7.795, -87.8973],
+                      "to": [-7.3896, -91.4949], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Left3", "from": [-7.3751, -91.5784],
+                      "to": [-6.5695, -95.108], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Left4", "from": [-6.5458, -95.1893],
+                      "to": [-5.3501, -98.6065], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Left5", "from": [-5.3174, -98.6847],
+                      "to": [-3.7466, -101.9465], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Left6", "from": [-3.7053, -102.0206],
+                      "to": [-1.7792, -105.086], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Left7", "from": [-1.7299, -105.155],
+                      "to": [0.5273, -107.9855], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Left8", "from": [0.584, -108.0485],
+                      "to": [1.8622, -109.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, -87.8525], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, -91.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, -95.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, -98.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, -101.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, -105.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, -108.0159], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap8Left", "from": [1.8622, -109.3267],
+                  "to": [9.2397, -116.7042], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap9Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap9Left1", "from": [9.7899, -116.1512],
+                      "to": [12.052, -118.9075], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Left2", "from": [12.0498, -118.9042],
+                      "to": [13.7306, -122.0488], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Left3", "from": [13.7291, -122.0452],
+                      "to": [14.7642, -125.4573], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Left4", "from": [14.7634, -125.4535],
+                      "to": [15.1129, -129.002], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9LeftBack1", "from": [9.2711, -116.7808],
+                      "to": [11.3332, -119.2935], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9LeftBack2", "from": [11.4181, -119.4205],
+                      "to": [12.9504, -122.2872], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9LeftBack3", "from": [13.0088, -122.4284],
+                      "to": [13.9524, -125.5389], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9LeftBack4", "from": [13.9822, -125.6888],
+                      "to": [14.3008, -128.9236], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, -116.6757], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, -119.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, -122.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, -125.6076], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "lap10Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap10Left1", "from": [15.1129, -128.998],
+                      "to": [14.7634, -132.5465], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Left2", "from": [14.7642, -132.5427],
+                      "to": [13.7291, -135.9548], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Left3", "from": [13.7306, -135.9512],
+                      "to": [12.0498, -139.0958], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Left4", "from": [12.052, -139.0925],
+                      "to": [9.7899, -141.8488], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10LeftBack1", "from": [14.3008, -129.0764],
+                      "to": [13.9822, -132.3112], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10LeftBack2", "from": [13.9524, -132.4611],
+                      "to": [13.0088, -135.5716], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10LeftBack3", "from": [12.9504, -135.7128],
+                      "to": [11.4181, -138.5795], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10LeftBack4", "from": [11.3332, -138.7065],
+                      "to": [9.2711, -141.2192], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [14.3328, 3.9, -129], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, -132.3924], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, -135.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, -138.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, -141.3243], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap11Left", "from": [9.2397, -141.2958],
+                  "to": [1.8622, -148.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap12Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap12Left1", "from": [1.8622, -148.6733],
+                      "to": [0.5805, -149.9551], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Left2", "from": [0.5242, -150.0184],
+                      "to": [-1.733, -152.849], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Left3", "from": [-1.7818, -152.9182],
+                      "to": [-3.708, -155.9837], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Left4", "from": [-3.7487, -156.058],
+                      "to": [-5.3196, -159.3198], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Left5", "from": [-5.3517, -159.3982],
+                      "to": [-6.5475, -162.8154], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Left6", "from": [-6.5706, -162.8969],
+                      "to": [-7.3763, -166.4265], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Left7", "from": [-7.3902, -166.5101],
+                      "to": [-7.7955, -170.1077], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Left8", "from": [-7.8, -170.1923],
+                      "to": [-7.8, -172], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, -149.9841], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, -152.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, -156.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, -159.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, -162.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, -166.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, -170.1475], "material": "rock"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "lapRight",
+              "children": [
+                {
+                  "type": "group", "id": "lap1Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap1Right1", "from": [7.3694, -3.5465],
+                      "to": [7.0199, 0.002], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Right2", "from": [8.4037, -6.9548],
+                      "to": [7.3686, -3.5427], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Right3", "from": [10.083, -10.0958],
+                      "to": [8.4022, -6.9512], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1Right4", "from": [12.3429, -12.8488],
+                      "to": [10.0808, -10.0925], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1RightBack1", "from": [8.1506, -3.3112],
+                      "to": [7.8165, 0.0804], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1RightBack2", "from": [9.124, -6.5716],
+                      "to": [8.1804, -3.4611], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1RightBack3", "from": [10.7147, -9.5795],
+                      "to": [9.1825, -6.7128], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap1RightBack4", "from": [12.8617, -12.2192],
+                      "to": [10.7996, -9.7065], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1RightPost1", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, -3.3924], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1RightPost2", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, -6.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1RightPost3", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, -9.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap1RightPost4", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, -12.3243], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap2Right", "from": [20.2706, -19.6733],
+                  "to": [12.8931, -12.2958], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap3Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap3Right1", "from": [21.5523, -20.9551],
+                      "to": [20.2706, -19.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Right2", "from": [23.8659, -23.849],
+                      "to": [21.6086, -21.0184], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Right3", "from": [25.8408, -26.9837],
+                      "to": [23.9146, -23.9182], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Right4", "from": [27.4524, -30.3198],
+                      "to": [25.8815, -27.058], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Right5", "from": [28.6803, -33.8154],
+                      "to": [27.4845, -30.3982], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Right6", "from": [29.5091, -37.4265],
+                      "to": [28.7035, -33.8969], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Right7", "from": [29.9283, -41.1077],
+                      "to": [29.523, -37.5101], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap3Right8", "from": [29.9328, -43],
+                      "to": [29.9328, -41.1923], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3RightPost1", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, -20.9841], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3RightPost2", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, -23.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3RightPost3", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, -27.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, -30.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3RightPost5", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, -33.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3RightPost6", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, -37.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap3RightPost7", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, -41.1475], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "lap4Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap4Right1", "from": [29.9328, -44.8127],
+                      "to": [29.9328, -43], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Right2", "from": [29.5224, -48.4949],
+                      "to": [29.9278, -44.8973], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Right3", "from": [28.7023, -52.108],
+                      "to": [29.508, -48.5784], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Right4", "from": [27.4829, -55.6065],
+                      "to": [28.6786, -52.1893], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Right5", "from": [25.8794, -58.9465],
+                      "to": [27.4502, -55.6847], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Right6", "from": [23.912, -62.086],
+                      "to": [25.8381, -59.0206], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Right7", "from": [21.6055, -64.9855],
+                      "to": [23.8627, -62.155], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap4Right8", "from": [20.2706, -66.3267],
+                      "to": [21.5488, -65.0485], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4RightPost1", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, -44.8525], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4RightPost2", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, -48.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4RightPost3", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, -52.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, -55.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4RightPost5", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, -58.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4RightPost6", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, -62.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap4RightPost7", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, -65.0159], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap5Right", "from": [12.8931, -73.7042],
+                  "to": [20.2706, -66.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap6Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap6Right1", "from": [10.0808, -75.9075],
+                      "to": [12.3429, -73.1512], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Right2", "from": [8.4022, -79.0488],
+                      "to": [10.083, -75.9042], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Right3", "from": [7.3686, -82.4573],
+                      "to": [8.4037, -79.0452], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6Right4", "from": [7.0199, -86.002],
+                      "to": [7.3694, -82.4535], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6RightBack1", "from": [10.7996, -76.2935],
+                      "to": [12.8617, -73.7808], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6RightBack2", "from": [9.1825, -79.2872],
+                      "to": [10.7147, -76.4205], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6RightBack3", "from": [8.1804, -82.5389],
+                      "to": [9.124, -79.4284], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap6RightBack4", "from": [7.832, -85.9236],
+                      "to": [8.1506, -82.6888], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6RightPost1", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, -73.6757], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6RightPost2", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, -76.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6RightPost3", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, -79.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap6RightPost4", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, -82.6076], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "lap7Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap7Right1", "from": [7.3694, -89.5465],
+                      "to": [7.0199, -85.998], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Right2", "from": [8.4037, -92.9548],
+                      "to": [7.3686, -89.5427], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Right3", "from": [10.083, -96.0958],
+                      "to": [8.4022, -92.9512], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7Right4", "from": [12.3429, -98.8488],
+                      "to": [10.0808, -96.0925], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7RightBack1", "from": [8.1506, -89.3112],
+                      "to": [7.832, -86.0764], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7RightBack2", "from": [9.124, -92.5716],
+                      "to": [8.1804, -89.4611], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7RightBack3", "from": [10.7147, -95.5795],
+                      "to": [9.1825, -92.7128], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap7RightBack4", "from": [12.8617, -98.2192],
+                      "to": [10.7996, -95.7065], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7RightPost1", "radius": 0.72, "height": 8,
+                      "position": [7.8, 3.9, -86], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7RightPost2", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, -89.3924], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7RightPost3", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, -92.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7RightPost4", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, -95.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap7RightPost5", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, -98.3243], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap8Right", "from": [20.2706, -105.6733],
+                  "to": [12.8931, -98.2958], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap9Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap9Right1", "from": [21.5523, -106.9551],
+                      "to": [20.2706, -105.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Right2", "from": [23.8659, -109.849],
+                      "to": [21.6086, -107.0184], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Right3", "from": [25.8408, -112.9837],
+                      "to": [23.9146, -109.9182], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Right4", "from": [27.4524, -116.3198],
+                      "to": [25.8815, -113.058], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Right5", "from": [28.6803, -119.8154],
+                      "to": [27.4845, -116.3982], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Right6", "from": [29.5091, -123.4265],
+                      "to": [28.7035, -119.8969], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Right7", "from": [29.9283, -127.1077],
+                      "to": [29.523, -123.5101], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap9Right8", "from": [29.9328, -129],
+                      "to": [29.9328, -127.1923], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9RightPost1", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, -106.9841], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9RightPost2", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, -109.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9RightPost3", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, -113.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, -116.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9RightPost5", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, -119.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9RightPost6", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, -123.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap9RightPost7", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, -127.1475], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "lap10Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap10Right1", "from": [29.9328, -130.8127],
+                      "to": [29.9328, -129], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Right2", "from": [29.5224, -134.4949],
+                      "to": [29.9278, -130.8973], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Right3", "from": [28.7023, -138.108],
+                      "to": [29.508, -134.5784], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Right4", "from": [27.4829, -141.6065],
+                      "to": [28.6786, -138.1893], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Right5", "from": [25.8794, -144.9465],
+                      "to": [27.4502, -141.6847], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Right6", "from": [23.912, -148.086],
+                      "to": [25.8381, -145.0206], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Right7", "from": [21.6055, -150.9855],
+                      "to": [23.8627, -148.155], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap10Right8", "from": [20.2706, -152.3267],
+                      "to": [21.5488, -151.0485], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10RightPost1", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, -130.8525], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10RightPost2", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, -134.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10RightPost3", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, -138.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, -141.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10RightPost5", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, -144.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10RightPost6", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, -148.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap10RightPost7", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, -151.0159], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "lap11Right", "from": [12.8931, -159.7042],
+                  "to": [20.2706, -152.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "lap12Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "lap12Right1", "from": [10.0808, -161.9075],
+                      "to": [12.3429, -159.1512], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Right2", "from": [8.4022, -165.0488],
+                      "to": [10.083, -161.9042], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Right3", "from": [7.3686, -168.4573],
+                      "to": [8.4037, -165.0452], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12Right4", "from": [7.0199, -172.002],
+                      "to": [7.3694, -168.4535], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12RightBack1", "from": [10.7996, -162.2935],
+                      "to": [12.8617, -159.7808], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12RightBack2", "from": [9.1825, -165.2872],
+                      "to": [10.7147, -162.4205], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12RightBack3", "from": [8.1804, -168.5389],
+                      "to": [9.124, -165.4284], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "lap12RightBack4", "from": [7.8165, -172.0804],
+                      "to": [8.1506, -168.6888], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12RightPost1", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, -159.6757], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12RightPost2", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, -162.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12RightPost3", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, -165.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "lap12RightPost4", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, -168.6076], "material": "rock"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "box", "id": "lapSlab1", "size": [8, 1, 8], "position": [22.1328, -0.46, -43],
+              "material": "slabs"
+            },
+            { "type": "box", "id": "lapSlab2", "size": [8, 1, 8], "position": [0, -0.46, -86], "material": "slabs" },
+            {
+              "type": "box", "id": "lapSlab3", "size": [8, 1, 8],
+              "position": [22.1328, -0.46, -129], "material": "slabs"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "after",
+          "label": "Where the other lap ends, and what is seen from there",
+          "children": [
+            {
+              "type": "box", "id": "afterSand", "size": [39.3328, 1, 129],
+              "position": [11.0664, -0.5, -236.5], "material": "sand"
+            },
+            {
+              "type": "group", "id": "afterLeft",
+              "children": [
+                {
+                  "type": "group", "id": "after1Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after1Left1", "from": [-7.8, -172],
+                      "to": [-7.8, -173.8127], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Left2", "from": [-7.795, -173.8973],
+                      "to": [-7.3896, -177.4949], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Left3", "from": [-7.3751, -177.5784],
+                      "to": [-6.5695, -181.108], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Left4", "from": [-6.5458, -181.1893],
+                      "to": [-5.3501, -184.6065], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Left5", "from": [-5.3174, -184.6847],
+                      "to": [-3.7466, -187.9465], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Left6", "from": [-3.7053, -188.0206],
+                      "to": [-1.7792, -191.086], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Left7", "from": [-1.7299, -191.155],
+                      "to": [0.5273, -193.9855], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Left8", "from": [0.584, -194.0485],
+                      "to": [1.8622, -195.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, -173.8525], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, -177.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, -181.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, -184.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, -187.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, -191.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, -194.0159], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "after2Left", "from": [1.8622, -195.3267],
+                  "to": [9.2397, -202.7042], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "after3Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after3Left1", "from": [9.7899, -202.1512],
+                      "to": [12.052, -204.9075], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Left2", "from": [12.0498, -204.9042],
+                      "to": [13.7306, -208.0488], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Left3", "from": [13.7291, -208.0452],
+                      "to": [14.7642, -211.4573], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Left4", "from": [14.7634, -211.4535],
+                      "to": [15.1129, -215.002], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3LeftBack1", "from": [9.2711, -202.7808],
+                      "to": [11.3332, -205.2935], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3LeftBack2", "from": [11.4181, -205.4205],
+                      "to": [12.9504, -208.2872], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3LeftBack3", "from": [13.0088, -208.4284],
+                      "to": [13.9524, -211.5389], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3LeftBack4", "from": [13.9822, -211.6888],
+                      "to": [14.3008, -214.9236], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, -202.6757], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, -205.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, -208.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, -211.6076], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "after4Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after4Left1", "from": [15.1129, -214.998],
+                      "to": [14.7634, -218.5465], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Left2", "from": [14.7642, -218.5427],
+                      "to": [13.7291, -221.9548], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Left3", "from": [13.7306, -221.9512],
+                      "to": [12.0498, -225.0958], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Left4", "from": [12.052, -225.0925],
+                      "to": [9.7899, -227.8488], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4LeftBack1", "from": [14.3008, -215.0764],
+                      "to": [13.9822, -218.3112], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4LeftBack2", "from": [13.9524, -218.4611],
+                      "to": [13.0088, -221.5716], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4LeftBack3", "from": [12.9504, -221.7128],
+                      "to": [11.4181, -224.5795], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4LeftBack4", "from": [11.3332, -224.7065],
+                      "to": [9.2711, -227.2192], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [14.3328, 3.9, -215], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, -218.3924], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, -221.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, -224.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, -227.3243], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "after5Left", "from": [9.2397, -227.2958],
+                  "to": [1.8622, -234.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "after6Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after6Left1", "from": [1.8622, -234.6733],
+                      "to": [0.5805, -235.9551], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Left2", "from": [0.5242, -236.0184],
+                      "to": [-1.733, -238.849], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Left3", "from": [-1.7818, -238.9182],
+                      "to": [-3.708, -241.9837], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Left4", "from": [-3.7487, -242.058],
+                      "to": [-5.3196, -245.3198], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Left5", "from": [-5.3517, -245.3982],
+                      "to": [-6.5475, -248.8154], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Left6", "from": [-6.5706, -248.8969],
+                      "to": [-7.3763, -252.4265], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Left7", "from": [-7.3902, -252.5101],
+                      "to": [-7.7955, -256.1077], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Left8", "from": [-7.8, -256.1923],
+                      "to": [-7.8, -258], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, -235.9841], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, -238.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, -242.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, -245.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, -248.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, -252.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, -256.1475], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "after7Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after7Left1", "from": [-7.8, -258],
+                      "to": [-7.8, -259.8127], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Left2", "from": [-7.795, -259.8973],
+                      "to": [-7.3896, -263.4949], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Left3", "from": [-7.3751, -263.5784],
+                      "to": [-6.5695, -267.108], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Left4", "from": [-6.5458, -267.1893],
+                      "to": [-5.3501, -270.6065], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Left5", "from": [-5.3174, -270.6847],
+                      "to": [-3.7466, -273.9465], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Left6", "from": [-3.7053, -274.0206],
+                      "to": [-1.7792, -277.086], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Left7", "from": [-1.7299, -277.155],
+                      "to": [0.5273, -279.9855], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Left8", "from": [0.584, -280.0485],
+                      "to": [1.8622, -281.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [-7.7987, 3.9, -259.8525], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [-7.3839, 3.9, -263.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [-6.5594, 3.9, -267.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [-5.3357, 3.9, -270.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7LeftPost5", "radius": 0.72, "height": 8,
+                      "position": [-3.7281, 3.9, -273.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7LeftPost6", "radius": 0.72, "height": 8,
+                      "position": [-1.7569, 3.9, -277.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7LeftPost7", "radius": 0.72, "height": 8,
+                      "position": [0.5532, 3.9, -280.0159], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "after8Left", "from": [1.8622, -281.3267],
+                  "to": [9.2397, -288.7042], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "after9Left",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after9Left1", "from": [9.7899, -288.1512],
+                      "to": [12.052, -290.9075], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Left2", "from": [12.0498, -290.9042],
+                      "to": [13.7306, -294.0488], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Left3", "from": [13.7291, -294.0452],
+                      "to": [14.7642, -297.4573], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Left4", "from": [14.7634, -297.4535],
+                      "to": [15.1129, -301.002], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9LeftBack1", "from": [9.2711, -288.7808],
+                      "to": [11.3332, -291.2935], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9LeftBack2", "from": [11.4181, -291.4205],
+                      "to": [12.9504, -294.2872], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9LeftBack3", "from": [13.0088, -294.4284],
+                      "to": [13.9524, -297.5389], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9LeftBack4", "from": [13.9822, -297.6888],
+                      "to": [14.3163, -301.0804], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9LeftPost1", "radius": 0.72, "height": 8,
+                      "position": [9.2126, 3.9, -288.6757], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9LeftPost2", "radius": 0.72, "height": 8,
+                      "position": [11.4022, 3.9, -291.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9LeftPost3", "radius": 0.72, "height": 8,
+                      "position": [13.0091, 3.9, -294.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9LeftPost4", "radius": 0.72, "height": 8,
+                      "position": [13.9987, 3.9, -297.6076], "material": "rock"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "afterRight",
+              "children": [
+                {
+                  "type": "group", "id": "after1Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after1Right1", "from": [7.3694, -175.5465],
+                      "to": [7.0199, -171.998], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Right2", "from": [8.4037, -178.9548],
+                      "to": [7.3686, -175.5427], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Right3", "from": [10.083, -182.0958],
+                      "to": [8.4022, -178.9512], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1Right4", "from": [12.3429, -184.8488],
+                      "to": [10.0808, -182.0925], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1RightBack1", "from": [8.1506, -175.3112],
+                      "to": [7.8165, -171.9196], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1RightBack2", "from": [9.124, -178.5716],
+                      "to": [8.1804, -175.4611], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1RightBack3", "from": [10.7147, -181.5795],
+                      "to": [9.1825, -178.7128], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after1RightBack4", "from": [12.8617, -184.2192],
+                      "to": [10.7996, -181.7065], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1RightPost1", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, -175.3924], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1RightPost2", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, -178.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1RightPost3", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, -181.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after1RightPost4", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, -184.3243], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "after2Right", "from": [20.2706, -191.6733],
+                  "to": [12.8931, -184.2958], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "after3Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after3Right1", "from": [21.5523, -192.9551],
+                      "to": [20.2706, -191.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Right2", "from": [23.8659, -195.849],
+                      "to": [21.6086, -193.0184], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Right3", "from": [25.8408, -198.9837],
+                      "to": [23.9146, -195.9182], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Right4", "from": [27.4524, -202.3198],
+                      "to": [25.8815, -199.058], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Right5", "from": [28.6803, -205.8154],
+                      "to": [27.4845, -202.3982], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Right6", "from": [29.5091, -209.4265],
+                      "to": [28.7035, -205.8969], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Right7", "from": [29.9283, -213.1077],
+                      "to": [29.523, -209.5101], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after3Right8", "from": [29.9328, -215],
+                      "to": [29.9328, -213.1923], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3RightPost1", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, -192.9841], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3RightPost2", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, -195.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3RightPost3", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, -199.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, -202.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3RightPost5", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, -205.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3RightPost6", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, -209.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after3RightPost7", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, -213.1475], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "after4Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after4Right1", "from": [29.9328, -216.8127],
+                      "to": [29.9328, -215], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Right2", "from": [29.5224, -220.4949],
+                      "to": [29.9278, -216.8973], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Right3", "from": [28.7023, -224.108],
+                      "to": [29.508, -220.5784], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Right4", "from": [27.4829, -227.6065],
+                      "to": [28.6786, -224.1893], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Right5", "from": [25.8794, -230.9465],
+                      "to": [27.4502, -227.6847], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Right6", "from": [23.912, -234.086],
+                      "to": [25.8381, -231.0206], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Right7", "from": [21.6055, -236.9855],
+                      "to": [23.8627, -234.155], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after4Right8", "from": [20.2706, -238.3267],
+                      "to": [21.5488, -237.0485], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4RightPost1", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, -216.8525], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4RightPost2", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, -220.5343], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4RightPost3", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, -224.1465], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, -227.6437], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4RightPost5", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, -230.9819], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4RightPost6", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, -234.1191], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after4RightPost7", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, -237.0159], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "after5Right", "from": [12.8931, -245.7042],
+                  "to": [20.2706, -238.3267], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "after6Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after6Right1", "from": [10.0808, -247.9075],
+                      "to": [12.3429, -245.1512], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Right2", "from": [8.4022, -251.0488],
+                      "to": [10.083, -247.9042], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Right3", "from": [7.3686, -254.4573],
+                      "to": [8.4037, -251.0452], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6Right4", "from": [7.0199, -258.002],
+                      "to": [7.3694, -254.4535], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6RightBack1", "from": [10.7996, -248.2935],
+                      "to": [12.8617, -245.7808], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6RightBack2", "from": [9.1825, -251.2872],
+                      "to": [10.7147, -248.4205], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6RightBack3", "from": [8.1804, -254.5389],
+                      "to": [9.124, -251.4284], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after6RightBack4", "from": [7.832, -257.9236],
+                      "to": [8.1506, -254.6888], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6RightPost1", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, -245.6757], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6RightPost2", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, -248.3392], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6RightPost3", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, -251.3455], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after6RightPost4", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, -254.6076], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "group", "id": "after7Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after7Right1", "from": [7.3694, -261.5465],
+                      "to": [7.0199, -257.998], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Right2", "from": [8.4037, -264.9548],
+                      "to": [7.3686, -261.5427], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Right3", "from": [10.083, -268.0958],
+                      "to": [8.4022, -264.9512], "height": 8, "thickness": 0.04, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7Right4", "from": [12.3429, -270.8488],
+                      "to": [10.0808, -268.0925], "height": 8, "thickness": 0.04,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7RightBack1", "from": [8.1506, -261.3112],
+                      "to": [7.832, -258.0764], "height": 8, "thickness": 1.559, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7RightBack2", "from": [9.124, -264.5716],
+                      "to": [8.1804, -261.4611], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7RightBack3", "from": [10.7147, -267.5795],
+                      "to": [9.1825, -264.7128], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after7RightBack4", "from": [12.8617, -270.2192],
+                      "to": [10.7996, -267.7065], "height": 8, "thickness": 1.559,
+                      "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7RightPost1", "radius": 0.72, "height": 8,
+                      "position": [7.8, 3.9, -258], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7RightPost2", "radius": 0.72, "height": 8,
+                      "position": [8.1341, 3.9, -261.3924], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7RightPost3", "radius": 0.72, "height": 8,
+                      "position": [9.1237, 3.9, -264.6545], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7RightPost4", "radius": 0.72, "height": 8,
+                      "position": [10.7306, 3.9, -267.6608], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after7RightPost5", "radius": 0.72, "height": 8,
+                      "position": [12.9202, 3.9, -270.3243], "material": "rock"
+                    }
+                  ]
+                },
+                {
+                  "type": "wall", "id": "after8Right", "from": [20.2706, -277.6733],
+                  "to": [12.8931, -270.2958], "height": 8, "thickness": 1.6, "material": "rock"
+                },
+                {
+                  "type": "group", "id": "after9Right",
+                  "children": [
+                    {
+                      "type": "wall", "id": "after9Right1", "from": [21.5523, -278.9551],
+                      "to": [20.2706, -277.6733], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Right2", "from": [23.8659, -281.849],
+                      "to": [21.6086, -279.0184], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Right3", "from": [25.8408, -284.9837],
+                      "to": [23.9146, -281.9182], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Right4", "from": [27.4524, -288.3198],
+                      "to": [25.8815, -285.058], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Right5", "from": [28.6803, -291.8154],
+                      "to": [27.4845, -288.3982], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Right6", "from": [29.5091, -295.4265],
+                      "to": [28.7035, -291.8969], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Right7", "from": [29.9283, -299.1077],
+                      "to": [29.523, -295.5101], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "wall", "id": "after9Right8", "from": [29.9328, -301],
+                      "to": [29.9328, -299.1923], "height": 8, "thickness": 1.6, "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9RightPost1", "radius": 0.72, "height": 8,
+                      "position": [21.5796, 3.9, -278.9841], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9RightPost2", "radius": 0.72, "height": 8,
+                      "position": [23.8897, 3.9, -281.8809], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9RightPost3", "radius": 0.72, "height": 8,
+                      "position": [25.8609, 3.9, -285.0181], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9RightPost4", "radius": 0.72, "height": 8,
+                      "position": [27.4685, 3.9, -288.3563], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9RightPost5", "radius": 0.72, "height": 8,
+                      "position": [28.6922, 3.9, -291.8535], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9RightPost6", "radius": 0.72, "height": 8,
+                      "position": [29.5167, 3.9, -295.4657], "material": "rock"
+                    },
+                    {
+                      "type": "cylinder", "id": "after9RightPost7", "radius": 0.72, "height": 8,
+                      "position": [29.9315, 3.9, -299.1475], "material": "rock"
+                    }
+                  ]
+                }
+              ]
+            },
+            { "type": "box", "id": "afterSlab1", "size": [8, 1, 8], "position": [0, -0.46, -172], "material": "slabs" },
+            {
+              "type": "box", "id": "afterSlab2", "size": [8, 1, 8],
+              "position": [22.1328, -0.46, -215], "material": "slabs"
+            },
+            { "type": "box", "id": "afterSlab3", "size": [8, 1, 8], "position": [0, -0.46, -258], "material": "slabs" }
+          ]
+        },
+        {
+          "type": "group", "id": "ends",
+          "children": [
+            { "type": "box", "id": "nearEnd", "size": [17.2, 8, 1.6], "position": [0, 4, 86.8], "material": "rock" },
+            {
+              "type": "box", "id": "farEnd", "size": [17.2, 8, 1.6],
+              "position": [22.1328, 4, -301.8], "material": "rock"
+            }
+          ]
+        }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 0], "heading": 0 },
+        "startLeft": { "position": [22.1328, 0, -43], "heading": 0 }
+      },
+      "zones": {
+        "slab1": { "position": [22.1328, 4, -43], "size": [8, 8, 8] },
+        "slab2": { "position": [0, 4, -86], "size": [8, 8, 8] },
+        "slab3": { "position": [22.1328, 4, -129], "size": [8, 8, 8] },
+        "slab4": { "position": [0, 4, -172], "size": [8, 8, 8] },
+        "slab5": { "position": [22.1328, 4, -215], "size": [8, 8, 8] },
+        "rock1": { "position": [4.3135, 1.5, -28.2529], "size": [7.1, 3, 20], "yaw": -45 },
+        "rock2": { "position": [17.8193, 1.5, -71.2529], "size": [7.1, 3, 20], "yaw": 45 },
+        "rock3": { "position": [4.3135, 1.5, -114.2529], "size": [7.1, 3, 20], "yaw": -45 },
+        "rock4": { "position": [17.8193, 1.5, -157.2529], "size": [7.1, 3, 20], "yaw": 45 },
+        "rock5": { "position": [4.3135, 1.5, -200.2529], "size": [7.1, 3, 20], "yaw": -45 },
+        "endRight": { "position": [1.3686, 4, -179.8304], "size": [14.2287, 8, 10.1803], "yaw": -18.1971 },
+        "endLeft": { "position": [20.7643, 4, -222.8304], "size": [14.2287, 8, 10.1803], "yaw": 18.1971 }
+      }
+    }
+  },
+  "initialWorld": "canyon",
+  "task": {
+    "variables": {
+      "slabs": { "initial": 0, "resetEachTrial": true },
+      "rewardMs": { "initial": 30, "resetEachTrial": true },
+      "lastSlab": { "initial": 0, "resetEachTrial": true }
+    },
+    "trials": {
+      "seed": 7, "seedPerSession": true,
+      "factors": { "firstBend": { "balancedShuffle": ["right", "left"] } },
+      "blocks": [{ "id": "laps", "trials": 150 }]
+    },
+    "stateMachine": {
+      "initial": "setOut",
+      "states": {
+        "setOut": {
+          "entry": [{ "display": "blank" }, { "freeze": true }, { "trial": "start" }],
+          "always": [
+            {
+              "if": { "factor": "firstBend", "eq": "right" },
+              "do": [{ "teleport": "start" }],
+              "goto": "run"
+            },
+            { "do": [{ "teleport": "startLeft" }, { "set": { "lastSlab": 1 } }], "goto": "run" }
+          ]
+        },
+        "run": {
+          "entry": [
+            { "display": "on" },
+            { "freeze": false },
+            { "timer": { "start": "lapTime", "duration": 90 } }
+          ],
+          "on": {
+            "enter:slab1": [
+              {
+                "if": { "var": "lastSlab", "lt": 1 },
+                "do": [
+                  { "set": { "lastSlab": 1, "slabs": { "add": 1 }, "rewardMs": { "add": 15 } } }
+                ]
+              }
+            ],
+            "exit:rock1": [
+              { "if": { "var": "lastSlab", "lt": 1 }, "do": [{ "set": { "lastSlab": 1 } }] }
+            ],
+            "enter:slab2": [
+              {
+                "if": { "var": "lastSlab", "lt": 2 },
+                "do": [
+                  { "set": { "lastSlab": 2, "slabs": { "add": 1 }, "rewardMs": { "add": 15 } } }
+                ]
+              }
+            ],
+            "exit:rock2": [
+              { "if": { "var": "lastSlab", "lt": 2 }, "do": [{ "set": { "lastSlab": 2 } }] }
+            ],
+            "enter:slab3": [
+              {
+                "if": { "var": "lastSlab", "lt": 3 },
+                "do": [
+                  { "set": { "lastSlab": 3, "slabs": { "add": 1 }, "rewardMs": { "add": 15 } } }
+                ]
+              }
+            ],
+            "exit:rock3": [
+              { "if": { "var": "lastSlab", "lt": 3 }, "do": [{ "set": { "lastSlab": 3 } }] }
+            ],
+            "enter:slab4": [
+              {
+                "if": { "var": "lastSlab", "lt": 4 },
+                "do": [
+                  { "set": { "lastSlab": 4, "slabs": { "add": 1 }, "rewardMs": { "add": 15 } } }
+                ]
+              }
+            ],
+            "exit:rock4": [
+              { "if": { "var": "lastSlab", "lt": 4 }, "do": [{ "set": { "lastSlab": 4 } }] }
+            ],
+            "enter:slab5": [
+              {
+                "if": { "var": "lastSlab", "lt": 5 },
+                "do": [
+                  { "set": { "lastSlab": 5, "slabs": { "add": 1 }, "rewardMs": { "add": 15 } } }
+                ]
+              }
+            ],
+            "exit:rock5": [
+              { "if": { "var": "lastSlab", "lt": 5 }, "do": [{ "set": { "lastSlab": 5 } }] }
+            ],
+            "enter:endRight": [
+              {
+                "if": { "factor": "firstBend", "eq": "right" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "enter:endLeft": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "timer:lapTime": [{ "do": [{ "trial": { "end": "tooSlow" } }], "goto": "interval" }]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": 2 } }
+          ],
+          "on": { "timer:interval": [{ "goto": "setOut" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["firstBend", "slabs"] }
+  }
+}

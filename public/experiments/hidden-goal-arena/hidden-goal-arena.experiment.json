@@ -1,0 +1,541 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Arena with a hidden goal",
+    "description": "Somewhere in a round arena is a place that nothing marks; the mouse has to find it and stay there for a moment. A virtual form of the Morris water maze: the mouse starts from four sides in random order, so only the place relative to the mountains on the horizon leads to the reward. To stay at the same place in another quarter of the arena ends the trial. After every 20 trials comes a probe, from a new start in the middle: for 30 seconds no place has a reward, and where the mouse searches shows what it knows."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "arena": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9c4b4",
+        "skybox": { "image": "assets/mountains-in-the-morning.exr" }
+      },
+      "textures": {
+        "verticalGrating47_221mm": {
+          "image": "assets/grating-v-4.7221cm-d6d2c8-c3beb3.png", "period": [4.7221, 4.7221]
+        },
+        "floor": { "image": "assets/specks-4-ways-21.0619cm-a79f8c-bfb7a4.png", "period": [21.0619, 21.0619] }
+      },
+      "materials": {
+        "walls": { "texture": "verticalGrating47_221mm" },
+        "floor": { "texture": "floor" }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "floor", "size": [126.3711, 1, 126.3711], "position": [0, -0.5, 0],
+          "material": "floor"
+        },
+        {
+          "type": "group", "id": "ring",
+          "children": [
+            {
+              "type": "wall", "id": "wall1", "from": [-4.7221, -60.5], "to": [4.7221, -60.5],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall2", "from": [4.8003, -60.4938], "to": [14.1283, -59.0164],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall3", "from": [14.2045, -58.9981], "to": [23.1865, -56.0797],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall4", "from": [23.259, -56.0497], "to": [31.6738, -51.7621],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall5", "from": [31.7407, -51.7211], "to": [39.3813, -46.1699],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall6", "from": [39.4409, -46.119], "to": [46.119, -39.4409],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall7", "from": [46.1699, -39.3813], "to": [51.7211, -31.7407],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall8", "from": [51.7621, -31.6738], "to": [56.0497, -23.259],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall9", "from": [56.0797, -23.1865], "to": [58.9981, -14.2045],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall10", "from": [59.0164, -14.1283], "to": [60.4938, -4.8003],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall11", "from": [60.5, -4.7221], "to": [60.5, 4.7221],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall12", "from": [60.4938, 4.8003], "to": [59.0164, 14.1283],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall13", "from": [58.9981, 14.2045], "to": [56.0797, 23.1865],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall14", "from": [56.0497, 23.259], "to": [51.7621, 31.6738],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall15", "from": [51.7211, 31.7407], "to": [46.1699, 39.3813],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall16", "from": [46.119, 39.4409], "to": [39.4409, 46.119],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall17", "from": [39.3813, 46.1699], "to": [31.7407, 51.7211],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall18", "from": [31.6738, 51.7621], "to": [23.259, 56.0497],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall19", "from": [23.1865, 56.0797], "to": [14.2045, 58.9981],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall20", "from": [14.1283, 59.0164], "to": [4.8003, 60.4938],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall21", "from": [4.7221, 60.5], "to": [-4.7221, 60.5],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall22", "from": [-4.8003, 60.4938], "to": [-14.1283, 59.0164],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall23", "from": [-14.2045, 58.9981],
+              "to": [-23.1865, 56.0797], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall24", "from": [-23.259, 56.0497], "to": [-31.6738, 51.7621],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall25", "from": [-31.7407, 51.7211],
+              "to": [-39.3813, 46.1699], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall26", "from": [-39.4409, 46.119], "to": [-46.119, 39.4409],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall27", "from": [-46.1699, 39.3813],
+              "to": [-51.7211, 31.7407], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall28", "from": [-51.7621, 31.6738], "to": [-56.0497, 23.259],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall29", "from": [-56.0797, 23.1865],
+              "to": [-58.9981, 14.2045], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall30", "from": [-59.0164, 14.1283], "to": [-60.4938, 4.8003],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall31", "from": [-60.5, 4.7221], "to": [-60.5, -4.7221],
+              "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall32", "from": [-60.4938, -4.8003],
+              "to": [-59.0164, -14.1283], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall33", "from": [-58.9981, -14.2045],
+              "to": [-56.0797, -23.1865], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall34", "from": [-56.0497, -23.259],
+              "to": [-51.7621, -31.6738], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall35", "from": [-51.7211, -31.7407],
+              "to": [-46.1699, -39.3813], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall36", "from": [-46.119, -39.4409],
+              "to": [-39.4409, -46.119], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall37", "from": [-39.3813, -46.1699],
+              "to": [-31.7407, -51.7211], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall38", "from": [-31.6738, -51.7621],
+              "to": [-23.259, -56.0497], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall39", "from": [-23.1865, -56.0797],
+              "to": [-14.2045, -58.9981], "height": 7, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "wall40", "from": [-14.1283, -59.0164],
+              "to": [-4.8003, -60.4938], "height": 7, "material": "walls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "post1", "radius": 0.45, "height": 7,
+              "position": [-4.7613, 3.4, -60.4985], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post2", "radius": 0.45, "height": 7,
+              "position": [4.7613, 3.4, -60.4985], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post3", "radius": 0.45, "height": 7,
+              "position": [14.1668, 3.4, -59.0088], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post4", "radius": 0.45, "height": 7,
+              "position": [23.2233, 3.4, -56.0661], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post5", "radius": 0.45, "height": 7,
+              "position": [31.7081, 3.4, -51.7429], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post6", "radius": 0.45, "height": 7,
+              "position": [39.4121, 3.4, -46.1456], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post7", "radius": 0.45, "height": 7,
+              "position": [46.1456, 3.4, -39.4121], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post8", "radius": 0.45, "height": 7,
+              "position": [51.7429, 3.4, -31.7081], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post9", "radius": 0.45, "height": 7,
+              "position": [56.0661, 3.4, -23.2233], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post10", "radius": 0.45, "height": 7,
+              "position": [59.0088, 3.4, -14.1668], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post11", "radius": 0.45, "height": 7,
+              "position": [60.4985, 3.4, -4.7613], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post12", "radius": 0.45, "height": 7,
+              "position": [60.4985, 3.4, 4.7613], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post13", "radius": 0.45, "height": 7,
+              "position": [59.0088, 3.4, 14.1668], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post14", "radius": 0.45, "height": 7,
+              "position": [56.0661, 3.4, 23.2233], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post15", "radius": 0.45, "height": 7,
+              "position": [51.7429, 3.4, 31.7081], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post16", "radius": 0.45, "height": 7,
+              "position": [46.1456, 3.4, 39.4121], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post17", "radius": 0.45, "height": 7,
+              "position": [39.4121, 3.4, 46.1456], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post18", "radius": 0.45, "height": 7,
+              "position": [31.7081, 3.4, 51.7429], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post19", "radius": 0.45, "height": 7,
+              "position": [23.2233, 3.4, 56.0661], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post20", "radius": 0.45, "height": 7,
+              "position": [14.1668, 3.4, 59.0088], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post21", "radius": 0.45, "height": 7,
+              "position": [4.7613, 3.4, 60.4985], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post22", "radius": 0.45, "height": 7,
+              "position": [-4.7613, 3.4, 60.4985], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post23", "radius": 0.45, "height": 7,
+              "position": [-14.1668, 3.4, 59.0088], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post24", "radius": 0.45, "height": 7,
+              "position": [-23.2233, 3.4, 56.0661], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post25", "radius": 0.45, "height": 7,
+              "position": [-31.7081, 3.4, 51.7429], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post26", "radius": 0.45, "height": 7,
+              "position": [-39.4121, 3.4, 46.1456], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post27", "radius": 0.45, "height": 7,
+              "position": [-46.1456, 3.4, 39.4121], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post28", "radius": 0.45, "height": 7,
+              "position": [-51.7429, 3.4, 31.7081], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post29", "radius": 0.45, "height": 7,
+              "position": [-56.0661, 3.4, 23.2233], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post30", "radius": 0.45, "height": 7,
+              "position": [-59.0088, 3.4, 14.1668], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post31", "radius": 0.45, "height": 7,
+              "position": [-60.4985, 3.4, 4.7613], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post32", "radius": 0.45, "height": 7,
+              "position": [-60.4985, 3.4, -4.7613], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post33", "radius": 0.45, "height": 7,
+              "position": [-59.0088, 3.4, -14.1668], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post34", "radius": 0.45, "height": 7,
+              "position": [-56.0661, 3.4, -23.2233], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post35", "radius": 0.45, "height": 7,
+              "position": [-51.7429, 3.4, -31.7081], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post36", "radius": 0.45, "height": 7,
+              "position": [-46.1456, 3.4, -39.4121], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post37", "radius": 0.45, "height": 7,
+              "position": [-39.4121, 3.4, -46.1456], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post38", "radius": 0.45, "height": 7,
+              "position": [-31.7081, 3.4, -51.7429], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post39", "radius": 0.45, "height": 7,
+              "position": [-23.2233, 3.4, -56.0661], "material": "walls"
+            },
+            {
+              "type": "cylinder", "id": "post40", "radius": 0.45, "height": 7,
+              "position": [-14.1668, 3.4, -59.0088], "material": "walls"
+            }
+          ]
+        }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 46], "heading": 0 },
+        "startWest": { "position": [-46, 0, 0], "heading": -90 },
+        "startNorth": { "position": [0, 0, -46], "heading": 180 },
+        "startEast": { "position": [46, 0, 0], "heading": 90 },
+        "startMiddle": { "position": [0, 0, 0], "heading": 135 }
+      },
+      "zones": {
+        "goal": { "position": [21.2132, 3.5, -21.2132], "size": [16, 7, 16], "yaw": -45 },
+        "northWest": { "position": [-21.2132, 3.5, -21.2132], "size": [16, 7, 16], "yaw": 45 },
+        "southWest": { "position": [-21.2132, 3.5, 21.2132], "size": [16, 7, 16], "yaw": 135 },
+        "southEast": { "position": [21.2132, 3.5, 21.2132], "size": [16, 7, 16], "yaw": -135 }
+      }
+    }
+  },
+  "initialWorld": "arena",
+  "task": {
+    "variables": {
+      "isInGoal": { "initial": false, "resetEachTrial": true },
+      "rewardMs": {
+        "initial": 80,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": { "probe": { "param": "probe", "eq": true } },
+    "trials": {
+      "seed": 5, "seedPerSession": true,
+      "factors": { "startPlace": { "balancedShuffle": ["south", "west", "north", "east"] } },
+      "blocks": [
+        { "id": "learning1", "trials": 20, "params": { "probe": false, "stay": 0.3, "stray": 60 } },
+        { "id": "probe1", "trials": 1, "params": { "probe": true, "stay": 0.3, "stray": 60 } },
+        { "id": "learning2", "trials": 20, "params": { "probe": false, "stay": 1, "stray": 1 } },
+        { "id": "probe2", "trials": 1, "params": { "probe": true, "stay": 1, "stray": 1 } },
+        {
+          "id": "learning3", "trials": 20,
+          "params": { "probe": false, "stay": 2.5, "stray": 2.5 }
+        },
+        { "id": "probe3", "trials": 1, "params": { "probe": true, "stay": 2.5, "stray": 2.5 } }
+      ]
+    },
+    "stateMachine": {
+      "initial": "setOut",
+      "states": {
+        "setOut": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "trial": "start" },
+            { "timer": { "start": "searchTime", "duration": 60 } }
+          ],
+          "always": [
+            { "if": "probe", "do": [{ "teleport": "startMiddle" }], "goto": "begin" },
+            {
+              "if": { "factor": "startPlace", "eq": "south" },
+              "do": [{ "teleport": "start" }],
+              "goto": "begin"
+            },
+            {
+              "if": { "factor": "startPlace", "eq": "west" },
+              "do": [{ "teleport": "startWest" }],
+              "goto": "begin"
+            },
+            {
+              "if": { "factor": "startPlace", "eq": "north" },
+              "do": [{ "teleport": "startNorth" }],
+              "goto": "begin"
+            },
+            {
+              "if": { "factor": "startPlace", "eq": "east" },
+              "do": [{ "teleport": "startEast" }],
+              "goto": "begin"
+            }
+          ]
+        },
+        "begin": {
+          "always": [
+            {
+              "if": "probe",
+              "do": [
+                { "display": "on" },
+                { "freeze": false },
+                { "timer": { "start": "unpaidTime", "duration": 30 } }
+              ],
+              "goto": "unpaid"
+            },
+            { "do": [{ "display": "on" }, { "freeze": false }], "goto": "search" }
+          ]
+        },
+        "unpaid": {
+          "on": {
+            "enter:goal": [{ "do": [{ "set": { "isInGoal": true } }] }],
+            "exit:goal": [{ "do": [{ "set": { "isInGoal": false } }] }],
+            "timer:unpaidTime": [
+              {
+                "if": { "var": "isInGoal", "eq": true },
+                "do": [{ "timer": { "start": "stayTime", "duration": { "param": "stay" } } }],
+                "goto": "stay"
+              },
+              { "goto": "search" }
+            ]
+          }
+        },
+        "search": {
+          "on": {
+            "enter:goal": [
+              {
+                "do": [{ "timer": { "start": "stayTime", "duration": { "param": "stay" } } }],
+                "goto": "stay"
+              }
+            ],
+            "enter:northWest": [
+              {
+                "do": [{ "timer": { "start": "stayTime", "duration": { "param": "stray" } } }],
+                "goto": "stray"
+              }
+            ],
+            "enter:southWest": [
+              {
+                "do": [{ "timer": { "start": "stayTime", "duration": { "param": "stray" } } }],
+                "goto": "stray"
+              }
+            ],
+            "enter:southEast": [
+              {
+                "do": [{ "timer": { "start": "stayTime", "duration": { "param": "stray" } } }],
+                "goto": "stray"
+              }
+            ],
+            "timer:searchTime": [{ "do": [{ "trial": { "end": "notFound" } }], "goto": "pause" }]
+          }
+        },
+        "stay": {
+          "on": {
+            "timer:stayTime": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "pause"
+              }
+            ],
+            "exit:goal": [{ "do": [{ "timer": { "cancel": "stayTime" } }], "goto": "search" }],
+            "timer:searchTime": [
+              {
+                "do": [{ "timer": { "cancel": "stayTime" } }, { "trial": { "end": "notFound" } }],
+                "goto": "pause"
+              }
+            ]
+          }
+        },
+        "stray": {
+          "on": {
+            "timer:stayTime": [{ "do": [{ "trial": { "end": "wrongPlace" } }], "goto": "pause" }],
+            "exit:northWest": [{ "do": [{ "timer": { "cancel": "stayTime" } }], "goto": "search" }],
+            "exit:southWest": [{ "do": [{ "timer": { "cancel": "stayTime" } }], "goto": "search" }],
+            "exit:southEast": [{ "do": [{ "timer": { "cancel": "stayTime" } }], "goto": "search" }],
+            "timer:searchTime": [
+              {
+                "do": [{ "timer": { "cancel": "stayTime" } }, { "trial": { "end": "notFound" } }],
+                "goto": "pause"
+              }
+            ]
+          }
+        },
+        "pause": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": 4 } }
+          ],
+          "on": { "timer:interval": [{ "goto": "setOut" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 5400 },
+    "record": { "perTrial": ["startPlace", "probe"] }
+  }
+}

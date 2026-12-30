@@ -1,0 +1,213 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Plus maze, place or response",
+    "description": "The mouse starts in the south or the north arm and finds the reward by its place, later by the turn it takes. Tolman’s cross maze: animals that know the place turn right from one side and left from the other, animals that learned a response always turn the same way. In rats the first takes the hippocampus and the second the striatum; after 60 trials the rule changes from the one to the other. The landmarks stand between the arms, so none of them marks the reward."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "maze": {
+      "fall": "none",
+      "environment": { "background": "#a9a8a5", "skybox": { "image": "assets/four-shapes.exr" } },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-7d7a73-969289.png", "period": [20, 20] },
+        "middle": { "image": "assets/specks-4-ways-14cm-7d7a73-969289.png", "period": [14, 14] },
+        "levelStripes55mm": { "image": "assets/stripes-h-5.5cm-16pct-a8a499-56544e.png", "period": [5.5, 5.5] }
+      },
+      "materials": {
+        "floor": { "texture": "dots7mm" },
+        "middle": { "texture": "middle" },
+        "walls": { "texture": "levelStripes55mm" }
+      },
+      "objects": [
+        { "type": "box", "id": "middleFloor", "size": [14, 1, 14], "position": [0, -0.5, 0], "material": "middle" },
+        {
+          "type": "group", "id": "northArm",
+          "children": [
+            { "type": "box", "id": "northFloor", "size": [14, 1, 48], "position": [0, -0.5, -31], "material": "floor" },
+            {
+              "type": "wall", "id": "northLeft", "from": [-6.5, -7], "to": [-6.5, -55],
+              "height": 5.5, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "northRight", "from": [6.5, -54], "to": [6.5, -6],
+              "height": 5.5, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "northWall", "from": [-6, -54.5], "to": [7, -54.5],
+              "height": 5.5, "material": "walls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "eastArm", "yaw": -90,
+          "children": [
+            { "type": "box", "id": "eastFloor", "size": [14, 1, 48], "position": [0, -0.5, -31], "material": "floor" },
+            {
+              "type": "wall", "id": "eastLeft", "from": [-6.5, -7], "to": [-6.5, -55],
+              "height": 5.5, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "eastRight", "from": [6.5, -54], "to": [6.5, -6], "height": 5.5,
+              "material": "walls"
+            },
+            {
+              "type": "wall", "id": "eastWall", "from": [-6, -54.5], "to": [7, -54.5],
+              "height": 5.5, "material": "walls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "southArm", "yaw": 180,
+          "children": [
+            { "type": "box", "id": "southFloor", "size": [14, 1, 48], "position": [0, -0.5, -31], "material": "floor" },
+            {
+              "type": "wall", "id": "southLeft", "from": [-6.5, -7], "to": [-6.5, -55],
+              "height": 5.5, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "southRight", "from": [6.5, -54], "to": [6.5, -6],
+              "height": 5.5, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "southWall", "from": [-6, -54.5], "to": [7, -54.5],
+              "height": 5.5, "material": "walls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "westArm", "yaw": 90,
+          "children": [
+            { "type": "box", "id": "westFloor", "size": [14, 1, 48], "position": [0, -0.5, -31], "material": "floor" },
+            {
+              "type": "wall", "id": "westLeft", "from": [-6.5, -7], "to": [-6.5, -55],
+              "height": 5.5, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "westRight", "from": [6.5, -54], "to": [6.5, -6], "height": 5.5,
+              "material": "walls"
+            },
+            {
+              "type": "wall", "id": "westWall", "from": [-6, -54.5], "to": [7, -54.5],
+              "height": 5.5, "material": "walls"
+            }
+          ]
+        }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 48], "heading": 0 },
+        "startNorth": { "position": [0, 0, -48], "heading": 180 }
+      },
+      "zones": {
+        "northEnd": { "position": [0, 2.75, -48], "size": [12, 5.5, 12] },
+        "eastEnd": { "position": [48, 2.75, 0], "size": [12, 5.5, 12], "yaw": -90 },
+        "southEnd": { "position": [0, 2.75, 48], "size": [12, 5.5, 12], "yaw": 180 },
+        "westEnd": { "position": [-48, 2.75, 0], "size": [12, 5.5, 12], "yaw": 90 }
+      }
+    }
+  },
+  "initialWorld": "maze",
+  "task": {
+    "variables": {
+      "choice": { "enum": ["none", "north", "east", "south", "west"], "initial": "none", "resetEachTrial": true },
+      "rewardMs": {
+        "initial": 60,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": {
+      "fromSouth": { "factor": "startArm", "eq": "south" },
+      "byPlace": { "param": "rule", "eq": "place" },
+      "eastIsRight": { "any": ["byPlace", "fromSouth"] }
+    },
+    "trials": {
+      "seed": 21, "seedPerSession": true,
+      "factors": { "startArm": { "balancedShuffle": ["south", "north"] } },
+      "blocks": [
+        { "id": "place", "trials": 60, "params": { "rule": "place" } },
+        { "id": "response", "trials": 60, "params": { "rule": "response" } }
+      ]
+    },
+    "stateMachine": {
+      "initial": "setOut",
+      "states": {
+        "setOut": {
+          "entry": [{ "display": "blank" }, { "freeze": true }, { "trial": "start" }],
+          "always": [
+            { "if": "fromSouth", "do": [{ "teleport": "start" }], "goto": "run" },
+            { "do": [{ "teleport": "startNorth" }], "goto": "run" }
+          ]
+        },
+        "run": {
+          "entry": [{ "display": "on" }, { "freeze": false }],
+          "on": {
+            "enter:eastEnd": [
+              {
+                "if": "eastIsRight",
+                "do": [
+                  { "set": { "choice": "east" } },
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "correct" } }
+                ],
+                "goto": "pause"
+              },
+              {
+                "do": [{ "set": { "choice": "east" } }, { "trial": { "end": "error" } }],
+                "goto": "timeOut"
+              }
+            ],
+            "enter:westEnd": [
+              {
+                "if": "eastIsRight",
+                "do": [{ "set": { "choice": "west" } }, { "trial": { "end": "error" } }],
+                "goto": "timeOut"
+              },
+              {
+                "do": [
+                  { "set": { "choice": "west" } },
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "correct" } }
+                ],
+                "goto": "pause"
+              }
+            ],
+            "enter:northEnd": [
+              {
+                "if": "fromSouth",
+                "do": [{ "set": { "choice": "north" } }, { "trial": { "end": "error" } }],
+                "goto": "timeOut"
+              }
+            ],
+            "enter:southEnd": [
+              {
+                "if": { "not": "fromSouth" },
+                "do": [{ "set": { "choice": "south" } }, { "trial": { "end": "error" } }],
+                "goto": "timeOut"
+              }
+            ]
+          }
+        },
+        "pause": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": 3 } }
+          ],
+          "on": { "timer:interval": [{ "goto": "setOut" }] }
+        },
+        "timeOut": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": 8 } }
+          ],
+          "on": { "timer:interval": [{ "goto": "setOut" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 5400 },
+    "record": { "perTrial": ["rule", "startArm", "choice"] }
+  }
+}

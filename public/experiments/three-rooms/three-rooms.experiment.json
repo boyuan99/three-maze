@@ -1,0 +1,501 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Three rooms",
+    "description": "The mouse walks through dark doorways from a grey room into a blue and a red one and back, with one reward in every room it comes into. Connected environments: how a map changes at a door, what the rooms have in common, and what comes back with the room."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "greyRoom": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-a9b2b6-e4e4df.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-8-a39f95-b9b5aa-8e8a81-aeaaa0.png", "period": [30, 30] },
+        "levelStripes4cm": { "image": "assets/stripes-h-4cm-50pct-ece9e2-3c3b38.png", "period": [4, 4] }
+      },
+      "materials": {
+        "wall": { "shading": "lambert", "color": "#d6d2c8", "texture": "shade" },
+        "lintel": { "shading": "lambert", "color": "#d3cfc5" },
+        "frame": { "shading": "lambert", "color": "#3c3b38" },
+        "dark": { "color": "#0c0c0b" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "stripes": { "shading": "lambert", "texture": "levelStripes4cm" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [56, 1, 56], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "farWallLeft", "from": [-28, -27.5], "to": [-4.5, -27.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "farWallRight", "from": [4.5, -27.5], "to": [28, -27.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "farLintel", "from": [-4.5, -27.5], "to": [4.5, -27.5],
+              "height": 6.5, "base": 7.5, "material": "lintel"
+            },
+            {
+              "type": "group", "id": "farFrame",
+              "children": [
+                {
+                  "type": "box", "id": "farFrameLeft", "size": [1.2, 7.5, 0.3],
+                  "position": [-5.1, 3.75, -26.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "farFrameRight", "size": [1.2, 7.5, 0.3],
+                  "position": [5.1, 3.75, -26.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "farFrameTop", "size": [11.4, 1.2, 0.3],
+                  "position": [0, 8.1, -26.85], "material": "frame", "collider": "none"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "nearWall", "from": [-28, 27.5], "to": [28, 27.5], "height": 14,
+              "material": "wall"
+            },
+            {
+              "type": "wall", "id": "leftWall", "from": [-27.5, 27], "to": [-27.5, -27],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "rightWall", "from": [27.5, -27], "to": [27.5, 27],
+              "height": 14, "material": "wall"
+            }
+          ]
+        },
+        {
+          "type": "cylinder", "id": "stripedColumn", "radius": 3.5, "height": 13,
+          "position": [-17, 6.5, -8], "material": "stripes"
+        },
+        {
+          "type": "group", "id": "farPassage",
+          "children": [
+            {
+              "type": "box", "id": "farPassageFloor", "size": [11, 1, 21],
+              "position": [0, -0.5, -38.5], "material": "dark"
+            },
+            {
+              "type": "wall", "id": "farPassageLeft", "from": [-5, -28], "to": [-5, -48],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "farPassageRight", "from": [5, -28], "to": [5, -48],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "farPassageEnd", "from": [-5.5, -48.5], "to": [5.5, -48.5],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "box", "id": "farPassageRoof", "size": [11, 1, 21], "position": [0, 8, -38.5],
+              "material": "dark"
+            }
+          ]
+        }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 15], "heading": 0 },
+        "farDoor": { "position": [0, 0, -35], "heading": 180 }
+      },
+      "zones": {
+        "reward": { "position": [-15, 7, -6], "size": [16, 14, 16] },
+        "farDoor": { "position": [0, 3.75, -44], "size": [9, 7.5, 8] }
+      },
+      "taskParams": { "next": "blueRoom" }
+    },
+    "blueRoom": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-a9b2b6-e4e4df.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-8-7e8890-949ea6-6b757d-8a949c.png", "period": [30, 30] }
+      },
+      "materials": {
+        "wall": { "shading": "lambert", "color": "#6f8aa3", "texture": "shade" },
+        "lintel": { "shading": "lambert", "color": "#6d88a0" },
+        "frame": { "shading": "lambert", "color": "#3c3b38" },
+        "dark": { "color": "#0c0c0b" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "chalk": { "shading": "lambert", "color": "#ece9e2" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [70, 1, 66], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "farWallLeft", "from": [-13.2548, -32.5], "to": [-4.5, -32.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "farWallRight", "from": [4.5, -32.5], "to": [13.2548, -32.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "farLintel", "from": [-4.5, -32.5], "to": [4.5, -32.5],
+              "height": 6.5, "base": 7.5, "material": "lintel"
+            },
+            {
+              "type": "group", "id": "farFrame",
+              "children": [
+                {
+                  "type": "box", "id": "farFrameLeft", "size": [1.2, 7.5, 0.3],
+                  "position": [-5.1, 3.75, -31.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "farFrameRight", "size": [1.2, 7.5, 0.3],
+                  "position": [5.1, 3.75, -31.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "farFrameTop", "size": [11.4, 1.2, 0.3],
+                  "position": [0, 8.1, -31.85], "material": "frame", "collider": "none"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "nearWallLeft", "from": [-13.2548, 32.5], "to": [-4.5, 32.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "nearWallRight", "from": [4.5, 32.5], "to": [13.2548, 32.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "nearLintel", "from": [-4.5, 32.5], "to": [4.5, 32.5],
+              "height": 6.5, "base": 7.5, "material": "lintel"
+            },
+            {
+              "type": "group", "id": "nearFrame",
+              "children": [
+                {
+                  "type": "box", "id": "nearFrameLeft", "size": [1.2, 7.5, 0.3],
+                  "position": [-5.1, 3.75, 31.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "nearFrameRight", "size": [1.2, 7.5, 0.3],
+                  "position": [5.1, 3.75, 31.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "nearFrameTop", "size": [11.4, 1.2, 0.3],
+                  "position": [0, 8.1, 31.85], "material": "frame", "collider": "none"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "side1", "from": [13.6084, -32.3536], "to": [32.3536, -13.6084],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "side2", "from": [32.5, -13.2548], "to": [32.5, 13.2548],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "side3", "from": [32.3536, 13.6084], "to": [13.6084, 32.3536],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "side5", "from": [-13.6084, 32.3536], "to": [-32.3536, 13.6084],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "side6", "from": [-32.5, 13.2548], "to": [-32.5, -13.2548],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "side7", "from": [-32.3536, -13.6084],
+              "to": [-13.6084, -32.3536], "height": 14, "material": "wall"
+            },
+            {
+              "type": "group", "id": "posts",
+              "children": [
+                {
+                  "type": "cylinder", "id": "post1", "radius": 0.45, "height": 14,
+                  "position": [-13.4462, 6.9, -32.4619], "material": "wall"
+                },
+                {
+                  "type": "cylinder", "id": "post2", "radius": 0.45, "height": 14,
+                  "position": [13.4462, 6.9, -32.4619], "material": "wall"
+                },
+                {
+                  "type": "cylinder", "id": "post3", "radius": 0.45, "height": 14,
+                  "position": [32.4619, 6.9, -13.4462], "material": "wall"
+                },
+                {
+                  "type": "cylinder", "id": "post4", "radius": 0.45, "height": 14,
+                  "position": [32.4619, 6.9, 13.4462], "material": "wall"
+                },
+                {
+                  "type": "cylinder", "id": "post5", "radius": 0.45, "height": 14,
+                  "position": [13.4462, 6.9, 32.4619], "material": "wall"
+                },
+                {
+                  "type": "cylinder", "id": "post6", "radius": 0.45, "height": 14,
+                  "position": [-13.4462, 6.9, 32.4619], "material": "wall"
+                },
+                {
+                  "type": "cylinder", "id": "post7", "radius": 0.45, "height": 14,
+                  "position": [-32.4619, 6.9, 13.4462], "material": "wall"
+                },
+                {
+                  "type": "cylinder", "id": "post8", "radius": 0.45, "height": 14,
+                  "position": [-32.4619, 6.9, -13.4462], "material": "wall"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "ballOnFoot",
+          "children": [
+            {
+              "type": "cylinder", "id": "ballFoot", "radius": 2.5, "height": 4,
+              "position": [17, 2, -8], "material": "chalk"
+            },
+            { "type": "sphere", "id": "ball", "radius": 5, "position": [17, 9, -8], "material": "chalk" }
+          ]
+        },
+        {
+          "type": "group", "id": "farPassage",
+          "children": [
+            {
+              "type": "box", "id": "farPassageFloor", "size": [11, 1, 21],
+              "position": [0, -0.5, -43.5], "material": "dark"
+            },
+            {
+              "type": "wall", "id": "farPassageLeft", "from": [-5, -33], "to": [-5, -53],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "farPassageRight", "from": [5, -33], "to": [5, -53],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "farPassageEnd", "from": [-5.5, -53.5], "to": [5.5, -53.5],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "box", "id": "farPassageRoof", "size": [11, 1, 21], "position": [0, 8, -43.5],
+              "material": "dark"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "nearPassage",
+          "children": [
+            {
+              "type": "box", "id": "nearPassageFloor", "size": [11, 1, 21],
+              "position": [0, -0.5, 43.5], "material": "dark"
+            },
+            {
+              "type": "wall", "id": "nearPassageLeft", "from": [-5, 33], "to": [-5, 53],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "nearPassageRight", "from": [5, 33], "to": [5, 53],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "nearPassageEnd", "from": [-5.5, 53.5], "to": [5.5, 53.5],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "box", "id": "nearPassageRoof", "size": [11, 1, 21], "position": [0, 8, 43.5],
+              "material": "dark"
+            }
+          ]
+        }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 20], "heading": 0 },
+        "farDoor": { "position": [0, 0, -40], "heading": 180 },
+        "nearDoor": { "position": [0, 0, 40], "heading": 0 }
+      },
+      "zones": {
+        "reward": { "position": [15, 7, -6], "size": [16, 14, 16] },
+        "farDoor": { "position": [0, 3.75, -49], "size": [9, 7.5, 8] },
+        "nearDoor": { "position": [0, 3.75, 49], "size": [9, 7.5, 8] }
+      },
+      "taskParams": { "previous": "greyRoom", "next": "redRoom" }
+    },
+    "redRoom": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-a9b2b6-e4e4df.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-8-94867a-aa9c90-7f7267-a09286.png", "period": [30, 30] }
+      },
+      "materials": {
+        "wall": { "shading": "lambert", "color": "#a8654a", "texture": "shade" },
+        "lintel": { "shading": "lambert", "color": "#a56349" },
+        "frame": { "shading": "lambert", "color": "#3c3b38" },
+        "dark": { "color": "#0c0c0b" },
+        "floor": { "shading": "lambert", "texture": "floor" },
+        "sand": { "shading": "lambert", "color": "#cdb38b" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [40, 1, 92], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "farWall", "from": [-20, -45.5], "to": [20, -45.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "nearWallLeft", "from": [-20, 45.5], "to": [-4.5, 45.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "nearWallRight", "from": [4.5, 45.5], "to": [20, 45.5],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "nearLintel", "from": [-4.5, 45.5], "to": [4.5, 45.5],
+              "height": 6.5, "base": 7.5, "material": "lintel"
+            },
+            {
+              "type": "group", "id": "nearFrame",
+              "children": [
+                {
+                  "type": "box", "id": "nearFrameLeft", "size": [1.2, 7.5, 0.3],
+                  "position": [-5.1, 3.75, 44.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "nearFrameRight", "size": [1.2, 7.5, 0.3],
+                  "position": [5.1, 3.75, 44.85], "material": "frame", "collider": "none"
+                },
+                {
+                  "type": "box", "id": "nearFrameTop", "size": [11.4, 1.2, 0.3],
+                  "position": [0, 8.1, 44.85], "material": "frame", "collider": "none"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "leftWall", "from": [-19.5, 45], "to": [-19.5, -45],
+              "height": 14, "material": "wall"
+            },
+            {
+              "type": "wall", "id": "rightWall", "from": [19.5, -45], "to": [19.5, 45],
+              "height": 14, "material": "wall"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "steps",
+          "children": [
+            { "type": "box", "id": "step1", "size": [16, 3, 3], "position": [0, 1.5, -36.5], "material": "sand" },
+            { "type": "box", "id": "step2", "size": [12, 6, 3], "position": [0, 3, -39.5], "material": "sand" },
+            { "type": "box", "id": "step3", "size": [8, 9, 3], "position": [0, 4.5, -42.5], "material": "sand" }
+          ]
+        },
+        {
+          "type": "group", "id": "nearPassage",
+          "children": [
+            {
+              "type": "box", "id": "nearPassageFloor", "size": [11, 1, 21],
+              "position": [0, -0.5, 56.5], "material": "dark"
+            },
+            {
+              "type": "wall", "id": "nearPassageLeft", "from": [-5, 46], "to": [-5, 66],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "nearPassageRight", "from": [5, 46], "to": [5, 66],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "wall", "id": "nearPassageEnd", "from": [-5.5, 66.5], "to": [5.5, 66.5],
+              "height": 7.5, "material": "dark"
+            },
+            {
+              "type": "box", "id": "nearPassageRoof", "size": [11, 1, 21], "position": [0, 8, 56.5],
+              "material": "dark"
+            }
+          ]
+        }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 33], "heading": 0 },
+        "nearDoor": { "position": [0, 0, 53], "heading": 0 }
+      },
+      "zones": {
+        "reward": { "position": [0, 7, -30], "size": [16, 14, 16] },
+        "nearDoor": { "position": [0, 3.75, 62], "size": [9, 7.5, 8] }
+      },
+      "taskParams": { "previous": "blueRoom" }
+    }
+  },
+  "initialWorld": "greyRoom",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "stateMachine": {
+      "initial": "visit",
+      "states": {
+        "visit": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:reward": [
+              { "do": [{ "reward": { "durationMs": { "var": "rewardMs" } } }], "goto": "rewarded" }
+            ],
+            "enter:farDoor": [{ "do": [{ "trial": { "end": "noReward" } }], "goto": "nextRoom" }],
+            "enter:nearDoor": [
+              { "do": [{ "trial": { "end": "noReward" } }], "goto": "previousRoom" }
+            ]
+          }
+        },
+        "rewarded": {
+          "on": {
+            "enter:farDoor": [{ "do": [{ "trial": { "end": "rewarded" } }], "goto": "nextRoom" }],
+            "enter:nearDoor": [
+              { "do": [{ "trial": { "end": "rewarded" } }], "goto": "previousRoom" }
+            ]
+          }
+        },
+        "nextRoom": {
+          "entry": [{ "switchWorld": { "world": { "param": "next" }, "spawn": "nearDoor" } }],
+          "on": { "world:switched": [{ "goto": "visit" }] }
+        },
+        "previousRoom": {
+          "entry": [{ "switchWorld": { "world": { "param": "previous" }, "spawn": "farDoor" } }],
+          "on": { "world:switched": [{ "goto": "visit" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 2700 }
+  }
+}

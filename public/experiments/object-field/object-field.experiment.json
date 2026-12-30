@@ -1,0 +1,311 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Open field with objects",
+    "description": "The mouse explores a square field with four different objects and finds small rewards scattered all over it. Free foraging for place, grid, border and object-vector cells: the scattered reward keeps the mouse running through the whole field. In a copy, exchange one object to test object recognition, or move one to test object location."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "field": {
+      "fall": "none",
+      "environment": { "background": "#8f939b", "skybox": { "image": "assets/overcast.exr" } },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-8b877e-a5a198.png", "period": [20, 20] },
+        "levelGrating5cm": { "image": "assets/grating-h-5cm-ece9e2-3c3b38.png", "period": [5, 5] }
+      },
+      "materials": {
+        "walls": { "color": "#bdb9af" },
+        "floor": { "texture": "dots7mm" },
+        "sideWalls": { "color": "#a8a499" },
+        "pillar": { "texture": "levelGrating5cm" },
+        "ball": { "color": "#a5583a" },
+        "stepsDark": { "color": "#2f6b68" },
+        "stepsLight": { "color": "#7ea6a2" },
+        "gatePosts": { "color": "#1e1d1b" },
+        "gateLintel": { "color": "#c08c36" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [102, 1, 102], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "farWall", "from": [-50, -50.5], "to": [51, -50.5],
+              "height": 10, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "rightWall", "from": [50.5, -50], "to": [50.5, 51],
+              "height": 10, "material": "sideWalls"
+            },
+            {
+              "type": "wall", "id": "nearWall", "from": [50, 50.5], "to": [-51, 50.5], "height": 10,
+              "material": "walls"
+            },
+            {
+              "type": "wall", "id": "leftWall", "from": [-50.5, 50], "to": [-50.5, -51],
+              "height": 10, "material": "sideWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "objects",
+          "children": [
+            {
+              "type": "cylinder", "id": "pillar", "radius": 4, "height": 17.5,
+              "position": [-19, 8.75, -24], "material": "pillar"
+            },
+            { "type": "sphere", "id": "ball", "radius": 6, "position": [26, 5.8, -18], "material": "ball" },
+            {
+              "type": "group", "id": "steppedBlock",
+              "children": [
+                {
+                  "type": "box", "id": "stepsFoot", "size": [14, 4, 14], "position": [21, 2, 17],
+                  "material": "stepsDark"
+                },
+                {
+                  "type": "box", "id": "stepsMiddle", "size": [9.6, 4, 9.6],
+                  "position": [21, 6, 17], "material": "stepsLight"
+                },
+                {
+                  "type": "box", "id": "stepsTop", "size": [5.2, 4, 5.2], "position": [21, 10, 17],
+                  "material": "stepsDark"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "gate",
+              "children": [
+                {
+                  "type": "box", "id": "gateLeft", "size": [3, 11, 3], "position": [-29.5, 5.5, 20],
+                  "material": "gatePosts"
+                },
+                {
+                  "type": "box", "id": "gateRight", "size": [3, 11, 3],
+                  "position": [-18.5, 5.5, 20], "material": "gatePosts"
+                },
+                {
+                  "type": "box", "id": "gateLintel", "size": [16, 3, 4],
+                  "position": [-24, 12.5, 20], "material": "gateLintel"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 44], "heading": 0 } },
+      "zones": {
+        "a1": { "position": [-37.5, 5, -37.5], "size": [25, 10, 25] },
+        "a2": { "position": [-37.5, 5, -12.5], "size": [25, 10, 25] },
+        "a3": { "position": [-37.5, 5, 12.5], "size": [25, 10, 25] },
+        "a4": { "position": [-37.5, 5, 37.5], "size": [25, 10, 25] },
+        "b1": { "position": [-12.5, 5, -37.5], "size": [25, 10, 25] },
+        "b2": { "position": [-12.5, 5, -12.5], "size": [25, 10, 25] },
+        "b3": { "position": [-12.5, 5, 12.5], "size": [25, 10, 25] },
+        "b4": { "position": [-12.5, 5, 37.5], "size": [25, 10, 25] },
+        "c1": { "position": [12.5, 5, -37.5], "size": [25, 10, 25] },
+        "c2": { "position": [12.5, 5, -12.5], "size": [25, 10, 25] },
+        "c3": { "position": [12.5, 5, 12.5], "size": [25, 10, 25] },
+        "c4": { "position": [12.5, 5, 37.5], "size": [25, 10, 25] },
+        "d1": { "position": [37.5, 5, -37.5], "size": [25, 10, 25] },
+        "d2": { "position": [37.5, 5, -12.5], "size": [25, 10, 25] },
+        "d3": { "position": [37.5, 5, 12.5], "size": [25, 10, 25] },
+        "d4": { "position": [37.5, 5, 37.5], "size": [25, 10, 25] }
+      }
+    }
+  },
+  "initialWorld": "field",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 40,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "trials": {
+      "seed": 9, "seedPerSession": true,
+      "factors": {
+        "crumb": {
+          "balancedShuffle": [
+            "a1", "a2", "a3", "a4", "b1", "b2", "b3", "b4", "c1", "c2", "c3", "c4", "d1", "d2",
+            "d3", "d4"
+          ]
+        }
+      },
+      "blocks": [{ "id": "foraging", "trials": 160 }]
+    },
+    "stateMachine": {
+      "initial": "forage",
+      "states": {
+        "forage": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:a1": [
+              {
+                "if": { "factor": "crumb", "eq": "a1" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:a2": [
+              {
+                "if": { "factor": "crumb", "eq": "a2" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:a3": [
+              {
+                "if": { "factor": "crumb", "eq": "a3" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:a4": [
+              {
+                "if": { "factor": "crumb", "eq": "a4" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:b1": [
+              {
+                "if": { "factor": "crumb", "eq": "b1" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:b2": [
+              {
+                "if": { "factor": "crumb", "eq": "b2" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:b3": [
+              {
+                "if": { "factor": "crumb", "eq": "b3" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:b4": [
+              {
+                "if": { "factor": "crumb", "eq": "b4" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:c1": [
+              {
+                "if": { "factor": "crumb", "eq": "c1" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:c2": [
+              {
+                "if": { "factor": "crumb", "eq": "c2" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:c3": [
+              {
+                "if": { "factor": "crumb", "eq": "c3" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:c4": [
+              {
+                "if": { "factor": "crumb", "eq": "c4" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:d1": [
+              {
+                "if": { "factor": "crumb", "eq": "d1" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:d2": [
+              {
+                "if": { "factor": "crumb", "eq": "d2" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:d3": [
+              {
+                "if": { "factor": "crumb", "eq": "d3" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ],
+            "enter:d4": [
+              {
+                "if": { "factor": "crumb", "eq": "d4" },
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "found" } }
+                ],
+                "goto": "forage"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 2400 },
+    "record": { "perTrial": ["crumb"] }
+  }
+}

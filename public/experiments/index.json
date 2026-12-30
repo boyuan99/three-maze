@@ -1,0 +1,910 @@
+[
+  {
+    "id": "linear-track",
+    "title": "Linear track",
+    "lead": "The mouse runs back and forth between the two ends of a track 200 cm long, in an open landscape.",
+    "about": "The standard track for place cells and theta sequences: many runs past the same places in both directions. Only the end it did not visit last is rewarded, and a run lasts from leaving one end to reaching the other.",
+    "family": "Tracks",
+    "words": [
+      "place cells",
+      "theta",
+      "shuttle",
+      "landmarks",
+      "mountains",
+      "open"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      10,
+      200
+    ],
+    "file": "./experiments/linear-track/linear-track.experiment.json",
+    "picture": "./experiments/linear-track/picture.webp",
+    "view": "./experiments/linear-track/view.webp",
+    "plan": "./experiments/linear-track/plan.svg"
+  },
+  {
+    "id": "endless-corridor",
+    "title": "Endless corridor",
+    "lead": "Lap after lap the mouse runs down a 300 cm corridor whose walls change every 50 cm, to a reward near the end.",
+    "about": "A one-way corridor as in two-photon imaging of head-fixed mice: every lap shows the same places in the same order, for place fields, how they change over days, and running towards a reward. The corridor goes on before and after the lap, so a mouse that runs on never sees an end.",
+    "family": "Tracks",
+    "words": [
+      "imaging",
+      "two-photon",
+      "head-fixed",
+      "place fields",
+      "laps",
+      "one-way",
+      "virtual corridor",
+      "mist"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      12,
+      300
+    ],
+    "file": "./experiments/endless-corridor/endless-corridor.experiment.json",
+    "picture": "./experiments/endless-corridor/picture.webp",
+    "view": "./experiments/endless-corridor/view.webp",
+    "plan": "./experiments/endless-corridor/plan.svg"
+  },
+  {
+    "id": "flow-corridor",
+    "title": "Optic-flow corridor",
+    "lead": "The walls come closer and draw apart again; to the mouse, the same running speed looks faster where it is narrow.",
+    "about": "Separates running speed from optic flow, after the narrowing tunnels in which honeybees slow down: for speed control, for speed cells, and for visual cortex, where the two signals meet. Every stretch is a zone, so the log has the time spent in each.",
+    "family": "Tracks",
+    "words": [
+      "optic flow",
+      "speed",
+      "random dots",
+      "visual cortex",
+      "tunnel",
+      "width"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      19,
+      377
+    ],
+    "file": "./experiments/flow-corridor/flow-corridor.experiment.json",
+    "picture": "./experiments/flow-corridor/picture.webp",
+    "view": "./experiments/flow-corridor/view.webp",
+    "plan": "./experiments/flow-corridor/plan.svg"
+  },
+  {
+    "id": "night-corridor",
+    "title": "Corridor by night",
+    "lead": "The mouse runs from one pool of lamplight to the next, through stretches of darkness, to a reward under the last lamp.",
+    "about": "For place coding between light and dark, after the recordings in which the room light goes out: how long a place map holds with next to nothing to see, and what a single lamp is worth as a landmark.",
+    "family": "Tracks",
+    "words": [
+      "darkness",
+      "light",
+      "lamps",
+      "night",
+      "moon",
+      "mist",
+      "path integration",
+      "dim light",
+      "shading"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      12,
+      250
+    ],
+    "file": "./experiments/night-corridor/night-corridor.experiment.json",
+    "picture": "./experiments/night-corridor/picture.webp",
+    "view": "./experiments/night-corridor/view.webp",
+    "plan": "./experiments/night-corridor/plan.svg"
+  },
+  {
+    "id": "terraces",
+    "title": "Terraced hill",
+    "lead": "A path of low steps winds twice round a hill, up to a plateau with a view all round and the reward in its middle.",
+    "about": "For height as a part of space: place and grid cells on a way that climbs, after the helical track on which they were recorded in rats. Every side of the hill is climbed twice, the second time 10 to 13 cm higher and 10 cm further in.",
+    "family": "Tracks",
+    "words": [
+      "height",
+      "steps",
+      "climbing",
+      "three-dimensional",
+      "helical",
+      "spiral",
+      "hill",
+      "landscape",
+      "grid cells"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      90,
+      90
+    ],
+    "file": "./experiments/terraces/terraces.experiment.json",
+    "picture": "./experiments/terraces/picture.webp",
+    "view": "./experiments/terraces/view.webp",
+    "plan": "./experiments/terraces/plan.svg"
+  },
+  {
+    "id": "s-track",
+    "title": "S-shaped track",
+    "lead": "The mouse runs to and fro on a track in the form of an S, 350 cm long, with a reward at both ends.",
+    "about": "Tells apart what always goes together on a straight track: the place, the direction and the distance run. Two lanes are run the same way, the one between them the other way. And the way back asks for the same turns as the way out, at other places: so cells that follow the route can be told from cells that know the place.",
+    "family": "S-shaped tracks",
+    "words": [
+      "s-shaped",
+      "s-track",
+      "s-maze",
+      "bends",
+      "curves",
+      "curved",
+      "hairpin",
+      "u-turn",
+      "serpentine",
+      "snake",
+      "zigzag",
+      "place cells",
+      "grid cells",
+      "route",
+      "parietal",
+      "shuttle",
+      "landmarks",
+      "snow"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      125,
+      99
+    ],
+    "file": "./experiments/s-track/s-track.experiment.json",
+    "picture": "./experiments/s-track/picture.webp",
+    "view": "./experiments/s-track/view.webp",
+    "plan": "./experiments/s-track/plan.svg"
+  },
+  {
+    "id": "s-winding",
+    "title": "Winding track",
+    "lead": "A canyon winds to the right and to the left without an end, and the mouse steers through it from one pale slab to the next.",
+    "about": "For the first days on the ball, and to measure how well an animal steers by what it sees. A mouse that only runs on slides along the rock and gets little. A slab adds to the reward if the mouse has come there without running against the rock, and the table has the slabs of every lap. A lap begins to the right or to the left, at random.",
+    "family": "S-shaped tracks",
+    "words": [
+      "s-shaped",
+      "s-track",
+      "slalom",
+      "winding",
+      "bends",
+      "curves",
+      "curved",
+      "serpentine",
+      "snake",
+      "meander",
+      "steering",
+      "visually guided",
+      "habituation",
+      "training",
+      "first days",
+      "spherical treadmill",
+      "endless",
+      "canyon"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      36,
+      172
+    ],
+    "file": "./experiments/s-winding/s-winding.experiment.json",
+    "picture": "./experiments/s-winding/picture.webp",
+    "view": "./experiments/s-winding/view.webp",
+    "plan": "./experiments/s-winding/plan.svg"
+  },
+  {
+    "id": "s-mirrored",
+    "title": "S-shaped track and its mirror image",
+    "lead": "The mouse runs along an S to its reward; after 15 laps the track is there as in a mirror, and every bend goes the other way.",
+    "about": "Tells habit from steering: an animal that runs by heart turns to the old side at first, one that looks turns to the new side at once. And it shows which cells follow the turns and which the progress along the way, since nothing changes but left and right.",
+    "family": "S-shaped tracks",
+    "words": [
+      "s-shaped",
+      "s-track",
+      "s-maze",
+      "mirror image",
+      "mirrored",
+      "bends",
+      "curves",
+      "hairpin",
+      "u-turn",
+      "serpentine",
+      "snake",
+      "habit",
+      "steering",
+      "turns",
+      "left and right",
+      "route",
+      "retrosplenial",
+      "reversal",
+      "laps",
+      "flexibility"
+    ],
+    "worlds": 2,
+    "switching": "after 15 laps",
+    "size": [
+      110,
+      88
+    ],
+    "file": "./experiments/s-mirrored/s-mirrored.experiment.json",
+    "picture": "./experiments/s-mirrored/picture.webp",
+    "view": "./experiments/s-mirrored/view.webp",
+    "plan": "./experiments/s-mirrored/plan.svg"
+  },
+  {
+    "id": "t-maze-alternation",
+    "title": "T-maze, delayed alternation",
+    "lead": "The mouse runs up the stem and turns to the side it did not choose last; only there is the reward.",
+    "about": "A classic test of spatial working memory. After ten easy trials the delay before each run grows from 2 to 5 to 10 seconds. A wrong choice costs three times the delay and is asked again until it is right; such trials are marked.",
+    "family": "Choices",
+    "words": [
+      "T-maze",
+      "alternation",
+      "working memory",
+      "delay",
+      "choice",
+      "left",
+      "right",
+      "correction",
+      "decision"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      96,
+      112
+    ],
+    "file": "./experiments/t-maze-alternation/t-maze-alternation.experiment.json",
+    "picture": "./experiments/t-maze-alternation/picture.webp",
+    "view": "./experiments/t-maze-alternation/view.webp",
+    "plan": "./experiments/t-maze-alternation/plan.svg"
+  },
+  {
+    "id": "plus-maze",
+    "title": "Plus maze, place or response",
+    "lead": "The mouse starts in the south or the north arm and finds the reward by its place, later by the turn it takes.",
+    "about": "Tolman’s cross maze: animals that know the place turn right from one side and left from the other, animals that learned a response always turn the same way. In rats the first takes the hippocampus and the second the striatum; after 60 trials the rule changes from the one to the other. The landmarks stand between the arms, so none of them marks the reward.",
+    "family": "Choices",
+    "words": [
+      "cross maze",
+      "place learning",
+      "response learning",
+      "strategy",
+      "striatum",
+      "hippocampus",
+      "landmarks",
+      "rule switch"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      108,
+      108
+    ],
+    "file": "./experiments/plus-maze/plus-maze.experiment.json",
+    "picture": "./experiments/plus-maze/picture.webp",
+    "view": "./experiments/plus-maze/view.webp",
+    "plan": "./experiments/plus-maze/plan.svg"
+  },
+  {
+    "id": "radial-eight-arm",
+    "title": "Radial maze, eight arms",
+    "lead": "First four arms are open, then all eight, and now the other four hold the reward: the mouse has to remember where it has been.",
+    "about": "Spatial working memory after Olton and Samuelson, as a delayed win-shift. The first four arms are drawn for every round, so neither a fixed route nor going on from arm to arm helps. The arms are all alike; only the four landmarks on the horizon tell them apart. Four choices without a return into an emptied arm count as perfect.",
+    "family": "Choices",
+    "words": [
+      "radial maze",
+      "Olton",
+      "working memory",
+      "delay",
+      "foraging",
+      "landmarks",
+      "win-shift",
+      "elevated"
+    ],
+    "worlds": 15,
+    "switching": "after the first four arms",
+    "size": [
+      132,
+      132
+    ],
+    "file": "./experiments/radial-eight-arm/radial-eight-arm.experiment.json",
+    "picture": "./experiments/radial-eight-arm/picture.webp",
+    "view": "./experiments/radial-eight-arm/view.webp",
+    "plan": "./experiments/radial-eight-arm/plan.svg"
+  },
+  {
+    "id": "figure-eight",
+    "title": "Figure of eight",
+    "lead": "Lap after lap the mouse runs up the middle and back round the left or the right side, in turn.",
+    "about": "Alternation without a break: no teleport, no black screen, and a reward only for a whole lap. The stem is the same on every lap, so a cell that fires differently there can tell where the mouse has been or where it is going (a splitter cell), once its speed and its distance from the walls are taken into account. It is no test of memory: the swing of its run alone can make a mouse alternate.",
+    "family": "Choices",
+    "words": [
+      "figure-eight",
+      "continuous alternation",
+      "splitter cells",
+      "laps",
+      "theta",
+      "loop",
+      "stem"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      100,
+      104
+    ],
+    "file": "./experiments/figure-eight/figure-eight.experiment.json",
+    "picture": "./experiments/figure-eight/picture.webp",
+    "view": "./experiments/figure-eight/view.webp",
+    "plan": "./experiments/figure-eight/plan.svg"
+  },
+  {
+    "id": "rule-reversal",
+    "title": "Rule reversal",
+    "lead": "Reeds or waves on the walls tell the mouse which arm has the reward, and once it has learned that, the rule turns round.",
+    "about": "For flexible behaviour: the rule turns whenever 8 of the last 10 choices were right, and nothing shows it but the missing reward. The table has the rule of every trial. Both prints are equally light to a mouse. Guessing comes to 8 of 10 as well, once in 70 trials on average: ask for more before you record, such as 26 of 30.",
+    "family": "Choices",
+    "words": [
+      "reversal learning",
+      "rule switch",
+      "flexibility",
+      "criterion",
+      "Y-maze",
+      "association",
+      "two-alternative choice",
+      "belief",
+      "parietal",
+      "retrosplenial"
+    ],
+    "worlds": 2,
+    "switching": "drawn for every trial",
+    "size": [
+      91,
+      129
+    ],
+    "file": "./experiments/rule-reversal/rule-reversal.experiment.json",
+    "picture": "./experiments/rule-reversal/picture.webp",
+    "view": "./experiments/rule-reversal/view.webp",
+    "plan": "./experiments/rule-reversal/plan.svg"
+  },
+  {
+    "id": "object-field",
+    "title": "Open field with objects",
+    "lead": "The mouse explores a square field with four different objects and finds small rewards scattered all over it.",
+    "about": "Free foraging for place, grid, border and object-vector cells: the scattered reward keeps the mouse running through the whole field. In a copy, exchange one object to test object recognition, or move one to test object location.",
+    "family": "Open fields",
+    "words": [
+      "open field",
+      "foraging",
+      "objects",
+      "object-vector cells",
+      "grid cells",
+      "exploration",
+      "novel object"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      100,
+      100
+    ],
+    "file": "./experiments/object-field/object-field.experiment.json",
+    "picture": "./experiments/object-field/picture.webp",
+    "view": "./experiments/object-field/view.webp",
+    "plan": "./experiments/object-field/plan.svg"
+  },
+  {
+    "id": "hidden-goal-arena",
+    "title": "Arena with a hidden goal",
+    "lead": "Somewhere in a round arena is a place that nothing marks; the mouse has to find it and stay there for a moment.",
+    "about": "A virtual form of the Morris water maze: the mouse starts from four sides in random order, so only the place relative to the mountains on the horizon leads to the reward. To stay at the same place in another quarter of the arena ends the trial. After every 20 trials comes a probe, from a new start in the middle: for 30 seconds no place has a reward, and where the mouse searches shows what it knows.",
+    "family": "Open fields",
+    "words": [
+      "water maze",
+      "Morris",
+      "hidden platform",
+      "spatial memory",
+      "probe trial",
+      "skyline",
+      "round",
+      "allocentric"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      120,
+      120
+    ],
+    "file": "./experiments/hidden-goal-arena/hidden-goal-arena.experiment.json",
+    "picture": "./experiments/hidden-goal-arena/picture.webp",
+    "view": "./experiments/hidden-goal-arena/view.webp",
+    "plan": "./experiments/hidden-goal-arena/plan.svg"
+  },
+  {
+    "id": "grid-labyrinth",
+    "title": "Labyrinth",
+    "lead": "Forty-nine cells and one way through: the mouse finds the reward in a distant dead end, trial after trial with fewer detours.",
+    "about": "For learning a complex space from scratch: exploration, sudden insight, shortest ways and the errors at every fork. Landmarks on the horizon and a few signs inside support both a map and a list of turns.",
+    "family": "Mazes",
+    "words": [
+      "labyrinth",
+      "dead ends",
+      "exploration",
+      "insight",
+      "navigation",
+      "route",
+      "cognitive map",
+      "decision points"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      96,
+      96
+    ],
+    "file": "./experiments/grid-labyrinth/grid-labyrinth.experiment.json",
+    "picture": "./experiments/grid-labyrinth/picture.webp",
+    "view": "./experiments/grid-labyrinth/view.webp",
+    "plan": "./experiments/grid-labyrinth/plan.svg"
+  },
+  {
+    "id": "context-a-b-a",
+    "title": "Contexts A, B, A",
+    "lead": "The mouse runs 15 laps on a track, 15 on one that looks different in everything, and 15 on the first again.",
+    "about": "A standard test of remapping: which cells change their fields with the context, and which fields come back with it. Both contexts are equally light to a mouse.",
+    "family": "Several worlds",
+    "words": [
+      "context",
+      "remapping",
+      "global remapping",
+      "place cells",
+      "ABA",
+      "linear track",
+      "laps",
+      "blocks"
+    ],
+    "worlds": 2,
+    "switching": "after 15 laps",
+    "size": [
+      14,
+      180
+    ],
+    "file": "./experiments/context-a-b-a/context-a-b-a.experiment.json",
+    "picture": "./experiments/context-a-b-a/picture.webp",
+    "view": "./experiments/context-a-b-a/view.webp",
+    "plan": "./experiments/context-a-b-a/plan.svg"
+  },
+  {
+    "id": "familiar-novel",
+    "title": "Familiar path, new path",
+    "lead": "The mouse runs along a path it knows, and after 15 laps along one through a landscape it has never seen.",
+    "about": "The first laps in a new place: how place fields form, and what novelty does to running, theta and dopamine. The new landscape is as light to a mouse as the old one. Run the first path alone on the days before, so that it is familiar, and let half of the animals start in the other landscape.",
+    "family": "Several worlds",
+    "words": [
+      "novelty",
+      "novel environment",
+      "familiar",
+      "place field formation",
+      "linear track",
+      "landmarks",
+      "laps",
+      "outdoors"
+    ],
+    "worlds": 2,
+    "switching": "after 15 laps",
+    "size": [
+      12,
+      200
+    ],
+    "file": "./experiments/familiar-novel/familiar-novel.experiment.json",
+    "picture": "./experiments/familiar-novel/picture.webp",
+    "view": "./experiments/familiar-novel/view.webp",
+    "plan": "./experiments/familiar-novel/plan.svg"
+  },
+  {
+    "id": "context-random",
+    "title": "Two contexts at random",
+    "lead": "The mouse runs down a corridor with dots or with bars, drawn for every lap, and stops where the reward is in this one.",
+    "about": "Context discrimination within a session: the same corridor means two things, and where the animal stops shows which one it takes it for. To stop at the place of the other context ends the lap, and costs eight seconds in the dark. Both contexts are equally light to a mouse.",
+    "family": "Several worlds",
+    "words": [
+      "context",
+      "discrimination",
+      "reward location",
+      "remapping",
+      "interleaved",
+      "random",
+      "corridor",
+      "stopping"
+    ],
+    "worlds": 2,
+    "switching": "drawn for every lap",
+    "size": [
+      14,
+      200
+    ],
+    "file": "./experiments/context-random/context-random.experiment.json",
+    "picture": "./experiments/context-random/picture.webp",
+    "view": "./experiments/context-random/view.webp",
+    "plan": "./experiments/context-random/plan.svg"
+  },
+  {
+    "id": "y-maze-gratings",
+    "title": "Upright or level bars",
+    "lead": "The mouse runs to a fork, looks at the gratings at the ends of the two arms and goes to the upright bars.",
+    "about": "Visual discrimination as a two-choice task, for learning curves. In half of the trials black and white are exchanged, so only the direction of the bars tells the side. A wrong choice is asked again until it is right; such trials are marked. Copies of the worlds with finer bars or less contrast make a psychometric curve of it.",
+    "family": "Several worlds",
+    "words": [
+      "visual discrimination",
+      "grating",
+      "orientation",
+      "Y-maze",
+      "two-alternative choice",
+      "2AFC",
+      "psychometric",
+      "acuity"
+    ],
+    "worlds": 4,
+    "switching": "drawn for every trial",
+    "size": [
+      78,
+      88
+    ],
+    "file": "./experiments/y-maze-gratings/y-maze-gratings.experiment.json",
+    "picture": "./experiments/y-maze-gratings/picture.webp",
+    "view": "./experiments/y-maze-gratings/view.webp",
+    "plan": "./experiments/y-maze-gratings/plan.svg"
+  },
+  {
+    "id": "evidence-towers",
+    "title": "More towers",
+    "lead": "The mouse passes towers that come out of the fog on its left and on its right, and turns to the side that had more.",
+    "about": "Accumulating evidence over space and time: a decision that builds up from single cues, with a delay before the choice. No single tower gives the side away, only the count. A wrong choice is asked again until it is right; such trials are marked.",
+    "family": "Several worlds",
+    "words": [
+      "evidence accumulation",
+      "towers",
+      "decision making",
+      "T-maze",
+      "working memory",
+      "psychometric",
+      "fog",
+      "navigation"
+    ],
+    "worlds": 20,
+    "switching": "drawn for every trial",
+    "size": [
+      78,
+      274
+    ],
+    "file": "./experiments/evidence-towers/evidence-towers.experiment.json",
+    "picture": "./experiments/evidence-towers/picture.webp",
+    "view": "./experiments/evidence-towers/view.webp",
+    "plan": "./experiments/evidence-towers/plan.svg"
+  },
+  {
+    "id": "longer-corridor",
+    "title": "A corridor that grows",
+    "lead": "The mouse runs to the blue wall for its reward; after five rewards in a row the way there gets longer.",
+    "about": "Shaping for the first days on the ball: each animal goes on to 120 and 240 cm at its own pace, with nobody at the keyboard.",
+    "family": "Several worlds",
+    "words": [
+      "shaping",
+      "training",
+      "habituation",
+      "corridor",
+      "progressive",
+      "first days",
+      "criterion",
+      "automatic"
+    ],
+    "worlds": 3,
+    "switching": "after 5 rewards in a row",
+    "size": [
+      14,
+      240
+    ],
+    "file": "./experiments/longer-corridor/longer-corridor.experiment.json",
+    "picture": "./experiments/longer-corridor/picture.webp",
+    "view": "./experiments/longer-corridor/view.webp",
+    "plan": "./experiments/longer-corridor/plan.svg"
+  },
+  {
+    "id": "detour",
+    "title": "The closed gate",
+    "lead": "The mouse runs straight to the goal, until a gate closes the short way and it has to go round; then the same again in the mirror image of the garden.",
+    "about": "Tolman's detour: whether the animal takes the shorter way round at once, as if it had a map of the garden, or tries one way after the other. From the junction neither looks shorter. The way it tries first in the first run at a closed gate is the one that tells: who always turns to one side is right in one garden only, and who guesses is right in both one time in four. Let the animal explore both gardens on the days before.",
+    "family": "Several worlds",
+    "words": [
+      "detour",
+      "Tolman",
+      "cognitive map",
+      "shortcut",
+      "planning",
+      "flexibility",
+      "replay",
+      "garden",
+      "maze"
+    ],
+    "worlds": 4,
+    "switching": "after 10 trials",
+    "size": [
+      108,
+      150
+    ],
+    "file": "./experiments/detour/detour.experiment.json",
+    "picture": "./experiments/detour/picture.webp",
+    "view": "./experiments/detour/view.webp",
+    "plan": "./experiments/detour/plan.svg"
+  },
+  {
+    "id": "cue-rotation",
+    "title": "The turned card",
+    "lead": "The mouse looks for reward in a round arena; its only landmark, a white card, is turned by 90 degrees and later turned back.",
+    "about": "Which cues anchor the map: place fields, grid cells and head directions that turn with the card, and those that do not.",
+    "family": "Several worlds",
+    "words": [
+      "cue rotation",
+      "cue card",
+      "landmark control",
+      "head direction",
+      "place cells",
+      "grid cells",
+      "cylinder",
+      "open field",
+      "foraging"
+    ],
+    "worlds": 2,
+    "switching": "after 10 minutes",
+    "size": [
+      90,
+      90
+    ],
+    "file": "./experiments/cue-rotation/cue-rotation.experiment.json",
+    "picture": "./experiments/cue-rotation/picture.webp",
+    "view": "./experiments/cue-rotation/view.webp",
+    "plan": "./experiments/cue-rotation/plan.svg"
+  },
+  {
+    "id": "object-moved",
+    "title": "The ball has moved",
+    "lead": "The mouse gets to know a field with four objects; after ten minutes and a dark half minute one of them stands somewhere else.",
+    "about": "Object-place memory and spatial novelty: whether the animal stays longer at the object that moved, and which cells fire at the place it left. The new place is the mirror image of the old one, so that without a memory the animal would come to both alike.",
+    "family": "Several worlds",
+    "words": [
+      "object-place memory",
+      "object location",
+      "spatial novelty",
+      "trace cells",
+      "object vector cells",
+      "open field",
+      "displacement",
+      "foraging"
+    ],
+    "worlds": 2,
+    "switching": "after 10 minutes",
+    "size": [
+      90,
+      90
+    ],
+    "file": "./experiments/object-moved/object-moved.experiment.json",
+    "picture": "./experiments/object-moved/picture.webp",
+    "view": "./experiments/object-moved/view.webp",
+    "plan": "./experiments/object-moved/plan.svg"
+  },
+  {
+    "id": "day-to-night",
+    "title": "Day, dusk, night",
+    "lead": "The mouse looks for reward in a clearing between mountains while around it day turns into dusk, dusk into night and night into day.",
+    "about": "The same place in another light: whether the map holds, whether only the rates change, and what comes back with the day.",
+    "family": "Several worlds",
+    "words": [
+      "light",
+      "luminance",
+      "day and night",
+      "dusk",
+      "rate remapping",
+      "open field",
+      "landmarks",
+      "foraging",
+      "outdoors"
+    ],
+    "worlds": 3,
+    "switching": "every 10 minutes",
+    "size": [
+      110,
+      110
+    ],
+    "file": "./experiments/day-to-night/day-to-night.experiment.json",
+    "picture": "./experiments/day-to-night/picture.webp",
+    "view": "./experiments/day-to-night/view.webp",
+    "plan": "./experiments/day-to-night/plan.svg"
+  },
+  {
+    "id": "three-rooms",
+    "title": "Three rooms",
+    "lead": "The mouse walks through dark doorways from a grey room into a blue and a red one and back, with one reward in every room it comes into.",
+    "about": "Connected environments: how a map changes at a door, what the rooms have in common, and what comes back with the room.",
+    "family": "Several worlds",
+    "words": [
+      "rooms",
+      "doors",
+      "doorway",
+      "connected environments",
+      "compartments",
+      "event boundary",
+      "remapping",
+      "exploration"
+    ],
+    "worlds": 3,
+    "switching": "at every door",
+    "size": [
+      64,
+      106
+    ],
+    "file": "./experiments/three-rooms/three-rooms.experiment.json",
+    "picture": "./experiments/three-rooms/picture.webp",
+    "view": "./experiments/three-rooms/view.webp",
+    "plan": "./experiments/three-rooms/plan.svg"
+  },
+  {
+    "id": "hallway01",
+    "title": "Hallway01, 20 cm wide",
+    "lead": "The mouse runs along a hallway between walls, ahead or back, and gets water where the floor turns blue, 70 cm from the start.",
+    "about": "The experiment hallway01 of v0.3, in its own maze: 70 ms of water at either end, at once back to the middle, and so on until somebody ends the session.",
+    "family": "From v0.3",
+    "words": [
+      "hallway01",
+      "straight70",
+      "v0.3",
+      "straight",
+      "corridor",
+      "walls",
+      "narrow",
+      "both ends",
+      "water",
+      "blue"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      20,
+      200
+    ],
+    "file": "./experiments/hallway01/hallway01.experiment.json",
+    "picture": "./experiments/hallway01/picture.webp",
+    "view": "./experiments/hallway01/view.webp",
+    "plan": "./experiments/hallway01/plan.svg"
+  },
+  {
+    "id": "hallway02",
+    "title": "Hallway02, open edges",
+    "lead": "The mouse runs along a wide floor without walls, gets water where it turns blue, 70 cm ahead or back, and falls if it runs over an edge.",
+    "about": "The experiment hallway02 of v0.3, in its own maze: 70 ms of water at either end. Who falls can no longer run, and is back in the middle after 5 s, without water; the table of trials says that it fell.",
+    "family": "From v0.3",
+    "words": [
+      "hallway02",
+      "v0.3",
+      "straight",
+      "open",
+      "edge",
+      "cliff",
+      "fall",
+      "no walls",
+      "both ends",
+      "water",
+      "blue"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      40,
+      200
+    ],
+    "file": "./experiments/hallway02/hallway02.experiment.json",
+    "picture": "./experiments/hallway02/picture.webp",
+    "view": "./experiments/hallway02/view.webp",
+    "plan": "./experiments/hallway02/plan.svg"
+  },
+  {
+    "id": "hallway04",
+    "title": "Hallway04, 40 cm wide",
+    "lead": "The mouse runs along a wide hallway between walls, ahead or back, and gets water where the floor turns blue, 70 cm from the start.",
+    "about": "The experiment hallway04 of v0.3, in its own maze: hallway01 at twice the width. 70 ms of water at either end, at once back to the middle, and so on until somebody ends the session.",
+    "family": "From v0.3",
+    "words": [
+      "hallway04",
+      "wide70",
+      "v0.3",
+      "straight",
+      "corridor",
+      "walls",
+      "wide",
+      "both ends",
+      "water",
+      "blue"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      40,
+      200
+    ],
+    "file": "./experiments/hallway04/hallway04.experiment.json",
+    "picture": "./experiments/hallway04/picture.webp",
+    "view": "./experiments/hallway04/view.webp",
+    "plan": "./experiments/hallway04/plan.svg"
+  },
+  {
+    "id": "l-corridor",
+    "title": "L corridor",
+    "lead": "The mouse runs past a pillar and round a corner to the water, 15 cm before the end of the second arm.",
+    "about": "The experiment l_corridor of v0.3, in its own maze: 70 ms of water, at once back to the start, and so on until somebody ends the session.",
+    "family": "From v0.3",
+    "words": [
+      "l_corridor",
+      "LCorridor",
+      "v0.3",
+      "corner",
+      "turn",
+      "bend",
+      "two arms",
+      "pillar",
+      "water",
+      "example"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      80,
+      90
+    ],
+    "file": "./experiments/l-corridor/l-corridor.experiment.json",
+    "picture": "./experiments/l-corridor/picture.webp",
+    "view": "./experiments/l-corridor/view.webp",
+    "plan": "./experiments/l-corridor/plan.svg"
+  },
+  {
+    "id": "valve-calibration",
+    "title": "Valve calibration",
+    "lead": "No animal: 100 pulses of the valve, one every half second, into a cup that you hold under the spout.",
+    "about": "The first pulse comes after 3 s, and the session ends by itself. Weigh the water in mg and divide by the number of pulses that the record counts as done: that is how many µl one pulse gives. Write [ms, µl] into calibration.valve.points of the rig file. The ball has to be connected, because its samples are the clock. The rig refuses a pulse that is longer than its maxPulseMs, and what goes beyond its maxTotalMsPerSession in all. After every pulse the valve stays closed for its minIntervalMs: a pulse that comes too soon waits, for 1 s at most, and is refused after that.",
+    "family": "For the rig",
+    "words": [
+      "calibrate",
+      "water",
+      "reward size",
+      "microlitres",
+      "microliters",
+      "solenoid",
+      "weigh",
+      "spout",
+      "volume"
+    ],
+    "worlds": 1,
+    "switching": null,
+    "size": [
+      30,
+      30
+    ],
+    "file": "./experiments/valve-calibration/valve-calibration.experiment.json",
+    "picture": "./experiments/valve-calibration/picture.webp",
+    "view": "./experiments/valve-calibration/view.webp",
+    "plan": "./experiments/valve-calibration/plan.svg"
+  }
+]
