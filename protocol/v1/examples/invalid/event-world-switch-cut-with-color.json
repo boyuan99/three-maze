@@ -1,0 +1,16 @@
+{
+  "type": "event",
+  "t": 30310421,
+  "data": {
+    "kind": "world_switch",
+    "seq": 7278,
+    "epoch": 4,
+    "t_dev_us": 30112000,
+    "world": "open_field",
+    "from": "open_field",
+    "to": "hallway",
+    "spawn": "start",
+    "transition": { "type": "cut", "color": "#000000" },
+    "due_us": null
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 513412350,
+  "id": "op-4",
+  "data": { "action": { "teleport": "start" }, "apply_seq": 2031 }
+}

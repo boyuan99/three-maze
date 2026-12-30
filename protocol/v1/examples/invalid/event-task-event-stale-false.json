@@ -1,0 +1,16 @@
+{
+  "type": "event",
+  "t": 9310440,
+  "data": {
+    "kind": "task_event",
+    "seq": 2028,
+    "epoch": 3,
+    "t_dev_us": 9112000,
+    "world": "hallway",
+    "event": "exit:corridor",
+    "state": "run",
+    "transition": null,
+    "cause": "move",
+    "stale": false
+  }
+}

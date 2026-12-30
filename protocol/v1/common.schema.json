@@ -7,7 +7,7 @@
   "$defs": {
     "id": {
       "title": "Id",
-      "description": "Identifier of a world, zone, spawn, asset, experiment or software component: the scene-file id grammar. No slash, no backslash, no .py name.",
+      "description": "Identifier of a world, zone, spawn, asset, experiment, device profile or software component: the scene-file id grammar. No slash, no backslash, no .py name.",
       "type": "string",
       "pattern": "^(?![\\s\\S]*\\.[Pp][Yy][CcDdOoWw]?(?![A-Za-z0-9_]))[A-Za-z][A-Za-z0-9_.:-]{0,63}(?![\\s\\S])"
     },
@@ -43,7 +43,7 @@
     },
     "token": {
       "title": "Token",
-      "description": "128-bit session token as 32 lower-case hexadecimal digits (reserved; checked from DPR-16a on).",
+      "description": "128-bit token as 32 lower-case hexadecimal digits: the operator's, or the session's (reserved; checked from DPR-16a on).",
       "type": "string",
       "pattern": "^[0-9a-f]{32}(?![\\s\\S])"
     },
@@ -67,6 +67,18 @@
       "minLength": 1,
       "maxLength": 500,
       "pattern": "^(?![\\s\\S]*\\.[Pp][Yy][CcDdOoWw]?(?![A-Za-z0-9_]))[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*(?![\\s\\S])"
+    },
+    "color": {
+      "title": "Color",
+      "description": "An sRGB colour as the experiment file writes it (ADR-0005 F3), for example #1a2b3c.",
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
+    },
+    "task_event_name": {
+      "title": "TaskEventName",
+      "description": "An event of the task, named as in the experiment file (ADR-0005 F5): enter:<zone>, exit:<zone>, timer:<timer> or world:switched; always for a transition that needs no event.",
+      "type": "string",
+      "pattern": "^(?![\\s\\S]*\\.[Pp][Yy][CcDdOoWw]?(?![A-Za-z0-9_]))((enter|exit|timer):[A-Za-z][A-Za-z0-9_.:-]{0,63}|world:switched|always)(?![\\s\\S])"
     },
     "time_us": {
       "title": "TimeUs",
@@ -108,9 +120,16 @@
       "minimum": 0,
       "maximum": 9007199254740991
     },
+    "trial": {
+      "title": "TrialNumber",
+      "description": "A trial's number: from 1, counted over the session.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
     "world": {
       "title": "WorldId",
-      "description": "Id of the world a record belongs to. Phase 1 sessions have exactly one world; the field is there so that world switching (phase 2) needs no new field (plan item TS-09).",
+      "description": "Id of the world a record belongs to: an experiment may have several, and its task moves the agent from one to another (plan item TS-09).",
       "$ref": "#/$defs/id"
     },
     "software": {
@@ -139,8 +158,8 @@
       "required": ["profile", "completeness", "integrity", "seq_source", "time_source", "period_us"],
       "properties": {
         "profile": {
-          "description": "How the runtime reads the device: v1 or legacy-v0.3.",
-          "enum": ["v1", "legacy-v0.3"]
+          "description": "How the runtime reads the device: the name of a device profile, for example v1 or legacy-v0.3. The fields below say what the stream guarantees, whatever the name.",
+          "$ref": "#/$defs/id"
         },
         "completeness": {
           "description": "What the session can claim about lost samples.",

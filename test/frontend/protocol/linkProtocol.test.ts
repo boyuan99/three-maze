@@ -6,6 +6,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { createSplitMix64 } from '../../../src/compiler/splitmix64.ts'
+import { schemaErrors } from '../../../src/experiment/schema.ts'
+import { LONGEST_NAME } from '../../../src/experiment/types.ts'
+import { PHASE1_ACTIONS } from '../../../src/experiment/vocabulary.generated.ts'
 import {
   HEARTBEAT_MS,
   isLinkMessage,
@@ -68,7 +72,12 @@ describe('valid examples', () => {
         }
       }
     }
-    for (const name of valid) walk(JSON.parse(read(name)), '')
+    for (const name of valid) {
+      const message = JSON.parse(read(name))
+      // but for what an operator writes in a note, which only the log has (SPEC.md, section 13)
+      if (message.data?.action?.note) message.data.action.note.text = 'any words'
+      walk(message, '')
+    }
     expect(strings.length).toBeGreaterThan(100)
     for (const [key, value] of strings) {
       expect(value, key).not.toMatch(/\\|[A-Za-z]:[\\/]|\/\/|\.py[cdow]?\b/i)
@@ -116,6 +125,15 @@ describe('numbers that JSON cannot carry', () => {
     const pose = JSON.parse(read('pose.batch.json'))
     pose.data.poses[1].yaw = Number.NEGATIVE_INFINITY
     expect(pairs(linkErrors(pose))).toEqual([{ path: '/data/poses/1/yaw', keyword: 'type' }])
+    // ... also where other types than a number would do: the value has none of them
+    const task = JSON.parse(read('event--variables.json'))
+    for (const number of [Number.NaN, Number.POSITIVE_INFINITY]) {
+      task.data.values.laps = number
+      expect(pairs(linkErrors(task, { tolerant: true }))).toEqual([
+        { path: '/data/values/laps', keyword: 'anyOf' },
+        { path: '/data/values/laps', keyword: 'type' }
+      ])
+    }
   })
 
   it('include integers beyond 2^53 - 1 and fractions where whole microseconds are due', () => {
@@ -177,6 +195,68 @@ describe('tolerant receivers', () => {
   })
 })
 
+describe('the actions of a command', () => {
+  /** Those that no experiment file has: the rig runtime's own, and the press of a button (SPEC.md section 13) */
+  const OWN = ['note', 'mark', 'prime', 'press']
+  const examples = valid.filter((name) => name.startsWith('command--'))
+    .map((name) => JSON.parse(read(name)).data.action)
+  const fromFile = examples.filter((action) => !OWN.includes(Object.keys(action)[0]!))
+  const linkSays = (action: unknown) =>
+    linkErrors({ type: 'command', t: 5, id: 'c7', data: { action } })
+  const formatSays = (action: unknown) => schemaErrors('/$defs/action', action)
+
+  it("are those of an experiment file and the runtime's own, each with an example", () => {
+    const schema = LINK_SCHEMAS.find((s) => s.$id.endsWith('/command.schema.json')) as any
+    const names = Object.keys(schema.$defs.action.properties).sort()
+    expect(names).toEqual([...PHASE1_ACTIONS, ...OWN].sort())
+    expect([...new Set(examples.flatMap((action) => Object.keys(action)))].sort()).toEqual(names)
+    for (const action of fromFile) expect(formatSays(action), JSON.stringify(action)).toEqual([])
+  })
+
+  it('are written as there, whatever is taken out, put in or exchanged', () => {
+    const random = createSplitMix64(20261225)
+    const pick = <T>(list: readonly T[]): T => list[random.below(list.length)]!
+    const pieces: unknown[] = [
+      null, true, 0, -1, 2.5, '', 'on', 'start', 'two words', '1st', '#12345', '#0a0B0c', [], ['t'],
+      { var: 'n' }, { var: 'n', param: 'p' }, { add: 1 }, { add: { var: 'n' } }, { type: 'cut' },
+      { type: 'cut', duration: 1 }, { end: 'hit' }, { cancel: 't' }, { durationMs: 5 }, 'cut',
+      'freeze', { world: 'b' }, 'b', 'a'.repeat(LONGEST_NAME)
+    ]
+    const keys = [...PHASE1_ACTIONS, 'durationMs', 'volumeUl', 'start', 'cancel', 'duration', 'end',
+      'n', 'add', 'var', 'param', 'factor', 'world', 'spawn', 'transition', 'type', 'color', 'motion',
+      'extra']
+    /** The same with one thing changed somewhere in it */
+    const changed = (value: unknown): unknown => {
+      const isInside = typeof value === 'object' && value !== null && !Array.isArray(value)
+      if (!isInside || random.below(4) === 0) return pick(pieces)
+      const entries = Object.entries(value), at = random.below(entries.length + 1)
+      if (at === entries.length) return { ...value, [pick(keys)]: pick(pieces) }
+      const [key, inner] = entries[at]!
+      if (random.below(4) === 0) return Object.fromEntries(entries.filter((_, i) => i !== at))
+      return { ...value, [key]: changed(inner) }
+    }
+    let right = 0, wrong = 0
+    for (let n = 0; n < 20_000; n++) {
+      let action: any = pick(fromFile)
+      for (let i = random.below(3); i >= 0; i--) action = changed(action)
+      const isRight = !formatSays(action).length
+      expect(!linkSays(action).length, JSON.stringify(action)).toBe(isRight)
+      if (isRight) right++
+      else wrong++
+    }
+    expect([right > 500, wrong > 5000]).toEqual([true, true])
+  })
+
+  it('carry no path in a value either, which an experiment file may have', () => {
+    for (const value of ['a/b', 'C:\\data', 'run.py', 'two\nlines']) {
+      expect(formatSays({ set: { cue: value } })).toEqual([])
+      expect(pairs(linkSays({ set: { cue: value } }))).toEqual([
+        { path: '/data/action/set/cue', keyword: 'anyOf' }
+      ])
+    }
+  })
+})
+
 describe('protocol constants', () => {
   it('heartbeat every 20 ms, at least five per 100 ms watchdog window (SPEC.md section 6)', () => {
     expect(HEARTBEAT_MS).toBe(20)
@@ -184,9 +264,9 @@ describe('protocol constants', () => {
     expect(WATCHDOG_MS / HEARTBEAT_MS).toBeGreaterThanOrEqual(5)
   })
 
-  it('keep the core message types within the budget of 12, with DPR-05b to come', () => {
-    expect(LINK_MESSAGE_TYPES).toHaveLength(10)
-    expect(LINK_MESSAGE_TYPES.length + 2).toBeLessThanOrEqual(12)
+  it('keep the message types within the budget of 12, with time.sync to come', () => {
+    expect(LINK_MESSAGE_TYPES).toHaveLength(11)
+    expect(LINK_MESSAGE_TYPES.length + 1).toBeLessThanOrEqual(12)
   })
 
   it('give every message type its own schema file', () => {

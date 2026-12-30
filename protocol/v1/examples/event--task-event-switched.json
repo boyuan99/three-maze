@@ -1,0 +1,15 @@
+{
+  "type": "event",
+  "t": 9811020,
+  "data": {
+    "kind": "task_event",
+    "seq": 2153,
+    "epoch": 4,
+    "t_dev_us": 9612000,
+    "world": "open_field",
+    "event": "world:switched",
+    "state": "between",
+    "transition": 0,
+    "due_us": 9612000
+  }
+}

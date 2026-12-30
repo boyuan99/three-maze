@@ -1,0 +1,19 @@
+{
+  "type": "event",
+  "t": 513482990,
+  "data": {
+    "kind": "output",
+    "seq": 2028,
+    "epoch": 3,
+    "t_dev_us": 9112000,
+    "world": "hallway",
+    "source": "task",
+    "trial": 1,
+    "cmd_id": 6,
+    "action": "reward",
+    "outcome": "given",
+    "width_us": 70004,
+    "commanded_us": 70000,
+    "volume_ul": 4.6
+  }
+}

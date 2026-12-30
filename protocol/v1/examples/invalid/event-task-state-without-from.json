@@ -1,0 +1,12 @@
+{
+  "type": "event",
+  "t": 1203990,
+  "data": {
+    "kind": "task_state",
+    "seq": 0,
+    "epoch": 0,
+    "t_dev_us": 1000000,
+    "world": "hallway",
+    "state": "run"
+  }
+}

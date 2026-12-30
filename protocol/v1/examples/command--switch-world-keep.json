@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 513428201,
+  "id": "op-11",
+  "data": { "action": { "switchWorld": { "world": "hallway_open", "keep": "pose" } } }
+}

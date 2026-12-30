@@ -1,0 +1,15 @@
+{
+  "type": "event",
+  "t": 9311433,
+  "data": {
+    "kind": "zone",
+    "seq": 2040,
+    "epoch": 4,
+    "t_dev_us": 9160000,
+    "world": "hallway",
+    "source": "operator",
+    "zone": "reward",
+    "edge": "exit",
+    "cause": "teleport"
+  }
+}

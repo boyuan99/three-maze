@@ -7,11 +7,12 @@
   "required": ["type"],
   "properties": {
     "type": {
-      "description": "The core message types of version 1 (SPEC.md section 3). Plan item DPR-05b adds at most two more, within the budget of 12.",
+      "description": "The core message types of version 1 (SPEC.md section 3). Plan item DPR-05b adds at most one more, within the budget of 12.",
       "enum": [
         "hello",
         "welcome",
         "heartbeat",
+        "command",
         "ack",
         "error",
         "session.state",
@@ -34,6 +35,10 @@
     {
       "if": { "properties": { "type": { "const": "heartbeat" } }, "required": ["type"] },
       "then": { "$ref": "heartbeat.schema.json" }
+    },
+    {
+      "if": { "properties": { "type": { "const": "command" } }, "required": ["type"] },
+      "then": { "$ref": "command.schema.json" }
     },
     {
       "if": { "properties": { "type": { "const": "ack" } }, "required": ["type"] },

@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 90422840,
+  "id": "c11",
+  "data": { "action": { "reward": { "durationMs": 70 } } }
+}

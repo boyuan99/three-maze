@@ -1,0 +1,13 @@
+{
+  "type": "event",
+  "t": 61200463,
+  "data": {
+    "kind": "task_end",
+    "seq": 15001,
+    "epoch": 9,
+    "t_dev_us": 61004000,
+    "world": "open_field",
+    "reason": "max_trials",
+    "trial": null
+  }
+}

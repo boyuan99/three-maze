@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://three-maze.example/link/v1/event.schema.json",
   "title": "EventMessage",
-  "description": "Motion client to runtime: one motion event, stamped with the sample it belongs to (SPEC.md section 10; ADR-0002, Stamps).",
+  "description": "Motion client to runtime: one event of the motion core or of the task, stamped with the sample it belongs to (SPEC.md section 10; ADR-0002, Stamps). Runtime to monitor: what came of an output (output), and a trial that does not count (trial_void).",
   "type": "object",
   "required": ["type", "t", "data"],
   "properties": {
@@ -18,22 +18,55 @@
       "required": ["kind", "seq", "epoch", "t_dev_us", "world"],
       "properties": {
         "kind": {
-          "description": "zone: the agent's centre crossed a zone boundary. fall: no floor under the agent. land: back on a floor. teleport_applied: a teleport or reset took effect. seq_gap: samples were lost before this one. guard: the overlap guard of ADR-0001 R6 recovered or undid a move.",
-          "enum": ["zone", "fall", "land", "teleport_applied", "seq_gap", "guard"]
+          "description": "Of the motion core: zone: the agent's centre crossed a zone boundary. fall: no floor under the agent. land: back on a floor. teleport_applied: a teleport or reset took effect. seq_gap: samples were lost before this one. guard: the overlap guard of ADR-0001 R6 recovered or undid a move. Of the task (plan item TS-14): task_state: it entered a state. task_event: an event it could react to. timer: a timer was started or cancelled. variables, display, freeze, reward: an action of these. world_switch: it sends the agent to another world. trial_start, trial_end: a trial. trial_ignored: a trial action that changed nothing. task_fault: a mistake in the experiment stopped it. task_end: its last event. Of the runtime: output: what came of a reward or a flush, once the valve has closed. trial_void: a trial does not count, however it ends.",
+          "enum": [
+            "zone",
+            "fall",
+            "land",
+            "teleport_applied",
+            "seq_gap",
+            "guard",
+            "task_state",
+            "task_event",
+            "timer",
+            "variables",
+            "display",
+            "freeze",
+            "reward",
+            "world_switch",
+            "trial_start",
+            "trial_end",
+            "trial_ignored",
+            "task_fault",
+            "task_end",
+            "output",
+            "trial_void"
+          ]
         },
         "seq": {
           "description": "The sample the event belongs to; for teleport_applied, the last sample processed before the teleport.",
           "$ref": "common.schema.json#/$defs/seq"
         },
         "epoch": {
-          "description": "The epoch after the event; for teleport_applied the new epoch.",
+          "description": "The epoch in force at the event: of a world_switch the one it ends, of the teleport_applied after it the one it begins, of a crossing that came too late (stale) its own.",
           "$ref": "common.schema.json#/$defs/epoch"
         },
         "t_dev_us": {
           "description": "t_dev_us of sample seq.",
           "$ref": "common.schema.json#/$defs/time_us"
         },
-        "world": { "$ref": "common.schema.json#/$defs/world" }
+        "world": {
+          "description": "The world it happened in (SPEC.md, V1): for a zone, in enter: and exit: of a task_event too, the zone's own; for world_switch the one left; for trial_end the one the trial took place in.",
+          "$ref": "common.schema.json#/$defs/world"
+        },
+        "source": {
+          "description": "Who caused it, if neither the task nor the animal did (SPEC.md, V5). operator: somebody who watches the session and stepped in. An output always says who asked for it, the task too.",
+          "enum": ["operator", "task"]
+        },
+        "button": {
+          "description": "The button of the experiment that the operator has pressed, on the events of its actions and on the output of a reward among them; source is then operator (SPEC.md, V5).",
+          "$ref": "common.schema.json#/$defs/id"
+        }
       },
       "allOf": [
         {
@@ -50,8 +83,8 @@
                 "enum": ["enter", "exit"]
               },
               "cause": {
-                "description": "move: the agent's own motion. teleport: a teleport moved the agent across the boundary; such events carry the new epoch and are not behaviour (ADR-0002, Stamps).",
-                "enum": ["move", "teleport"]
+                "description": "move: the agent's own motion. teleport: a teleport moved the agent across the boundary; world_switch: the task put the agent into another world, out of the zones of the old one or into those of the new one. Events of the last two carry the new epoch and are not behaviour (ADR-0002, Stamps).",
+                "enum": ["move", "teleport", "world_switch"]
               }
             }
           }
@@ -65,7 +98,7 @@
             "required": ["x", "feet_y", "z", "yaw"],
             "properties": {
               "spawn": {
-                "description": "The spawn point teleported to, if the teleport named one.",
+                "description": "The spawn point teleported to, if the teleport named one: every teleport of a task does, and every switch to another world but one that has kept the agent's place.",
                 "$ref": "common.schema.json#/$defs/id"
               },
               "x": { "type": "number" },
@@ -97,6 +130,447 @@
               "result": {
                 "description": "recovered: the move was redone and the agent moved; undone: the move was dropped (ADR-0001 R6).",
                 "enum": ["recovered", "undone"]
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "task_state" } }, "required": ["kind"] },
+          "then": {
+            "required": ["state", "from"],
+            "properties": {
+              "state": {
+                "description": "The state entered.",
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "from": {
+                "description": "The state left; null when the task started.",
+                "$ref": "#/$defs/id_or_null"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "task_event" } }, "required": ["kind"] },
+          "then": {
+            "required": ["event", "state", "transition"],
+            "properties": {
+              "event": {
+                "description": "What happened: a zone entered or left, a timer that fired, the end of a transition between worlds, or a transition that needs no event.",
+                "$ref": "common.schema.json#/$defs/task_event_name"
+              },
+              "state": {
+                "description": "The state the task was in; null before its first.",
+                "$ref": "#/$defs/id_or_null"
+              },
+              "transition": {
+                "description": "The transition taken, by its index in the state's list for this event, from 0; null if none was.",
+                "anyOf": [{ "$ref": "common.schema.json#/$defs/count" }, { "const": null }]
+              },
+              "cause": {
+                "description": "For enter and exit: as in the zone event. Only crossings with cause move, and exits that an operator caused, are given to the task.",
+                "enum": ["move", "teleport", "world_switch"]
+              },
+              "stale": {
+                "description": "true: a crossing of the same sample that still waited when the task moved the agent elsewhere: logged with its own epoch, the old one, and not given to the task.",
+                "const": true
+              },
+              "due_us": {
+                "description": "When a timer or a transition between worlds was due, on the device clock. The event comes at the first sample whose t_dev_us is at least that.",
+                "$ref": "common.schema.json#/$defs/time_us"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "timer" } }, "required": ["kind"] },
+          "then": { "$ref": "#/$defs/timer" }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "variables" } }, "required": ["kind"] },
+          "then": {
+            "required": ["values"],
+            "properties": {
+              "values": {
+                "description": "The variables that were set, with their values now.",
+                "$ref": "#/$defs/task_values"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "display" } }, "required": ["kind"] },
+          "then": {
+            "required": ["display"],
+            "properties": {
+              "display": {
+                "description": "blank: the screen shows black. on: it shows the world again, unless the other one, the task or the operator, still asks for black (SPEC.md, V5).",
+                "enum": ["blank", "on"]
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "freeze" } }, "required": ["kind"] },
+          "then": {
+            "required": ["freeze"],
+            "properties": {
+              "freeze": {
+                "description": "true: the animal's running moves the agent no more, from the next sample on. false: it does again, unless the other one, the task or the operator, still holds the agent (SPEC.md, V5).",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "reward" } }, "required": ["kind"] },
+          "then": { "$ref": "#/$defs/reward" }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "world_switch" } }, "required": ["kind"] },
+          "then": {
+            "required": ["from", "to", "transition", "due_us"],
+            "properties": {
+              "from": {
+                "description": "The world left.",
+                "$ref": "common.schema.json#/$defs/world"
+              },
+              "to": {
+                "description": "The world the agent is in from the next sample on; the same one again is possible.",
+                "$ref": "common.schema.json#/$defs/world"
+              },
+              "spawn": {
+                "description": "The spawn of the new world it stands on. Absent: it has stayed where it was, by the coordinates of the new world.",
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "transition": { "$ref": "#/$defs/world_transition" },
+              "due_us": {
+                "description": "When the transition ends, on the device clock, unless another switch takes its place; null for a cut.",
+                "anyOf": [{ "$ref": "common.schema.json#/$defs/time_us" }, { "const": null }]
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "trial_start" } }, "required": ["kind"] },
+          "then": {
+            "required": ["trial", "block", "params", "factors", "variables"],
+            "properties": {
+              "trial": { "$ref": "common.schema.json#/$defs/trial" },
+              "block": {
+                "description": "Its block; null for a trial that is not planned.",
+                "$ref": "#/$defs/id_or_null"
+              },
+              "params": {
+                "description": "The parameters of its block.",
+                "$ref": "#/$defs/task_values"
+              },
+              "factors": {
+                "description": "The values drawn or planned for this trial.",
+                "$ref": "#/$defs/task_values"
+              },
+              "variables": {
+                "description": "Every variable of the task, after the reset at the start of the trial.",
+                "$ref": "#/$defs/task_values"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "trial_end" } }, "required": ["kind"] },
+          "then": {
+            "required": ["trial", "block", "outcome", "values"],
+            "properties": {
+              "trial": { "$ref": "common.schema.json#/$defs/trial" },
+              "block": {
+                "description": "Its block; null for a trial that is not planned.",
+                "$ref": "#/$defs/id_or_null"
+              },
+              "outcome": {
+                "description": "The outcome the task gave; null if it started the next trial without ending this one.",
+                "$ref": "#/$defs/id_or_null"
+              },
+              "values": {
+                "description": "What the experiment records of every trial (record.perTrial): its variables as they are at its end, its factors, and the parameters of its block or of the world it took place in; null where the trial has no such value.",
+                "$ref": "#/$defs/task_values"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "trial_ignored" } }, "required": ["kind"] },
+          "then": {
+            "required": ["request", "reason"],
+            "properties": {
+              "request": {
+                "description": "What the task asked for.",
+                "enum": ["start", "end"]
+              },
+              "reason": {
+                "description": "Why nothing changed: no trial is open, or the session is ending.",
+                "$ref": "common.schema.json#/$defs/text"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "task_fault" } }, "required": ["kind"] },
+          "then": {
+            "required": ["message", "state"],
+            "properties": {
+              "message": {
+                "description": "What is wrong in the experiment.",
+                "$ref": "common.schema.json#/$defs/text"
+              },
+              "state": {
+                "description": "The state the task was in; null before its first.",
+                "$ref": "#/$defs/id_or_null"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "task_end" } }, "required": ["kind"] },
+          "then": {
+            "required": ["reason", "trial"],
+            "properties": {
+              "reason": {
+                "description": "endSession: the task's own action. maxTrials, maxDuration, whenBlocksDone: a condition of the experiment's end. stopped: from outside; three-maze's motion worker never sends it, since a session that something else than its task ends has no task_end. fault: the task_fault before it.",
+                "enum": [
+                  "endSession",
+                  "maxTrials",
+                  "maxDuration",
+                  "whenBlocksDone",
+                  "stopped",
+                  "fault"
+                ]
+              },
+              "trial": {
+                "description": "The trial that was still open, if any.",
+                "$ref": "#/$defs/trial_or_null"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "output" } }, "required": ["kind"] },
+          "then": {
+            "required": ["cmd_id", "action", "outcome", "width_us", "commanded_us", "source"],
+            "properties": {
+              "cmd_id": {
+                "description": "Its number in the session; commands.jsonl has the request and the outcome under it.",
+                "$ref": "common.schema.json#/$defs/count"
+              },
+              "action": {
+                "description": "reward, or prime: a flush of the valve's line.",
+                "enum": ["reward", "prime"]
+              },
+              "outcome": {
+                "description": "done; truncated: the valve closed too early, because the session ended or its device did not hold it open; refused, by the limits of the rig file or by the device: it has not opened; failed, unresolved: nobody knows how much water came.",
+                "enum": ["done", "truncated", "refused", "failed", "unresolved"]
+              },
+              "width_us": {
+                "description": "How long the valve was open, as the device or the runtime has measured it; null if nobody has.",
+                "$ref": "#/$defs/duration_or_null"
+              },
+              "commanded_us": {
+                "description": "How long it was to be open; null if nobody could say, as of a volume without a calibration of the valve.",
+                "$ref": "#/$defs/duration_or_null"
+              },
+              "volume_ul": {
+                "description": "How much water came, by the calibration of the valve in the rig file; absent without one.",
+                "type": "number",
+                "minimum": 0
+              },
+              "trial": {
+                "description": "The trial that a reward of the task belongs to; an operator's belongs to none.",
+                "$ref": "common.schema.json#/$defs/trial"
+              },
+              "reason": {
+                "description": "Why, if it is not done, or that it had to wait for the valve.",
+                "$ref": "common.schema.json#/$defs/text"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "trial_void" } }, "required": ["kind"] },
+          "then": {
+            "required": ["trial", "reason"],
+            "properties": {
+              "trial": { "$ref": "common.schema.json#/$defs/trial" },
+              "reason": {
+                "description": "worker_silent: nothing was heard of the motion worker for too long (SPEC.md, B2); samples_silent: no sample came from the ball (S4): in both the animal ran in front of a picture that stood still. picture_lost: the session has lost its picture in it (R5).",
+                "enum": ["worker_silent", "samples_silent", "picture_lost"]
+              },
+              "silent_us": {
+                "description": "How long nothing had been heard when the trial became void; the silence may go on. Absent for picture_lost.",
+                "$ref": "common.schema.json#/$defs/time_us"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "zone",
+                  "fall",
+                  "land",
+                  "teleport_applied",
+                  "seq_gap",
+                  "guard",
+                  "task_state",
+                  "task_event",
+                  "timer",
+                  "variables",
+                  "display",
+                  "freeze",
+                  "reward",
+                  "world_switch",
+                  "trial_start",
+                  "trial_end",
+                  "trial_ignored",
+                  "task_fault",
+                  "task_end",
+                  "trial_void"
+                ]
+              }
+            },
+            "required": ["kind"]
+          },
+          "then": { "properties": { "source": { "enum": ["operator"] } } }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "id_or_null": {
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/id" }, { "const": null }]
+    },
+    "trial_or_null": {
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/trial" }, { "const": null }]
+    },
+    "duration_or_null": {
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/duration_us" }, { "const": null }]
+    },
+    "task_value": {
+      "title": "TaskValue",
+      "description": "The value of a variable, a parameter or a factor. A text is one that the protocol can carry (Text), or empty; null: there is no value.",
+      "anyOf": [
+        { "$ref": "common.schema.json#/$defs/text" },
+        { "const": "" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "const": null }
+      ]
+    },
+    "task_values": {
+      "title": "TaskValues",
+      "description": "Values by the names the experiment file gives them.",
+      "type": "object",
+      "propertyNames": { "$ref": "common.schema.json#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/task_value" }
+    },
+    "timer": {
+      "title": "TaskTimer",
+      "type": "object",
+      "required": ["edge", "timer"],
+      "properties": {
+        "edge": {
+          "description": "start or cancel; that it fired is a task_event.",
+          "enum": ["start", "cancel"]
+        },
+        "timer": {
+          "description": "The timer's id.",
+          "$ref": "common.schema.json#/$defs/id"
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "edge": { "const": "start" } }, "required": ["edge"] },
+          "then": {
+            "required": ["due_us"],
+            "properties": {
+              "due_us": {
+                "description": "When it is due, on the device clock.",
+                "$ref": "common.schema.json#/$defs/time_us"
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "edge": { "const": "cancel" } }, "required": ["edge"] },
+          "then": {
+            "required": ["running"],
+            "properties": {
+              "running": {
+                "description": "false: it was not running, and nothing changed.",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "reward": {
+      "title": "TaskReward",
+      "description": "One reward the task asks the rig for: how long the valve is to be open, or how much is to be given, never both.",
+      "type": "object",
+      "required": ["trial"],
+      "properties": {
+        "trial": {
+          "description": "The trial it belongs to: the open one or, between two trials, the one that ended last; null before the first.",
+          "$ref": "#/$defs/trial_or_null"
+        }
+      },
+      "if": { "properties": { "duration_ms": true }, "required": ["duration_ms"] },
+      "then": {
+        "required": ["duration_ms"],
+        "properties": {
+          "duration_ms": {
+            "description": "Milliseconds.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      },
+      "else": {
+        "required": ["volume_ul"],
+        "properties": {
+          "volume_ul": {
+            "description": "Microlitres.",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        }
+      }
+    },
+    "world_transition": {
+      "title": "WorldTransition",
+      "description": "What is seen of a switch between worlds. The agent is in the new world at once, whatever it is.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "description": "cut: the new world at once. blank: one colour for a while. fade: the old world fades to a colour and the new one out of it.",
+          "enum": ["cut", "blank", "fade"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "enum": ["blank", "fade"] } }, "required": ["type"] },
+          "then": {
+            "required": ["duration_us", "color", "motion"],
+            "properties": {
+              "duration_us": {
+                "description": "How long it lasts, on the device clock.",
+                "$ref": "common.schema.json#/$defs/duration_us"
+              },
+              "color": { "$ref": "common.schema.json#/$defs/color" },
+              "motion": {
+                "description": "freeze: the animal's running does not move the agent until it is over. continue: it does.",
+                "enum": ["freeze", "continue"]
               }
             }
           }

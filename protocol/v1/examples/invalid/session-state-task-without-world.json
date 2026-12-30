@@ -1,0 +1,12 @@
+{
+  "type": "session.state",
+  "t": 520410118,
+  "data": {
+    "state": "running",
+    "session": "2026-10-23T14-03-11Z_m12",
+    "telemetry": {
+      "samples": 2029,
+      "task": { "state": "run", "trial": 4 }
+    }
+  }
+}

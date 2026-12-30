@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 513418802,
+  "id": "op-5",
+  "data": { "action": { "trial": { "end": "stopped_by_hand" } } }
+}

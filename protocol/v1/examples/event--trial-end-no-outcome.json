@@ -1,0 +1,15 @@
+{
+  "type": "event",
+  "t": 61200455,
+  "data": {
+    "kind": "trial_end",
+    "seq": 15001,
+    "epoch": 9,
+    "t_dev_us": 61004000,
+    "world": "open_field",
+    "trial": 7,
+    "block": null,
+    "outcome": null,
+    "values": {}
+  }
+}

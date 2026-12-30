@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 513425020,
+  "id": "op-9",
+  "data": { "action": { "switchWorld": "open_field" } }
+}

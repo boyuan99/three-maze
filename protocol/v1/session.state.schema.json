@@ -26,7 +26,7 @@
           "$ref": "common.schema.json#/$defs/session_id"
         },
         "experiment": {
-          "description": "The experiment's registry id, never a file name.",
+          "description": "The experiment, by the name of its file without .experiment.json. One that is no id (a letter first, then letters, digits, '_', ':' or '-') has 'x_' before it and a '_' in the place of every other character.",
           "$ref": "common.schema.json#/$defs/id"
         },
         "reason": {
@@ -37,7 +37,43 @@
           "description": "The motion device's profile and guarantee level, as welcome gives it to the motion client; sent from armed on, so that monitors show what the session can claim about lost samples (plan item DPR-20).",
           "$ref": "common.schema.json#/$defs/motion_device"
         },
-        "telemetry": { "$ref": "#/$defs/telemetry" }
+        "telemetry": { "$ref": "#/$defs/telemetry" },
+        "states": {
+          "description": "To a monitor: every state that the session has entered, the oldest first.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/entered_state" }
+        },
+        "ended_by": {
+          "description": "To a monitor: who has ended the session, once somebody has. task: the experiment's own task, also by a mistake in it. operator: somebody at a monitor. launcher: the program that started the runtime, or its end. scene: it has gone or its picture stood still (SPEC.md, R5). Absent as well if the session ended by itself, as one that cannot be armed.",
+          "enum": ["task", "operator", "launcher", "scene"]
+        },
+        "scene": {
+          "description": "To a monitor: the window that shows the stimulus. absent: its motion client has not come yet. loading: it is connected. ready: its picture is ready (render.report ready). gone: it has left.",
+          "enum": ["absent", "loading", "ready", "gone"]
+        },
+        "port": {
+          "description": "To a monitor: the serial port of the motion device, for example COM3, if it has one and an id can name it.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "simulated": {
+          "description": "To a monitor: the roles of the rig file whose device is only simulated. With motion no ball is read; with reward no valve opens, and the rewards are recorded as if one did. Absent if every device is a real one.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common.schema.json#/$defs/id" }
+        },
+        "positions": {
+          "description": "To a monitor: where the agent has been since the last telemetry, at most 20 a second, the oldest first (SPEC.md, T3).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/position" }
+        },
+        "events": {
+          "description": "To a monitor: what has happened since it was told last, the oldest first; in its first session.state all that the runtime still has of the session (SPEC.md, T2).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/told_event" }
+        }
       },
       "additionalProperties": false,
       "allOf": [
@@ -68,8 +104,12 @@
           "type": "number",
           "minimum": 0
         },
+        "sample_age_us": {
+          "description": "How long ago the last sample was received; absent before the first.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
         "seq_gaps": {
-          "description": "Sequence gaps (device protocol v1, H3).",
+          "description": "Sequence gaps (device protocol v1, H3); this and samples_lost are absent for a device whose losses nobody can see (completeness received).",
           "$ref": "common.schema.json#/$defs/count"
         },
         "samples_lost": {
@@ -84,20 +124,34 @@
           "description": "Device lines rejected for any other reason.",
           "$ref": "common.schema.json#/$defs/count"
         },
+        "licks": { "$ref": "#/$defs/telemetry_licks" },
         "device_state": {
           "description": "idle: not streaming; streaming: samples arrive; fault: the stream failed.",
           "enum": ["idle", "streaming", "fault"]
+        },
+        "bytes_on_disk": {
+          "description": "How much of the session's tables and logs is on the disk, in bytes.",
+          "$ref": "common.schema.json#/$defs/count"
         },
         "trials": {
           "description": "Trials ended.",
           "$ref": "common.schema.json#/$defs/count"
         },
+        "falls": {
+          "description": "How often the agent has fallen off a floor.",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "distance_cm": {
+          "description": "The way of the agent from pose to pose, without teleports and switches of worlds: path_cm of the session's record.",
+          "type": "number",
+          "minimum": 0
+        },
         "rewards_commanded": {
-          "description": "Reward pulses commanded.",
+          "description": "Rewards that the task or an operator asked for, whatever became of them: one that was refused counts.",
           "$ref": "common.schema.json#/$defs/count"
         },
         "rewards_acknowledged": {
-          "description": "Reward pulses with a done outcome.",
+          "description": "Rewards that were given: of those asked for, the ones whose outcome is done.",
           "$ref": "common.schema.json#/$defs/count"
         },
         "frames": {
@@ -112,7 +166,196 @@
           "description": "The display-based frame-clock check (ADR-0003 1d): pending until its 5 s self-test ends.",
           "enum": ["pending", "pass", "fail"]
         },
-        "pose": { "$ref": "#/$defs/telemetry_pose" }
+        "frame_rate_hz": {
+          "description": "Frames per second as the frame-clock check has measured them last (median_hz); absent before its first result.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "pose": { "$ref": "#/$defs/telemetry_pose" },
+        "pose_age_us": {
+          "description": "How long ago the last pose was received; absent before the first.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "task": { "$ref": "#/$defs/telemetry_task" },
+        "valve": { "$ref": "#/$defs/telemetry_valve" },
+        "water": { "$ref": "#/$defs/telemetry_water" },
+        "water_limits": { "$ref": "#/$defs/telemetry_water_limits" }
+      },
+      "additionalProperties": false
+    },
+    "telemetry_licks": {
+      "title": "TelemetryLicks",
+      "description": "What the lick sensors of the motion device say. Absent if the rig records no licks.",
+      "type": "object",
+      "required": ["count", "level"],
+      "properties": {
+        "count": {
+          "description": "Contacts that have begun, on all lick channels.",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "level": {
+          "description": "1 while there is contact on any of them, else 0.",
+          "enum": [0, 1]
+        }
+      },
+      "additionalProperties": false
+    },
+    "telemetry_task": {
+      "title": "TelemetryTask",
+      "description": "Where the experiment's task is, as its events have told so far (SPEC.md section 10). Absent in a session without a task, and before the first of them.",
+      "type": "object",
+      "required": ["world"],
+      "properties": {
+        "world": {
+          "description": "The world the agent is in: after a switch the new one at once, whatever is still seen of the old.",
+          "$ref": "common.schema.json#/$defs/world"
+        },
+        "state": {
+          "description": "The state the task is in; absent until it has told one.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "trial": {
+          "description": "The trial that is open or, between two trials, the one that ended last; absent before the first.",
+          "$ref": "common.schema.json#/$defs/trial"
+        },
+        "block": {
+          "description": "The block of that trial; absent for a trial that is not planned.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "trial_since_us": {
+          "description": "When the open trial started, on the runtime's clock; absent while none is open.",
+          "$ref": "common.schema.json#/$defs/time_us"
+        },
+        "spawn": {
+          "description": "The spawn on which the agent was put last in this world by the task or by a switch between worlds; absent if it never was: then it began on the spawn start, or this world has come around it.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "variables": {
+          "description": "The task's variables with their values now, as far as it has told them: all of them from the first trial on.",
+          "$ref": "event.schema.json#/$defs/task_values"
+        },
+        "reward": {
+          "description": "The size of the last reward that the task asked for, as its event has it; absent before the first.",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["duration_ms"],
+              "properties": { "duration_ms": { "type": "number", "exclusiveMinimum": 0 } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["volume_ul"],
+              "properties": { "volume_ul": { "type": "number", "exclusiveMinimum": 0 } },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "held_by": {
+          "description": "Who holds the agent, so that the animal's running does not move it; absent if nobody does.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": { "enum": ["operator", "task", "transition"] }
+        },
+        "black_by": {
+          "description": "Who keeps the screen black; absent if nobody does.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "items": { "enum": ["operator", "task"] }
+        }
+      },
+      "additionalProperties": false
+    },
+    "telemetry_valve": {
+      "title": "TelemetryValve",
+      "description": "The rig's valve, also in the final state of a session, after which nobody can close it any more.",
+      "type": "object",
+      "required": ["available"],
+      "properties": {
+        "available": {
+          "description": "Whether the rig has one.",
+          "type": "boolean"
+        },
+        "reason": {
+          "description": "Why not.",
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "open": {
+          "description": "A pulse is being given.",
+          "type": "boolean"
+        },
+        "may_be_open": {
+          "description": "true as long as nobody knows that the valve has closed: somebody has to look at it.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "telemetry_water": {
+      "title": "TelemetryWater",
+      "description": "The rewards that were given so far, those of the task and of an operator, and how much water that was. A flush of the line is not in it. Absent on a rig without a valve.",
+      "type": "object",
+      "required": ["open_us", "rewards", "manual"],
+      "properties": {
+        "open_us": {
+          "description": "How long the valve was open for them, one that was cut short included.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "volume_ul": {
+          "description": "How much water came, by the calibration of the valve in the rig file. Absent without one, and once there was a pulse of which it does not tell that.",
+          "type": "number",
+          "minimum": 0
+        },
+        "rewards": {
+          "description": "Rewards of the task whose outcome is done.",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "manual": {
+          "description": "The same of an operator.",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "unmeasured": {
+          "description": "Of so many of them nobody has measured how long the valve was open: they are in open_us as long as they were asked for. Absent if there is none.",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "refused": {
+          "description": "So many rewards of the task were refused: the valve has not opened for them. Absent if there is none.",
+          "$ref": "common.schema.json#/$defs/count"
+        }
+      },
+      "additionalProperties": false
+    },
+    "telemetry_water_limits": {
+      "title": "TelemetryWaterLimits",
+      "description": "What may still be asked of the valve, by the limits of the rig file (SPEC.md, section 13, Water). Absent on a rig without a valve.",
+      "type": "object",
+      "required": ["longest_us", "gap_us", "most_us", "left_us"],
+      "properties": {
+        "longest_us": {
+          "description": "The longest that a reward may open the valve.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "gap_us": {
+          "description": "So long the valve stays closed between two pulses.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "most_us": {
+          "description": "So long it may be open in the whole session, flushes of the line included.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "left_us": {
+          "description": "How much is left of that, besides what is still to be given.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "volumes_ul": {
+          "description": "The least and the most that a reward in microlitres may be, by the calibration of the valve and the longest pulse. Absent without a calibration that reaches into that.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "number", "minimum": 0 }
+        }
       },
       "additionalProperties": false
     },
@@ -123,9 +366,167 @@
       "required": ["seq", "x", "z", "yaw"],
       "properties": {
         "seq": { "$ref": "common.schema.json#/$defs/seq" },
+        "world": {
+          "description": "The world the pose is in, whose coordinates these are.",
+          "$ref": "common.schema.json#/$defs/world"
+        },
         "x": { "type": "number" },
+        "feet_y": { "type": "number" },
         "z": { "type": "number" },
         "yaw": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "entered_state": {
+      "title": "EnteredState",
+      "type": "object",
+      "required": ["state", "t_us"],
+      "properties": {
+        "state": { "enum": ["configured", "armed", "running", "stopping", "complete", "aborted"] },
+        "t_us": {
+          "description": "When it was entered, on the runtime's clock.",
+          "$ref": "common.schema.json#/$defs/time_us"
+        },
+        "reason": {
+          "description": "Of stopping, who or what has ended the session; of aborted, why.",
+          "$ref": "common.schema.json#/$defs/text"
+        }
+      },
+      "additionalProperties": false
+    },
+    "position": {
+      "title": "Position",
+      "description": "Where the agent was: one of its poses.",
+      "type": "object",
+      "required": ["t_us", "world", "x", "feet_y", "z", "yaw"],
+      "properties": {
+        "t_us": {
+          "description": "When, on the runtime's clock: as far apart as the samples of the poses are on the device clock.",
+          "$ref": "common.schema.json#/$defs/time_us"
+        },
+        "world": { "$ref": "common.schema.json#/$defs/world" },
+        "trial": {
+          "description": "The trial that was open; absent if none was.",
+          "$ref": "common.schema.json#/$defs/trial"
+        },
+        "x": { "type": "number" },
+        "feet_y": { "type": "number" },
+        "z": { "type": "number" },
+        "yaw": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "told_event": {
+      "title": "ToldEvent",
+      "description": "Something that has happened in the session: exactly one of event, request, alarm and warning says what.",
+      "type": "object",
+      "required": ["n", "t_us"],
+      "properties": {
+        "n": {
+          "description": "Its number: 1 for the first that monitors are told of a session, then one more for each.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "t_us": {
+          "description": "When it reached the runtime or happened there, on the runtime's clock.",
+          "$ref": "common.schema.json#/$defs/time_us"
+        },
+        "trial": {
+          "description": "The trial that was open then or, between two trials, the one that had ended last; absent before the first.",
+          "$ref": "common.schema.json#/$defs/trial"
+        },
+        "lasted_us": {
+          "description": "Of a trial_end: how long the trial took, on the device clock.",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "event": {
+          "description": "An event of the motion client, as it came; or, of kind output, what has become of a reward.",
+          "$ref": "event.schema.json#/$defs/data"
+        },
+        "request": { "$ref": "#/$defs/told_request" },
+        "alarm": { "$ref": "#/$defs/told_alarm" },
+        "warning": { "$ref": "#/$defs/told_warning" }
+      },
+      "additionalProperties": false
+    },
+    "told_request": {
+      "title": "ToldRequest",
+      "description": "What an operator asked for, and what became of it, as events.jsonl has it.",
+      "type": "object",
+      "required": ["client", "id", "action", "outcome"],
+      "properties": {
+        "client": {
+          "description": "The monitor that asked, by the client_id of its welcome.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "id": {
+          "description": "The id of its command.",
+          "$ref": "common.schema.json#/$defs/request_id"
+        },
+        "action": { "$ref": "command.schema.json#/$defs/action" },
+        "apply_seq": { "$ref": "common.schema.json#/$defs/seq" },
+        "for_trial": {
+          "description": "The trial that the command was meant for (its trial).",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "waited_us": {
+          "description": "How long it had been on its way when the runtime took it, if that was 0.1 s or more (SPEC.md, O7).",
+          "$ref": "common.schema.json#/$defs/duration_us"
+        },
+        "outcome": { "enum": ["done", "refused", "no_answer"] },
+        "reason": {
+          "description": "Why it was refused, or why nobody knows.",
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "late": {
+          "description": "true: the answer of the motion client came after the monitor had been told no_answer.",
+          "const": true
+        },
+        "seq": {
+          "description": "The sample after which it was done.",
+          "$ref": "common.schema.json#/$defs/seq"
+        }
+      },
+      "additionalProperties": false
+    },
+    "told_alarm": {
+      "title": "ToldAlarm",
+      "description": "An alarm of the session: something that puts its data at risk, or the animal.",
+      "type": "object",
+      "required": ["source", "reason"],
+      "properties": {
+        "source": {
+          "description": "The part of the runtime that raised it, for example link.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "code": {
+          "description": "Which alarm it is, for a program (docs/data-format-v1.md, section 5).",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "reason": {
+          "description": "The same for a person.",
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "about": {
+          "description": "The file, the device or the world that it is about, if it is about one.",
+          "$ref": "common.schema.json#/$defs/text"
+        }
+      },
+      "additionalProperties": false
+    },
+    "told_warning": {
+      "title": "ToldWarning",
+      "description": "A diagnostic message that a device has sent; or, without a device, a warning of the runtime: that an earlier session has crashed.",
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "device": {
+          "description": "Its name in the rig file.",
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "code": { "$ref": "common.schema.json#/$defs/text" },
+        "message": { "$ref": "common.schema.json#/$defs/text" }
       },
       "additionalProperties": false
     }

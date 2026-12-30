@@ -1,0 +1,18 @@
+{
+  "type": "event",
+  "t": 513413021,
+  "data": {
+    "kind": "output",
+    "seq": 2031,
+    "epoch": 3,
+    "t_dev_us": 9124000,
+    "world": "hallway",
+    "source": "operator",
+    "cmd_id": 8,
+    "action": "reward",
+    "outcome": "refused",
+    "width_us": null,
+    "commanded_us": 900000,
+    "reason": "A pulse of 900 ms is too long for this rig, whose valve may be open for 300 ms at a time (safety.reward.maxPulseMs)."
+  }
+}

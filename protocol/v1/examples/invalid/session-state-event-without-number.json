@@ -1,0 +1,9 @@
+{
+  "type": "session.state",
+  "t": 520410118,
+  "data": {
+    "state": "running",
+    "session": "2026-10-23T14-03-11Z_m12",
+    "events": [{ "t_us": 519380110, "alarm": { "source": "link", "reason": "the scene has gone" } }]
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 90440533,
+  "id": "c16",
+  "data": { "action": { "endSession": {} } }
+}

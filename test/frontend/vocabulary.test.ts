@@ -13,10 +13,10 @@ import {
   renderOutputs, VOCABULARY_PATH, type Vocabulary
 } from '../../tools/vocabulary/vocabulary.ts'
 import {
-  ACTION_OPERATIONS, ACTIONS, EVENT_CATEGORIES, FORMER_ACTION_NAMES, FORMER_EVENT_NAMES,
+  ACTION_OPERATIONS, ACTIONS, EVENT_CATEGORIES, EVENT_FORMS, FORMER_ACTION_NAMES, FORMER_EVENT_NAMES,
   IDENTIFIER_PATTERN, PHASE1_ACTIONS, PHASE1_EVENT_CATEGORIES, PHASE1_EVENT_PATTERN,
   RESERVED_ACTIONS, RESERVED_EVENT_CATEGORIES
-} from '../../src/task/vocabulary.generated.ts'
+} from '../../src/experiment/vocabulary.generated.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 // As committed: git may check text files out with CRLF line ends
@@ -79,7 +79,7 @@ describe('budget (ADR-0002, Risk and Validation 4)', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
-  }, 30_000)
+  })
 })
 
 describe('generated files', () => {
@@ -98,22 +98,36 @@ describe('generated files', () => {
     expect(PHASE1_ACTIONS).toEqual(phase(1))
     expect(RESERVED_ACTIONS).toEqual(phase(2))
     expect(EVENT_CATEGORIES).toEqual(v.eventCategories.map(c => c.name))
-    expect([...PHASE1_EVENT_CATEGORIES, ...RESERVED_EVENT_CATEGORIES]).toEqual([...EVENT_CATEGORIES])
+    const categories = (p: 1 | 2) => v.eventCategories.filter(c => c.phase === p).map(c => c.name)
+    expect(PHASE1_EVENT_CATEGORIES).toEqual(categories(1))
+    expect(RESERVED_EVENT_CATEGORIES).toEqual(categories(2))
     for (const [name, { python }] of Object.entries(ACTIONS)) expect(python).toBe(pythonName(name))
   })
 
-  it('give patterns that accept the ids and events of format 1.0 and nothing else', () => {
+  it('say from which version of the format a name is, and that there is one for all but reserved names', () => {
+    const v = vocabularyJson()
+    const since = (e: { phase: 1 | 2, since?: string }) => (e.phase === 1 ? e.since ?? '1.0' : null)
+    for (const a of v.actions) expect(ACTIONS[a.name as keyof typeof ACTIONS].since).toBe(since(a))
+    expect(EVENT_FORMS).toEqual(Object.fromEntries(v.eventCategories.filter(c => c.phase === 1)
+      .map(c => [c.name, { form: c.form, since: since(c) }])))
+    // What ADR-0005's amendment of 2026-12-24 adds, and nothing else
+    const newer = [...v.actions, ...v.eventCategories].filter(e => e.since !== undefined)
+    expect(newer.map(e => [e.name, e.since])).toEqual([['switchWorld', '1.1'], ['world', '1.1']])
+  })
+
+  it('give patterns that accept the ids and events of the format and nothing else', () => {
     const id = new RegExp(IDENTIFIER_PATTERN, 'u')
     for (const good of ['a', 'start', 'endNorth', 'A1_b']) expect(id.test(good), good).toBe(true)
     for (const bad of ['', '1a', '_a', 'a-b', 'a.b', '@a', 'a b', 'é', 'a\n']) {
       expect(id.test(bad), JSON.stringify(bad)).toBe(false)
     }
     const event = new RegExp(PHASE1_EVENT_PATTERN, 'u')
-    for (const good of ['enter:endNorth', 'exit:endSouth', 'timer:iti']) {
+    for (const good of ['enter:endNorth', 'exit:endSouth', 'timer:iti', 'world:switched']) {
       expect(event.test(good), good).toBe(true)
     }
-    // enter:@tag is phase 2 (ADR-0005 F10); input, message and world are reserved categories
-    const bad = ['enter:@reward', 'enter:', 'enter', 'input:lick', 'world:switched', 'zone_enter:a', 'Enter:a']
+    // enter:@tag is phase 2 (ADR-0005 F10); input and message are reserved categories; worlds have one event
+    const bad = ['enter:@reward', 'enter:', 'enter', 'input:lick', 'world:changed', 'world:switched:b', 'world',
+      'zone_enter:a', 'Enter:a']
     for (const e of bad) expect(event.test(e), e).toBe(false)
   })
 })
@@ -122,9 +136,10 @@ describe('names', () => {
   it('follow the backend design (backend-modules.md:74-77) and the merges of ADR-0005 F5', () => {
     expect(EVENT_CATEGORIES).toEqual(['enter', 'exit', 'timer', 'input', 'message', 'world'])
     expect(PHASE1_ACTIONS).toEqual([
-      'reward', 'teleport', 'freeze', 'display', 'timer', 'trial', 'set', 'endSession'
+      'reward', 'teleport', 'freeze', 'display', 'timer', 'trial', 'set', 'endSession', 'switchWorld'
     ])
-    expect(RESERVED_ACTIONS).toEqual(['setGain', 'setCue', 'emit', 'switchWorld'])
+    expect(RESERVED_ACTIONS).toEqual(['setGain', 'setCue', 'emit'])
+    expect(RESERVED_EVENT_CATEGORIES).toEqual(['input', 'message'])
     expect(ACTION_OPERATIONS).toEqual({
       display: ['blank', 'on'], timer: ['start', 'cancel'], trial: ['start', 'end']
     })
@@ -147,8 +162,12 @@ describe('names', () => {
     v.actions[7]!.formerNames = ['reward']
     v.actions[9]!.name = 'setgain'
     v.actions[10]!.name = 'pass'
-    v.actions[11]!.examples = [{ switchWorld: 'B' }]
+    v.actions[10]!.since = '1.2'
+    v.actions[11]!.phase = 2
+    delete v.actions[11]!.since
+    v.eventCategories[1]!.since = '1.0'
     v.eventCategories[2]!.form = 'clock:<timer>'
+    v.eventCategories[5]!.form = 'world:<b> or c'
     const problems = checkVocabulary(v)
     expect(problems).toEqual(expect.arrayContaining([
       expect.stringMatching(/^\/actions\/0\/examples\/0: must be an object with the single key "reward"/),
@@ -159,10 +178,13 @@ describe('names', () => {
       expect.stringMatching(/^\/actions\/7\/formerNames\/0: "reward" is a current name/),
       expect.stringMatching(/^\/actions\/9\/name: "setgain" repeats \/actions\/8\/name/),
       expect.stringMatching(/^\/actions\/10\/name: its Python name "pass" is a Python keyword/),
+      expect.stringMatching(/^\/actions\/10\/since: only a name that the format has can say since when/),
       expect.stringMatching(/^\/actions\/11\/examples: a reserved action has no examples/),
-      expect.stringMatching(/^\/eventCategories\/2\/form: must start with "timer:"/)
+      expect.stringMatching(/^\/eventCategories\/1\/since: must be a version after 1\.0/),
+      expect.stringMatching(/^\/eventCategories\/2\/form: must start with "timer:"/),
+      expect.stringMatching(/^\/eventCategories\/5\/form: after "world:" must come a name in angle brackets/)
     ]))
-    expect(problems).toHaveLength(10)
+    expect(problems).toHaveLength(13)
   })
 })
 
@@ -217,7 +239,8 @@ describe('ADR-0005', () => {
     const problem = (action: unknown) => actionFormProblem(v, action)
     expect(problem({ startTimer: { id: 'iti', duration: 2 } })).toBe('unknown action "startTimer" (now "timer")')
     expect(problem({ jump: {} })).toBe('unknown action "jump"')
-    expect(problem({ switchWorld: { world: 'B' } })).toBe('"switchWorld" is reserved for a later version')
+    expect(problem({ setCue: { cue: 'light' } })).toBe('"setCue" is reserved for a later version')
+    expect(problem({ switchWorld: { world: 'B' } })).toBeNull()
     expect(problem({ trial: 'pause' })).toBe('"pause" is not an operation')
     expect(problem({ freeze: true, display: 'blank' })).toBe('an action is an object with one key')
   })

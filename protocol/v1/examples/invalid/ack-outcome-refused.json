@@ -1,0 +1,6 @@
+{
+  "type": "ack",
+  "t": 513483112,
+  "re": "c11",
+  "data": { "cmd_id": 7, "outcome": "refused", "width_us": null }
+}

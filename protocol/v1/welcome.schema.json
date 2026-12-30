@@ -50,7 +50,7 @@
           "const": 20
         },
         "watchdog_ms": {
-          "description": "The runtime's watchdog acts when no heartbeat from the motion client has arrived for longer than this (ADR-0002, Rig runtime).",
+          "description": "When the runtime has heard nothing of the motion client for longer than this, it closes the valve, and the open trial does not count (SPEC.md B2).",
           "const": 100
         },
         "epoch": {
@@ -62,12 +62,16 @@
           "$ref": "common.schema.json#/$defs/session_id"
         },
         "world": {
-          "description": "The world the session starts in (phase 1: its only world). Required for role motion.",
+          "description": "The world the session starts in; the task may switch to others. Required for role motion.",
           "$ref": "common.schema.json#/$defs/world"
         },
         "device": {
           "description": "The motion device and the guarantees its samples carry. Required for role motion.",
           "$ref": "common.schema.json#/$defs/motion_device"
+        },
+        "operator": {
+          "description": "To a monitor: true if it may operate the session, that is send command; false or absent if it may only look on (SPEC.md section 5, C6).",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,

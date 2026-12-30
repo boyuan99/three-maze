@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://three-maze.example/link/v1/heartbeat.schema.json",
   "title": "HeartbeatMessage",
-  "description": "Both directions, on a timer of period heartbeat_ms (20 ms) from welcome until the connection closes (SPEC.md section 6). The runtime's watchdog listens to the motion client's heartbeats.",
+  "description": "Both directions, on a timer of period heartbeat_ms (20 ms) from welcome until the connection closes (SPEC.md section 6). By them each side knows that the other is there (B2).",
   "type": "object",
   "required": ["type", "t", "data"],
   "properties": {

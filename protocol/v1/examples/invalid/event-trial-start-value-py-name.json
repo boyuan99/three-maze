@@ -1,0 +1,16 @@
+{
+  "type": "event",
+  "t": 1203991,
+  "data": {
+    "kind": "trial_start",
+    "seq": 0,
+    "epoch": 0,
+    "t_dev_us": 1000000,
+    "world": "hallway",
+    "trial": 1,
+    "block": "training",
+    "params": { "rewardMs": 70, "nextWorld": "open_field" },
+    "factors": { "side": "hallway04.py" },
+    "variables": { "laps": 0, "lastChoice": "", "rewarded": false, "delayS": 1.5 }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "type": "event",
+  "t": 9311020,
+  "data": {
+    "kind": "freeze",
+    "seq": 2031,
+    "epoch": 3,
+    "t_dev_us": 9124000,
+    "world": "hallway",
+    "source": "operator",
+    "button": "hold",
+    "freeze": true
+  }
+}

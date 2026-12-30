@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 90420311,
+  "id": "c10",
+  "data": { "action": { "set": { "side": "left", "laps": { "add": 1 }, "rewardMs": { "param": "rewardMs" } } } }
+}

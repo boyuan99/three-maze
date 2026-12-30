@@ -1,0 +1,28 @@
+{
+  "type": "session.state",
+  "t": 520410118,
+  "data": {
+    "state": "running",
+    "session": "2026-10-23T14-03-11Z_m12",
+    "experiment": "linear_track",
+    "device": {
+      "profile": "legacy-v0.3",
+      "completeness": "inferred",
+      "integrity": "parse-only",
+      "seq_source": "host",
+      "time_source": "device",
+      "period_us": 50000,
+      "n_axes": 3
+    },
+    "telemetry": {
+      "samples": 1240,
+      "sample_rate_hz": 20.0,
+      "seq_gaps": 0,
+      "samples_lost": 0,
+      "parse_errors": 0,
+      "licks": { "count": 41, "level": 1 },
+      "device_state": "streaming",
+      "pose": { "seq": 1239, "world": "hallway", "x": -0.42, "z": -69.8, "yaw": 0.07 }
+    }
+  }
+}

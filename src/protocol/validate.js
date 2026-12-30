@@ -12,6 +12,7 @@
 // schemas do not know, as a newer minor version may add them (SPEC.md section 4.4).
 import Ajv2020 from 'ajv/dist/2020.js'
 import ack from '../../protocol/v1/ack.schema.json' with { type: 'json' }
+import command from '../../protocol/v1/command.schema.json' with { type: 'json' }
 import common from '../../protocol/v1/common.schema.json' with { type: 'json' }
 import error from '../../protocol/v1/error.schema.json' with { type: 'json' }
 import event from '../../protocol/v1/event.schema.json' with { type: 'json' }
@@ -37,7 +38,7 @@ import welcome from '../../protocol/v1/welcome.schema.json' with { type: 'json' 
 
 /** Every schema file of protocol/v1; message.schema.json validates a whole message. */
 export const LINK_SCHEMAS = Object.freeze([
-  common, message, hello, welcome, heartbeat, ack, error, sessionState, sampleBatch,
+  common, message, hello, welcome, heartbeat, command, ack, error, sessionState, sampleBatch,
   poseBatch, event, renderReport
 ])
 
@@ -119,12 +120,18 @@ function nonFinite(value, path, out) {
  * @returns {LinkIssue[]}
  */
 function fromAjv(errors) {
-  const anyOfPaths = new Set(errors.filter((e) => e.keyword === 'anyOf').map((e) => e.instancePath))
+  const anyOfPaths = errors.filter((e) => e.keyword === 'anyOf').map((e) => e.instancePath)
+  /**
+   * Of a failed anyOf only the anyOf itself is told, not what each branch said of the value or of its parts
+   * @param {import('ajv').ErrorObject} e
+   */
+  const inBranch = ({ keyword, instancePath: at }) =>
+    anyOfPaths.some((path) => (at === path ? keyword !== 'anyOf' : at.startsWith(`${path}/`)))
   /** @type {LinkIssue[]} */
   const out = []
   for (const e of errors) {
     if (e.keyword === 'if' || e.keyword === 'propertyNames') continue
-    if (e.keyword !== 'anyOf' && anyOfPaths.has(e.instancePath)) continue
+    if (inBranch(e)) continue
     let text = e.message ?? e.keyword
     if (e.keyword === 'additionalProperties') text += ` (${e.params.additionalProperty})`
     if (e.keyword === 'unevaluatedProperties') text += ` (${e.params.unevaluatedProperty})`

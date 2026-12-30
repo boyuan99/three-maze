@@ -1,0 +1,13 @@
+{
+  "type": "event",
+  "t": 61200460,
+  "data": {
+    "kind": "trial_ignored",
+    "seq": 15001,
+    "epoch": 9,
+    "t_dev_us": 61004000,
+    "world": "open_field",
+    "request": "start",
+    "reason": "the session is ending"
+  }
+}

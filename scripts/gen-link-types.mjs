@@ -11,7 +11,9 @@
 // of being turned into a wrong type. Each schema or $defs entry with a `title` becomes a named,
 // exported type. An object whose allOf holds only if/then branches on one property (the
 // discriminator, for example an event's kind) becomes `Base & (A | B | ...)`, one member per set
-// of discriminator values that the same branches apply to.
+// of discriminator values that the same branches apply to. An object whose own if asks whether a
+// property is there, with a then and an else, becomes `Base & (A | B)`: a reward has a duration or
+// a volume.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -22,9 +24,10 @@ export const OUTPUT = join(ROOT, 'src', 'protocol', 'linkTypes.ts')
 
 const KEYWORDS = new Set([
   '$schema', '$id', '$defs', '$ref', '$comment', 'title', 'description', 'type', 'properties',
-  'required', 'additionalProperties', 'unevaluatedProperties', 'propertyNames', 'maxProperties',
+  'required', 'additionalProperties', 'unevaluatedProperties', 'propertyNames', 'minProperties',
+  'maxProperties',
   'items', 'prefixItems', 'minItems', 'maxItems', 'enum', 'const', 'allOf', 'anyOf', 'if', 'then',
-  'pattern', 'minimum', 'maximum', 'exclusiveMinimum', 'minLength', 'maxLength'
+  'else', 'pattern', 'minimum', 'maximum', 'exclusiveMinimum', 'minLength', 'maxLength'
 ])
 const IDENT = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 const WIDTH = 100
@@ -54,7 +57,7 @@ function checkKeywords(node, where) {
     } else if (key === 'allOf' || key === 'anyOf' || key === 'prefixItems') {
       value.forEach((sub, i) => checkKeywords(sub, `${where}/${key}/${i}`))
     } else if (['items', 'additionalProperties', 'unevaluatedProperties', 'propertyNames', 'if',
-      'then'].includes(key)) {
+      'then', 'else'].includes(key)) {
       checkKeywords(value, `${where}/${key}`)
     }
   }
@@ -140,7 +143,9 @@ class Generator {
   /** Emits `export interface` or `export type` for a titled node. */
   declare(node, baseId) {
     const head = doc(node.description, '')
-    if (node.type === 'object' && !node.allOf && !this.isMap(node) && !this.isEmpty(node)) {
+    if (node.type === 'object' && node.if) {
+      this.out.push(head + this.either(node, baseId))
+    } else if (node.type === 'object' && !node.allOf && !this.isMap(node) && !this.isEmpty(node)) {
       this.out.push(`${head}export interface ${node.title} ${this.body(node, baseId, '')}\n`)
     } else if (node.type === 'object' && node.allOf) {
       this.out.push(head + this.discriminated(node, baseId))
@@ -206,12 +211,38 @@ class Generator {
           return `Record<string, ${this.inline(node.additionalProperties ?? true, baseId, indent)}>`
         }
         if (this.isEmpty(node)) return 'Record<string, never>'
-        if (node.allOf) throw new Error('an object with allOf needs a title')
+        if (node.allOf || node.if) throw new Error('an object with allOf or if needs a title')
         return this.body(node, baseId, indent)
       }
       default:
         throw new Error(`no type for schema ${JSON.stringify(node).slice(0, 80)}`)
     }
+  }
+
+  /**
+   * `export type T = TBase & (A | B)` for an object whose if asks whether a property is there: it
+   * has the properties of the then or those of the else, and the type of each says that the others
+   * are absent.
+   */
+  either(node, baseId) {
+    const { if: test, then, else: otherwise, ...own } = node
+    const asked = Object.values(test.properties ?? {})
+    if (own.allOf || !then?.properties || !otherwise?.properties || Object.keys(test).length !== 2
+      || test.required?.length !== asked.length || asked.some((sub) => sub !== true)) {
+      throw new Error(`${node.title}: an if may only ask for properties, with a then and an else`)
+    }
+    const base = `${node.title}Base`
+    this.out.push(`export interface ${base} ${this.body(own, baseId, '')}\n`)
+    const indent = '      '
+    const alternative = (branch, other) => {
+      const required = new Set(branch.required ?? [])
+      const fields = Object.entries(branch.properties)
+        .map(([name, sub]) => this.field(name, sub, !required.has(name), indent, baseId))
+      for (const name of Object.keys(other.properties)) fields.push(`${indent}${key(name)}?: never`)
+      return `  | {\n${fields.join('\n')}\n    }`
+    }
+    return `export type ${node.title} = ${base} & (\n${alternative(then, otherwise)}\n`
+      + `${alternative(otherwise, then)}\n)\n`
   }
 
   /**

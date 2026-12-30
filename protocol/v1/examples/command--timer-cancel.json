@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 513423311,
+  "id": "op-8",
+  "data": { "action": { "timer": { "cancel": "interval" } } }
+}

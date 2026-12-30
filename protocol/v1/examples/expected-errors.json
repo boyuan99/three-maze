@@ -57,6 +57,30 @@
       "why": "a component id with a slash",
       "issues": [{ "path": "/data/versions", "keyword": "pattern" }]
     },
+    "invalid/hello-operator-token-word.json": {
+      "why": "the operator's token is one of 32 hexadecimal digits, not a password",
+      "issues": [{ "path": "/data/operator_token", "keyword": "pattern" }]
+    },
+    "invalid/hello-motion-setting-text.json": {
+      "why": "a setting of the motion core is a number",
+      "issues": [{ "path": "/data/motion/settings/eye_height_cm", "keyword": "type" }]
+    },
+    "invalid/hello-motion-builder-path.json": {
+      "why": "a program has a name; its file is nobody's business",
+      "issues": [{ "path": "/data/motion/colliders/builder", "keyword": "pattern" }]
+    },
+    "invalid/hello-compiled-without-hash.json": {
+      "why": "what ran is known by its hash",
+      "issues": [{ "path": "/data/compiled", "keyword": "required" }]
+    },
+    "invalid/hello-chosen-setting-text.json": {
+      "why": "a setting is a number",
+      "issues": [{ "path": "/data/settings/rewardMs", "keyword": "type" }]
+    },
+    "invalid/hello-seed-fraction.json": {
+      "why": "a seed is a whole number (ADR-0005 F8)",
+      "issues": [{ "path": "/data/compiled/trials/seed", "keyword": "type" }]
+    },
     "invalid/welcome-without-re.json": {
       "why": "welcome answers a hello",
       "issues": [{ "path": "", "keyword": "required" }]
@@ -73,9 +97,17 @@
       "why": "a motion client learns the world it starts in (rule C4)",
       "issues": [{ "path": "/data", "keyword": "required" }]
     },
+    "invalid/welcome-device-profile-file.json": {
+      "why": "a device profile has a name of its own, not that of the file that reads the device",
+      "issues": [{ "path": "/data/device/profile", "keyword": "pattern" }]
+    },
     "invalid/welcome-session-path.json": {
       "why": "a session is a name, not a folder",
       "issues": [{ "path": "/data/session", "keyword": "pattern" }]
+    },
+    "invalid/welcome-operator-token.json": {
+      "why": "welcome says whether the monitor may operate, and never the token",
+      "issues": [{ "path": "/data/operator", "keyword": "type" }]
     },
     "invalid/session-state-experiment-py.json": {
       "why": "no .py names on the wire",
@@ -92,6 +124,30 @@
     "invalid/session-state-telemetry-gain.json": {
       "why": "the v1 path has no gain estimate (ADR-0003 1d)",
       "issues": [{ "path": "/data/telemetry", "keyword": "additionalProperties" }]
+    },
+    "invalid/session-state-task-without-world.json": {
+      "why": "the agent is always in some world",
+      "issues": [{ "path": "/data/telemetry/task", "keyword": "required" }]
+    },
+    "invalid/session-state-task-block-null.json": {
+      "why": "the block of a trial that is not planned is left out",
+      "issues": [{ "path": "/data/telemetry/task/block", "keyword": "type" }]
+    },
+    "invalid/session-state-position-without-world.json": {
+      "why": "a coordinate means nothing without its world",
+      "issues": [{ "path": "/data/positions/0", "keyword": "required" }]
+    },
+    "invalid/session-state-event-without-number.json": {
+      "why": "without its number nobody knows whether an event was told before",
+      "issues": [{ "path": "/data/events/0", "keyword": "required" }]
+    },
+    "invalid/session-state-event-number-0.json": {
+      "why": "events are counted from 1: 0 are those that a monitor has had before the first",
+      "issues": [{ "path": "/data/events/0/n", "keyword": "minimum" }]
+    },
+    "invalid/session-state-alarm-path.json": {
+      "why": "no paths on the wire, in an alarm neither",
+      "issues": [{ "path": "/data/events/0/alarm/reason", "keyword": "pattern" }]
     },
     "invalid/sample-velocity.json": {
       "why": "v0.3's velocity payload: samples carry displacements",
@@ -161,6 +217,98 @@
       "why": "a gap loses at least one sample",
       "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/lost", "keyword": "minimum" }]
     },
+    "invalid/event-source-task.json": {
+      "why": "what the task causes itself has no source",
+      "issues": [{ "path": "/data/source", "keyword": "enum" }]
+    },
+    "invalid/event-zone-cause-switch.json": {
+      "why": "the cause of a switch between worlds is world_switch",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/cause", "keyword": "enum" }]
+    },
+    "invalid/event-task-state-without-from.json": {
+      "why": "a state entered at the start says so with null",
+      "issues": [{ "path": "/data", "keyword": "required" }, { "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-task-event-input.json": {
+      "why": "an event category that the experiment format does not have yet",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/event", "keyword": "pattern" }]
+    },
+    "invalid/event-task-event-zone-path.json": {
+      "why": "the zone of an event is an id, never a path",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/event", "keyword": "pattern" }]
+    },
+    "invalid/event-task-event-stale-false.json": {
+      "why": "stale is there only when it is true",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/stale", "keyword": "const" }]
+    },
+    "invalid/event-timer-start-without-due.json": {
+      "why": "a timer that starts says when it is due",
+      "issues": [{ "path": "/data", "keyword": "required" }, { "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-timer-cancel-with-due.json": {
+      "why": "a field of a timer's start",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-variables-value-list.json": {
+      "why": "a value is a text, a number, a boolean or null",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/values/laps", "keyword": "anyOf" }]
+    },
+    "invalid/event-variables-name-path.json": {
+      "why": "values are named by ids",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/values", "keyword": "pattern" }]
+    },
+    "invalid/event-reward-without-size.json": {
+      "why": "a reward has a duration or a volume",
+      "issues": [{ "path": "/data", "keyword": "required" }, { "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-reward-two-sizes.json": {
+      "why": "a reward has a duration or a volume, never both",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-reward-nothing.json": {
+      "why": "a reward of nothing",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/duration_ms", "keyword": "exclusiveMinimum" }]
+    },
+    "invalid/event-world-switch-color-name.json": {
+      "why": "a colour is #rrggbb",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/transition", "keyword": "unevaluatedProperties" }, { "path": "/data/transition/color", "keyword": "pattern" }]
+    },
+    "invalid/event-world-switch-cut-with-color.json": {
+      "why": "nothing is seen of a cut",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/transition", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-world-switch-fade-without-motion.json": {
+      "why": "a fade says whether the agent moves meanwhile",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/transition", "keyword": "required" }, { "path": "/data/transition", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-trial-zero.json": {
+      "why": "trials are numbered from 1",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/trial", "keyword": "minimum" }]
+    },
+    "invalid/event-trial-start-value-path.json": {
+      "why": "no slash in a text",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/factors/side", "keyword": "anyOf" }]
+    },
+    "invalid/event-trial-start-value-py-name.json": {
+      "why": "no .py names in text",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/factors/side", "keyword": "anyOf" }]
+    },
+    "invalid/event-trial-end-without-outcome.json": {
+      "why": "a trial without an outcome says so with null",
+      "issues": [{ "path": "/data", "keyword": "required" }, { "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-trial-end-outcome-words.json": {
+      "why": "an outcome is a name from the experiment file",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/outcome", "keyword": "anyOf" }]
+    },
+    "invalid/event-task-fault-path.json": {
+      "why": "no file paths in text",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/message", "keyword": "pattern" }]
+    },
+    "invalid/event-task-end-reason.json": {
+      "why": "the reasons have their names in the experiment file",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/reason", "keyword": "enum" }]
+    },
     "invalid/render-clock-gain.json": {
       "why": "the v1 clock check has no gain field (plan item REN-4)",
       "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }]
@@ -176,6 +324,110 @@
     "invalid/render-ready-setting-path.json": {
       "why": "a setting names a constant, never a file",
       "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/settings/envMap", "keyword": "anyOf" }]
+    },
+    "invalid/command-without-id.json": {
+      "why": "a command is a request and needs an id",
+      "issues": [{ "path": "", "keyword": "required" }]
+    },
+    "invalid/command-without-action.json": {
+      "why": "a command names what is to be done",
+      "issues": [{ "path": "/data", "keyword": "required" }]
+    },
+    "invalid/command-two-actions.json": {
+      "why": "one action to a command, so that its one answer is about all of it",
+      "issues": [{ "path": "/data/action", "keyword": "maxProperties" }]
+    },
+    "invalid/command-unknown-action.json": {
+      "why": "an action version 1 does not have",
+      "issues": [{ "path": "/data/action", "keyword": "additionalProperties" }]
+    },
+    "invalid/command-unknown-field.json": {
+      "why": "a field version 1 does not have: what it asks for would not be done",
+      "issues": [{ "path": "/data", "keyword": "additionalProperties" }]
+    },
+    "invalid/command-apply-seq-negative.json": {
+      "why": "samples are numbered from 0",
+      "issues": [{ "path": "/data/apply_seq", "keyword": "minimum" }]
+    },
+    "invalid/command-trial-negative.json": {
+      "why": "trials are numbered from 1, and 0 stands for none yet",
+      "issues": [{ "path": "/data/trial", "keyword": "minimum" }]
+    },
+    "invalid/command-empty-action.json": {
+      "why": "a command says what is to be done",
+      "issues": [{ "path": "/data/action", "keyword": "minProperties" }]
+    },
+    "invalid/command-teleport-path.json": {
+      "why": "a spawn is an id, never a path",
+      "issues": [{ "path": "/data/action/teleport", "keyword": "pattern" }]
+    },
+    "invalid/command-press-words.json": {
+      "why": "a button is pressed by its name in the file, not by what stands on it",
+      "issues": [{ "path": "/data/action/press", "keyword": "pattern" }]
+    },
+    "invalid/command-freeze-number.json": {
+      "why": "freeze is a boolean",
+      "issues": [{ "path": "/data/action/freeze", "keyword": "type" }]
+    },
+    "invalid/command-display-black.json": {
+      "why": "the screen is told blank or on",
+      "issues": [{ "path": "/data/action/display", "keyword": "enum" }]
+    },
+    "invalid/command-note-empty.json": {
+      "why": "a note says something",
+      "issues": [{ "path": "/data/action/note/text", "keyword": "minLength" }]
+    },
+    "invalid/command-note-two-lines.json": {
+      "why": "a note is one line",
+      "issues": [{ "path": "/data/action/note/text", "keyword": "pattern" }]
+    },
+    "invalid/command-note-without-text.json": {
+      "why": "a note has a text",
+      "issues": [{ "path": "/data/action/note", "keyword": "required" }]
+    },
+    "invalid/command-mark-label-words.json": {
+      "why": "the label of a mark is a name; words are for a note",
+      "issues": [{ "path": "/data/action/mark/label", "keyword": "pattern" }]
+    },
+    "invalid/command-end-session-reason.json": {
+      "why": "endSession has no fields, as in an experiment file",
+      "issues": [{ "path": "/data/action/endSession", "keyword": "additionalProperties" }]
+    },
+    "invalid/command-reward-two-sizes.json": {
+      "why": "a reward has a duration or a volume, never both",
+      "issues": [{ "path": "/data/action/reward", "keyword": "anyOf" }]
+    },
+    "invalid/command-reward-nothing.json": {
+      "why": "a reward of nothing",
+      "issues": [{ "path": "/data/action/reward", "keyword": "anyOf" }]
+    },
+    "invalid/command-set-list.json": {
+      "why": "a value is a text, a number or a boolean",
+      "issues": [{ "path": "/data/action/set/laps", "keyword": "anyOf" }]
+    },
+    "invalid/command-set-name-path.json": {
+      "why": "variables are named by ids",
+      "issues": [{ "path": "/data/action/set", "keyword": "pattern" }]
+    },
+    "invalid/command-set-too-many.json": {
+      "why": "a command sets at most 32 variables, so that it is soon read (SPEC.md, C8)",
+      "issues": [{ "path": "/data/action/set", "keyword": "maxProperties" }]
+    },
+    "invalid/command-trial-outcome-words.json": {
+      "why": "an outcome is a name",
+      "issues": [{ "path": "/data/action/trial", "keyword": "anyOf" }]
+    },
+    "invalid/command-timer-without-duration.json": {
+      "why": "a timer that starts runs for some time",
+      "issues": [{ "path": "/data/action/timer", "keyword": "anyOf" }]
+    },
+    "invalid/command-switch-world-transition.json": {
+      "why": "a cut has no duration",
+      "issues": [{ "path": "/data/action/switchWorld", "keyword": "anyOf" }]
+    },
+    "invalid/command-switch-world-keep-progress.json": {
+      "why": "keep is none or pose",
+      "issues": [{ "path": "/data/action/switchWorld", "keyword": "anyOf" }]
     },
     "invalid/error-message-windows-path.json": {
       "why": "no file paths in text",
@@ -206,8 +458,40 @@
       "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/zone", "keyword": "pattern" }]
     },
     "invalid/ack-with-field.json": {
-      "why": "the core subset's ack carries no fields",
+      "why": "a field that an ack does not have",
       "issues": [{ "path": "/data", "keyword": "additionalProperties" }]
+    },
+    "invalid/ack-applied-seq-null.json": {
+      "why": "an ack without a sample leaves the field out",
+      "issues": [{ "path": "/data/applied_seq", "keyword": "type" }]
+    },
+    "invalid/event-output-without-source.json": {
+      "why": "an output says who asked for it",
+      "issues": [{ "path": "/data", "keyword": "required" }, { "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/event-output-outcome-given.json": {
+      "why": "an outcome the protocol does not have",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/outcome", "keyword": "enum" }]
+    },
+    "invalid/event-output-width-float.json": {
+      "why": "a width is in whole microseconds",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/width_us", "keyword": "anyOf" }]
+    },
+    "invalid/event-trial-void-reason-words.json": {
+      "why": "why a trial does not count is one of a few codes",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/reason", "keyword": "enum" }]
+    },
+    "invalid/command-prime-volume.json": {
+      "why": "a flush has a length, not a volume",
+      "issues": [{ "path": "/data/action/prime", "keyword": "additionalProperties" }, { "path": "/data/action/prime", "keyword": "required" }]
+    },
+    "invalid/ack-outcome-refused.json": {
+      "why": "what was refused gets an error, no ack",
+      "issues": [{ "path": "/data/outcome", "keyword": "enum" }]
+    },
+    "invalid/session-state-valve-without-available.json": {
+      "why": "whether there is a valve comes first",
+      "issues": [{ "path": "/data/telemetry/valve", "keyword": "required" }]
     },
     "invalid-text/nan.txt": {
       "why": "NaN is not JSON",
@@ -224,6 +508,14 @@
     "invalid-text/integer-overflow.txt": {
       "why": "a 401-digit integer is an infinite number in JavaScript; Python must refuse it too",
       "issues": [{ "path": "/data/poses/0/x", "keyword": "type" }]
+    },
+    "invalid-text/event-value-nan.txt": {
+      "why": "NaN is not JSON, in a value of the task neither",
+      "issues": [{ "path": "", "keyword": "json" }]
+    },
+    "invalid-text/event-value-overflow.txt": {
+      "why": "a value of the task is a finite number, too",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/values/laps", "keyword": "anyOf" }, { "path": "/data/values/laps", "keyword": "type" }]
     },
     "invalid-text/truncated.txt": {
       "why": "a cut-off frame",

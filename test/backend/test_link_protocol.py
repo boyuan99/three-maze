@@ -63,6 +63,19 @@ def test_valid_examples_cover_every_type_and_kind():
         kinds = {m["data"]["kind"] for m in messages if m["type"] == type_}
         enum = LINK_SCHEMAS[f"{schema}.schema.json"]["$defs"]["data"]["properties"]["kind"]["enum"]
         assert kinds == set(enum)
+    told = [e for m in messages if m["type"] == "session.state" for e in m["data"].get("events", ())]
+    schema = LINK_SCHEMAS["session.state.schema.json"]["$defs"]["told_event"]["properties"]
+    assert {name for e in told for name in e} == set(schema)
+
+
+def test_a_device_profile_may_have_any_name_but_a_file_name():
+    message = json.loads(read("welcome--motion.json"))
+    for name, valid in (("v1", True), ("legacy-v0.3", True), ("lab-treadmill-2", True),
+                        ("b" * 64, True), ("b" * 65, False), ("", False), ("2-balls", False),
+                        ("my ball", False), ("lab/ball", False), ("ball.py", False)):
+        message["data"]["device"]["profile"] = name
+        problems = [] if valid else [{"path": "/data/device/profile", "keyword": "pattern"}]
+        assert pairs(link_errors(message)) == problems, name
 
 
 def test_every_malformed_example_is_listed_and_every_listed_case_exists():
@@ -95,6 +108,13 @@ def test_non_finite_numbers_are_rejected_where_code_built_them():
     pose = json.loads(read("pose.batch.json"))
     pose["data"]["poses"][1]["yaw"] = -math.inf
     assert pairs(link_errors(pose)) == [{"path": "/data/poses/1/yaw", "keyword": "type"}]
+    # ... also where other types than a number would do: the value has none of them
+    task = json.loads(read("event--variables.json"))
+    for number in (math.nan, math.inf, 10 ** 400):
+        task["data"]["values"]["laps"] = number
+        assert pairs(link_errors(task, tolerant=True)) == [
+            {"path": "/data/values/laps", "keyword": "anyOf"},
+            {"path": "/data/values/laps", "keyword": "type"}]
 
 
 def test_nan_and_infinity_in_text_are_not_json():
@@ -172,9 +192,9 @@ def test_heartbeat_gives_at_least_five_beats_per_watchdog_window():
 
 
 def test_core_message_types_stay_within_the_budget_of_12():
-    # ten in the core subset; plan item DPR-05b adds at most two (SPEC.md section 3)
-    assert len(LINK_MESSAGE_TYPES) == 10
-    assert len(LINK_MESSAGE_TYPES) + 2 <= 12
+    # ten in the core subset, and command; the last place is for time.sync (SPEC.md section 3)
+    assert len(LINK_MESSAGE_TYPES) == 11
+    assert len(LINK_MESSAGE_TYPES) + 1 <= 12
     assert {f"{t}.schema.json" for t in LINK_MESSAGE_TYPES} | {
         "common.schema.json", "message.schema.json"} == set(LINK_SCHEMAS)
 
@@ -193,7 +213,7 @@ def walk(node, where):
         for i, sub in enumerate(node.get(key, [])):
             yield from walk(sub, f"{where}/{key}/{i}")
     for key in ("items", "additionalProperties", "unevaluatedProperties", "propertyNames", "if",
-                "then"):
+                "then", "else"):
         if key in node:
             yield from walk(node[key], f"{where}/{key}")
 

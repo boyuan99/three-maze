@@ -1,0 +1,15 @@
+{
+  "type": "event",
+  "t": 34310421,
+  "data": {
+    "kind": "world_switch",
+    "seq": 8278,
+    "epoch": 5,
+    "t_dev_us": 34112000,
+    "world": "hallway",
+    "from": "hallway",
+    "to": "hallway_open",
+    "transition": { "type": "cut" },
+    "due_us": null
+  }
+}

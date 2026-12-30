@@ -208,6 +208,8 @@ X,<cmd_id>,<reason>
 
 How a device times a pulse, and what it does when the host stops sending heartbeats or disappears mid-pulse, is the rig's business (owner, 2026-10-07 and 2026-10-09; ADR-0002, Rig runtime). The host enforces the safety envelope of the rig file (maximum width per pulse, minimum interval, maximum per session) before it sends a `pulse` (ADR-0002, Rig runtime).
 
+The host closes an output, also in the middle of a pulse, with `stop`, which it sends twice in case a line is damaged on its way, and a `hello` right behind it. A device handles its commands in the order in which they come and answers every `hello` (D1), so its `H` line says that the output is off. If none comes within 1 s, nobody knows whether it is, and the session raises an alarm.
+
 ### 4.6 Diagnostics: `E`
 
 ```text
@@ -224,7 +226,7 @@ Host commands are lower-case words, framed as in section 3 (with the checksum) a
 |---|---|
 | `hello` | answer with one `H` line (D1) |
 | `start` | set every running total to 0, set the next `seq` to 0, begin the first window, stream |
-| `stop` | stop streaming; SHOULD answer with `Z` |
+| `stop` | stop streaming, and switch every output off: a pulse that was running ends, and its `A` line has the time at which it did; a stream that ends SHOULD be answered with `Z` |
 | `beat` | heartbeat (rule H7) |
 | `pulse,<cmd_id>,<channel>,<width_us>` | switch output `channel` on for `width_us` µs (uint32), then off; `cmd_id` (uint32) identifies the command in the answer |
 
@@ -262,7 +264,7 @@ What the host does, in order. The times marked *default* are rig-file settings; 
 
 **H7. Heartbeat.** From arming until the session ends, the host MUST send `beat` at least every 100 ms to every device whose hello declares `hb`. *Reason:* the host can neither close a valve nor run any code when its own process is killed or hangs (ADR-0002, Validation 5). A device that watches for missing heartbeats can, and that protection is the rig's (ADR-0002, Rig runtime). The 100 ms period, with a device timeout of at least 300 ms, is the one in the 2026-10 experiment-data design.
 
-**H8. Pulse outcomes.** `cmd_id` MUST be unique within a session, starting at 1 and increasing. For a device that declares `ack=1`, every pulse MUST end in exactly one outcome: done (`A`), refused or failed (`X`), or unresolved, when neither arrives within the pulse width plus the rig file's acknowledgement timeout (proposed default 100 ms). A late `A` after an unresolved outcome is logged and does not change it. *Reason:* see D10. For a device without acknowledgements, the outcome is the command alone (timing class `unreported`, section 8.4).
+**H8. Pulse outcomes.** `cmd_id` MUST be unique within a session, starting at 1 and increasing. For a device that declares `ack=1`, every pulse MUST end in exactly one outcome: done (`A`), refused or failed (`X`), or unresolved, when neither arrives within the pulse width plus the rig file's acknowledgement timeout (`ackTimeoutMs`, default 500 ms: on a busy computer the host itself can stand still for longer than 100 ms). A late `A` after an unresolved outcome is logged and does not change it. *Reason:* see D10. For a device without acknowledgements, the outcome is the command alone (timing class `unreported`, section 8.4).
 
 **H9. Guarantees recorded.** When it arms a session, the host MUST write each device's profile, guarantee flags, completeness and integrity levels, `seq_source` and `time_source` into the session record (section 8.3), MUST set `guarantees.stop_report` when the stream ends (true only if a `Z` line arrived), and MUST NOT report a better level than the one in force. *Reason:* a paper's claim about lost or corrupted samples must name the level of the device that produced the data.
 
@@ -283,6 +285,8 @@ From every accepted sample the host derives one *device sample*. The link protoc
 | `t_host_ns` | session clock at receipt | H1 | H1 |
 
 `C` is the rig file's calibration matrix, 3 rows by `n_axes` columns, in cm per count for the first two rows and radians per count for the third. The host evaluates d_i = Σ_j C_ij · raw_j in IEEE-754 double precision with j ascending, so that every run gives the same bits. Forward is along the heading, left is positive, and dyaw is positive counter-clockwise seen from above (ADR-0001 R1: yaw 0 looks down −Z, left is −X). The calibration also fixes the signs of the sensor axes.
+
+Beside this the host keeps the value of every lick channel at the sample, for the session record: 1 if there was contact at the end of the sample's window, as far as the `L` lines tell, or field 10 of a legacy-v0.3 line (L6). The motion worker does not get it, because no task reacts to licks yet.
 
 Because a device sample carries a displacement, an error in `dt_us` never moves the avatar: the avatar ends up where the counts put it. Time errors affect only time-based quantities: timers, speeds and the display's interpolation.
 
@@ -312,7 +316,7 @@ Completeness follows from `device_seq` and `device_time`; integrity follows from
 | completeness `inferred` | `device_time` without `device_seq` | every sample that reached the host was used exactly once, in arrival order; losses were inferred where the device clock jumped by more than 1.5 declared periods | that no sample was lost: inference assumes the device keeps its declared period, so a loss that coincides with a change of period is missed; the motion of lost samples is missing unless `running_totals` |
 | completeness `received` | neither | every sample that reached the host was used exactly once, in arrival order | anything about samples lost before the host; device timing (times are host receive times) |
 | integrity `crc8` | `checksum` | lines that failed a CRC-8 check were rejected and counted; a corrupted line passes with a probability of about 1 in 256 when the corruption is random | that no corrupted line was used at all |
-| integrity `parse-only` | no `checksum` | lines with the wrong field count or a malformed number were rejected and counted | that no corrupted sample was used |
+| integrity `parse-only` | no `checksum` | lines with the wrong field count, a malformed number or a motion that no animal makes (L2) were rejected and counted | that no corrupted sample was used |
 
 Which levels are acceptable for paper data is a project decision outside this specification; the level actually in force is always recorded. No level says anything about display timing, which the frame log covers.
 
@@ -329,8 +333,10 @@ The host writes, for each device, under `devices.<device key from the rig file>`
 | `integrity` | `crc8`, `parse-only` | section 8.2 |
 | `seq_source` | `device`, `host` | `guarantees.device_seq` |
 | `time_source` | `device`, `host` | `guarantees.device_time` |
-| `counters` | `lines`, `samples`, `seq_gaps`, `samples_lost`, `seq_regressions`, `crc_errors`, `parse_errors`, `overflow`, `unknown`, `dt_mismatch`, `late_events`, `ignored` (legacy only) | H2 to H6, D9 |
+| `quality` | what the stream cannot show, in words; absent if it counts its losses and has a checksum | L7 |
+| `counters` | `lines`, `samples`, `seq_gaps`, `samples_lost`, `seq_regressions`, `crc_errors`, `parse_errors`, `overflow`, `unknown`, `dt_mismatch`, `late_events`; for legacy-v0.3 only `lines`, `samples`, `parse_errors`, `overflow`, `ignored` and, with a clock, `seq_gaps` and `samples_lost`: its lines show nothing of the others, and a 0 would say that there were none | H2 to H6, D9, L2, L5 |
 | `output_timing` | `hardware`, `software`, `unreported` (output devices only) | section 8.4 |
+| `lick_timing` | `edge`, `sample` (devices with lick channels only) | section 8.5 |
 
 Which missing field leads to which record values:
 
@@ -348,9 +354,18 @@ Which missing field leads to which record values:
 
 | `output_timing` | When | What the session can state about a pulse |
 |---|---|---|
-| `hardware` | the output device reports the on and off times it measured on its own clock (a serial device with its `A` lines) | the on and off times the device measured on its own clock; how the device timed the pulse is the rig's |
-| `software` | the host times the pulse itself, as the built-in NI-DAQ analog-output adapter does | the host's times of the on and off writes; the valve line itself is measured only if the rig wires a loopback |
+| `hardware` | the output device reports the on and off times it measured on its own clock (a serial device with its `A` lines), or it is an NI-DAQ card that ends the pulse by its own clock | the on and off times the device measured on its own clock, and how the device timed the pulse is the rig's; of a card, how long its clock makes the pulse, and when the host has started it |
+| `software` | the host times the pulse itself, as the built-in driver for NI-DAQ cards does if the analog output of the card has no clock of its own | the host's times of the on and off writes; the valve line itself is measured only if the rig wires a loopback |
 | `unreported` | a serial output device without acknowledgements (`ack=0`) | the command and its send time only |
+
+### 8.5 Lick timing
+
+| `lick_timing` | When | What the session can state about a lick |
+|---|---|---|
+| `edge` | profile v1: every edge is a line of its own (`L`) with the device time at which it was seen | when contact began and ended, as fine as the device samples its lick sensor |
+| `sample` | profile legacy-v0.3: a value in the line of each sample (L6) | at which sample contact was seen to have begun or ended: up to one sample period after it did. A contact between two samples may be missed |
+
+Whether the licks of a session are recorded, the rig file says (`bindings.lick`, [rig-file-v1.md](../rig-file-v1.md)). A session whose rig file takes them from a device without a lick channel MUST NOT be armed: its record would say that the animal never licked.
 
 ## 9. Rules, reasons and tests
 
@@ -382,8 +397,8 @@ Each rule is checked by tests named after it: `SIM-` tests belong to the referen
 | H7 | `beat` every 100 ms or faster to devices with `hb` | rig-side protection when the host dies | SIM-H7 |
 | H8 | unique `cmd_id`; exactly one outcome per pulse | see D10 | RDR-H8 |
 | H9 | profile, flags and levels in the session record | claims name the level in force | RDR-H9 |
-| L1 | send the rig file's init lines after its delay; discard earlier input | the v0.3 device stays silent until initialised; rig settings live in the rig file | LEG-L1 |
-| L2 | accept the lines v0.3 accepted, except non-finite numbers and a field 0 that is not a clock; count skips and rejects; keep the raw-line log | nothing v0.3 used is lost; without a checksum, only the raw log lets a line be re-examined | LEG-L2 |
+| L1 | send the rig file's init lines after its delay, when the session is armed; discard earlier input | the v0.3 device stays silent until initialised; rig settings live in the rig file | LEG-L1 |
+| L2 | accept the lines v0.3 accepted, except non-finite numbers, a field 0 that is not a clock and a motion that no animal makes; count skips and rejects; keep the raw-line log | nothing v0.3 used is lost; without a checksum, only the raw log lets a line be re-examined | LEG-L2 |
 | L3 | forward = field 8 × k, left = field 7 × k, dyaw = field 9 × y | the avatar moves as v0.3's mapping moved it | LEG-L3 |
 | L4 | host sequence numbers, from 0 per stream | the stream carries no confirmed sample number | LEG-L4 |
 | L5 | field 0 as a µs clock (or the session clock); gaps inferred; clock checked against the period | timers on a device clock where one exists; a wrong clock or period is caught | LEG-L5 |
@@ -396,19 +411,36 @@ The `SIM-` checker is also how a rig builder tests a device: capture its output 
 
 This profile reads the device stream that three-maze v0.3's hallway01, hallway02 and hallway04 experiments read (`experiments/hallway04_experiment.py:329-381`; hallway01 and hallway02 hold copies of the same parser), so that existing rigs keep working without a firmware change. The firmware behind that stream is not in the repository; everything below comes from the code that reads it and from the simulated device in the end-to-end test bench, which models it (`test/e2e/sim/threemaze_sim/teensy.py:1-31`). Facts that only the real device can confirm are listed in section 10.6.
 
-It does not cover the other 13-field stream in the repository, the one started with `START,50,0` by `experiments/standalone_hallway_experiment.py:174` and `experiments/autonomous_hallway_experiment.py:154`, whose fields are two sensors' displacements, surface quality and running totals (`experiments/standalone_hallway_experiment.py:271-321`). Both streams have 13 numeric fields, so nothing in a line tells them apart: the rig file must name the right profile, and the first real-device check confirms the fields with deliberate movements and lick taps.
+It does not cover the other 13-field stream that the lab's Teensy firmware can send, the one started with `START,50,0`, whose fields are two sensors' displacements, surface quality and running totals (section 10.7). Both streams have 13 numeric fields, so nothing in a line tells them apart: the rig file must name the right profile, and the first real-device check confirms the fields with deliberate movements and lick taps ([rig-file-v1.md](../rig-file-v1.md#the-first-session-on-the-rig)). Several lines in a row do tell them apart, once the ball moves, and the adapter then ends the stream (section 10.7).
 
 ### 10.1 Host to device
 
 v0.3 opens the port (115,200 baud, which a native USB serial device such as a Teensy ignores; `hallway04_experiment.py:157`), waits 2 s (`:169`) and sends the line `10000,50,10,1` with LF (`:172-173`). It sends nothing else and stops the stream by closing the port. What the four numbers mean is not documented in the repository; the simulated device reads the second as the sample period in ms and the fourth as a run flag (`teensy.py:6-9`), which is an assumption of the simulator.
 
-**L1. Init lines from the rig file.** The adapter MUST send the rig file's `init_lines` after its `init_delay_ms` (defaults: the single line `10000,50,10,1` and 2,000 ms, as v0.3), discarding everything received before the first init line, and MUST take the init lines, the init delay, the port and the calibration from the rig file only. *Reason:* the v0.3 device stays silent until it receives the init line (`teensy.py:5`), and a rig's settings belong in its rig file.
+**L1. Init lines from the rig file.** The adapter MUST send the rig file's `initLines` after its `initDelayMs` (defaults: the single line `10000,50,10,1` and 2,000 ms, as v0.3), discarding everything received before the first init line, and MUST take the init lines, the init delay, the port and the calibration from the rig file only. *Reason:* the v0.3 device stays silent until it receives the init line (`teensy.py:5`), and a rig's settings belong in its rig file.
+
+The device has no command that starts a stream and none that ends one, so the session sequence of section 6 becomes this:
+
+1. *Arming the session.* Open the port, wait `initDelayMs`, discard what has arrived and send the init lines, once. The device streams from here on. If no line that counts as a sample (L2) arrives within 5 s, or 20 sample periods if these are longer, the session is not armed, and the reason says whether the device was silent or what it sent last. After the first such line it looks on for half a second, as v0.3 waited after the init line: a device that was streaming already may start afresh a little later, and a session that is started by hand begins as soon as it is armed.
+2. *Until the session starts*, the adapter reads the lines by the same rules and only looks at them: none is a sample of the session. What the looking finds, a clock that does not fit the period (L5) or the other stream (section 10.7), refuses the start. A clock that goes backward here is no fault, because the init line may start afresh a device that was streaming already.
+3. *Starting the session.* Nothing is sent. The stream of the session begins with the first line that ends after the start: what has arrived by then belongs to the time before, and a line that is on its way is not cut (its rest could look like a whole line, with a wrong time). Sequence, clock, lick value and counters begin with it, so of the `lines` counted in the session record every one is a sample or stands under its cause.
+4. *Ending it.* The stream ends, and the port is closed.
+
+So the device gets the one line that v0.3 sent it, at the same time after its port was opened, and whatever is wrong with it shows before an animal waits for the session. Whether the real device starts afresh when it gets the line a second time is not known, so the adapter does not rely on it.
 
 ### 10.2 Lines the adapter accepts
 
 v0.3 decodes each line as UTF-8 and strips surrounding white space (`hallway04_experiment.py:266`). It skips a line that contains any of `[CMD]`, `[CONFIG]`, `[INFO]`, `[START]`, `[RUNNING]`, `[STOP]`, `Time(us)`, `Data Header`, `Data Start`, `---` or `===` (`:341-346`), a line that does not start with a digit (`:349`), and a line with fewer than 13 comma-separated fields (`:352-354`); fields after the 13th are ignored. A field that fails to parse skips the line (`:379-381`).
 
-**L2. Same lines as v0.3, never a non-finite number.** Of the lines that arrive after the first init line, the adapter MUST accept exactly the lines v0.3 accepted, with two exceptions: it MUST reject a line in which any number is not finite (`nan` and `inf` parse with Python's `float()`, and v0.3 would have moved the avatar by NaN from then on), and, when field 0 is used as a clock (L5), a line whose field 0 is not an unsigned integer. It MUST count skipped and rejected lines by cause (`ignored` for the skip patterns and non-digit starts, `parse_errors` for the rest) and MUST keep the raw-line log on for every legacy session. *Reason:* no data that v0.3 used is lost; without a checksum, the raw-line log is the only way to re-examine a suspicious line later.
+**L2. Same lines as v0.3, never a non-finite number or a motion that no animal makes.** Of the lines that arrive after the first init line, the adapter MUST accept exactly the lines v0.3 accepted, with three exceptions. It MUST reject a line in which any number is not finite (`nan` and `inf` parse with Python's `float()`, and v0.3 would have moved the avatar by NaN from then on); when field 0 is used as a clock (L5), a line whose field 0 is not an unsigned integer; and a line whose displacement (L3) would be faster than 100 m/s forward or sideways, or than 1,000 rad/s in the turn, over one declared period. It MUST count skipped and rejected lines by cause (`ignored` for the skip patterns and non-digit starts, `parse_errors` for the rest) and MUST keep the raw-line log on for every legacy session. *Reason:* no data that v0.3 used is lost; without a checksum, the raw-line log is the only way to re-examine a suspicious line later.
+
+The 254 bytes of rule F2 do not hold here, because v0.3 had no limit and 13 numbers with every digit of a double take 340: a line may have 4,096 bytes before its CR LF, and a longer one counts as `overflow`. A line that came in two pieces is one line for the adapter (H1), while v0.3 could take the pieces for two lines and lose the sample.
+
+The tests feed the same bytes to v0.3's own parser and to the adapter (`test/backend/runtime/test_legacy_as_v03.py`): the streams of the 57 recorded sessions of `test/backend/hallway_sessions.py`, 21,873 lines, of which both take the same 21,804; and random lines, of which v0.3 takes more only where these three exceptions say so.
+
+The third exception is for lines that no checksum tells from good ones. If the end of a line is lost on the way, what is left of it and the next line are one line, and v0.3 took it: `450000,0,` and `500000,0,16,50000,0,16,50000,0,16,0,0,0,10` make one whose field 8 is 50000. v0.3's limit made 5 cm of that (section 10.4). Without a limit it would be 1,745 cm, through every zone on the way; and where the clock of the next line stands in the place of a count, 209 km after ten minutes, with which the motion worker would be busy for most of an hour (24 s for every 1.7 km on the development PC). The bound is far from what a ball does: with v0.3's factors it is 14,326 counts in a sample of 50 ms, and the largest of the recorded sessions is 500. What such a line has swallowed is lost, and the `gap` of the next sample says so.
+
+Wherever a line of the simulated device is cut, no sample then has counts that the ball has not made. That hangs on the 50000 in its fields 3 and 6, which the real device has yet to confirm (section 10.6). Two things remain, because nothing in such a line shows them: a cut within field 0 makes a time that the next line contradicts, which ends the stream (L5), and one within field 10 a lick value that is none. The raw-line log has the line as it came.
 
 ### 10.3 Fields
 
@@ -434,33 +466,46 @@ v0.3's data files record fields 0, 7, 8 and 10 for each logged row, but not fiel
 
 ### 10.4 Motion
 
-**L3. Mapping.** The adapter MUST derive each sample's displacement as forward = field 8 × k, left = field 7 × k and dyaw = field 9 × y, that is, `C = [[0, k, 0], [k, 0, 0], [0, 0, y]]` applied to `raw = [field 7, field 8, field 9]`, with k (cm per count) and y (radians per count) from the rig file. Defaults are v0.3's: k = 0.0349 (`hallway04_experiment.py:84`; the same in `hallway01_experiment.py:84` and `hallway02_experiment.py:81`, while `hallway_experiment.py:75`, `standalone_hallway_experiment.py:98` and `autonomous_hallway_experiment.py:94` use 0.0364) and y = 0.05 (`:288`). *Reason:* a legacy session then moves the avatar as v0.3's mapping did, sample by sample.
+**L3. Mapping.** The adapter MUST derive each sample's displacement as forward = field 8 × k, left = field 7 × k and dyaw = field 9 × y, that is, `C = [[0, k, 0], [k, 0, 0], [0, 0, y]]` applied to `raw = [field 7, field 8, field 9]`, with k (cm per count) and y (radians per count) from the rig file, whose calibration always states them. v0.3's are k = 0.0349 (`hallway04_experiment.py:84`; the same in `hallway01_experiment.py:84` and `hallway02_experiment.py:81`, while `hallway_experiment.py:75`, `standalone_hallway_experiment.py:98` and `autonomous_hallway_experiment.py:94` of commit 4310070 use 0.0364) and y = 0.05 (`:288`). *Reason:* a legacy session then moves the avatar as v0.3's mapping did, sample by sample.
+
+The same tests compare the motion. Where v0.3's limit did not act, the displacements forward and to the left are at most 9e-16 cm apart on the recorded sessions and 2e-15 cm on 20,000 random lines (the rounding of v0.3's detour over a velocity in the scene), and the turns are the same doubles.
 
 What changes against v0.3, by design, and is recorded with the session:
 
 - **Displacements, not velocities.** v0.3 turned counts into a velocity with an assumed DT of 1/20 s (`:81`, `:532-541`), which the renderer then applied per frame; the adapter passes the displacement itself. Where v0.3's clip did not act, the two agree: v0.3's velocity × DT equals field × k.
-- **No clip.** v0.3 clipped the sideways and forward velocities (fields 7 and 8) to ±100 units/s each (`:80`, `:532-541`), that is, at k = 0.0349 and DT = 1/20 s, beyond about 143 counts per sample; it did not clip the turn (`:552`). The adapter applies no clip: the project owner decided on 2026-10-09 that v1 has no running-speed clamp, since a clamp would make the gain fall below 1 during fast runs, and that each session records the highest speed reached instead (three-maze-notes decision log DEC-035).
+- **No clip.** v0.3 clipped the sideways and forward velocities (fields 7 and 8) to ±100 units/s each (`:80`, `:532-541`), that is, at k = 0.0349 and DT = 1/20 s, beyond about 143 counts per sample; it did not clip the turn (`:552`). The adapter applies no clip: the project owner decided on 2026-10-09 that v1 has no running-speed clamp, since a clamp would make the gain fall below 1 during fast runs, and that each session is to record the highest speed reached instead (`max_speed_cm_per_s` in the `statistics` of `session.json`; three-maze-notes decision log DEC-035). A line that says what no animal does is not slowed down either: it is no sample (L2).
 - **Heading.** v0.3 added each sample's turn to the heading before turning that sample's displacement (`:285-289`, `:545`), and the renderer integrated a second copy of the heading (ADR-0001, Context). The motion core is the only heading integrator and turns each sub-step by the heading at its midpoint (ADR-0001 R1).
 
 ### 10.5 Sequence, time, licks and guarantees
 
-**L4. Host sequence numbers.** The adapter MUST number accepted lines itself: 0 for the first accepted line after the init line, +1 per accepted line, modulo 2³² (`seq_source: host`). *Reason:* the stream carries no sample number; field 12 might, but that is unconfirmed (section 10.6).
+**L4. Host sequence numbers.** The adapter MUST number accepted lines itself: 0 for the first accepted line of the session's stream (section 10.1), +1 per accepted line, modulo 2³² (`seq_source: host`). *Reason:* the stream carries no sample number; field 12 might, but that is unconfirmed (section 10.6).
 
-**L5. Time.** With the rig-file setting `time: "us_clock"` (the default, since v0.3 labels field 0 as microseconds, `:673`), the adapter MUST unwrap field 0, taken modulo 2³², as a uint32 µs clock with rule H6, use the difference to the previous accepted line as the sample's `dt_us` (the declared period for the first line, flagged), and infer a gap wherever that difference exceeds 1.5 declared periods: ⌊(2 · difference + period) / (2 · period)⌋ − 1 samples (the ratio rounded half up in integer arithmetic, so that every language counts the same), recorded in `gap` and counted. It MUST check the clock: when the 100th accepted line arrives, if the median of the 99 differences so far differs from the declared period by more than 5 % (proposed thresholds), it faults the stream. With `time: "none"` it MUST use the session clock at receipt as the time and the declared period as `dt_us`, and infers no gaps. The declared period comes from the rig file (default 50,000 µs: v0.3's DT, `:81`). *Reason:* timers need a device clock wherever one exists, and a mismatch between field 0 and the declared period means one of them is wrong. Half a period of jitter is not a loss.
+**L5. Time.** With the rig-file setting `time: "us_clock"` (the default, since v0.3 labels field 0 as microseconds, `:673`), the adapter MUST unwrap field 0, taken modulo 2³², as a uint32 µs clock with rule H6, use the difference to the previous accepted line as the sample's `dt_us` (the declared period for the first line, flagged), and infer a gap wherever that difference exceeds 1.5 declared periods: ⌊(2 · difference + period) / (2 · period)⌋ − 1 samples (the ratio rounded half up in integer arithmetic, so that every language counts the same), recorded in `gap` and counted. It MUST check the clock: when the 100th accepted line arrives, if the median of the 99 differences so far differs from the declared period by more than 5 % (proposed thresholds), it faults the stream. With `time: "none"` it MUST use the session clock at receipt as the time and the declared period as `dt_us` (flagged as an estimate for every sample), and infers no gaps: it reports none as seen, and the counters leave them out. The declared period comes from the rig file, which MUST state it (`periodUs`; v0.3's DT is 50,000 µs, `:81`), because no line says it. *Reason:* timers need a device clock wherever one exists, and a mismatch between field 0 and the declared period means one of them is wrong. Half a period of jitter is not a loss.
 
-**L6. Licks.** The adapter MUST record field 10 of every accepted line as that sample's lick value, and an onset (value changes from 0 to non-zero) or offset (from non-zero to 0) at that sample's device time; the value before the first accepted line counts as 0. *Reason:* v0.3 logged field 10 as the hardware lick signal (`:672`), and lick measures are part of the planned experiments; the edge time is only as fine as the sample period, unlike v1's `L` lines.
+**L6. Licks.** The adapter MUST record field 10 of every accepted line as that sample's lick value (`lick_0` in `samples.tsv`), and an onset (value changes from 0 to non-zero) or offset (from non-zero to 0) at that sample's device time (`licks.tsv`); the value before the first accepted line counts as 0. Whether a session records licks at all, the rig file says (section 8.5). *Reason:* v0.3 logged field 10 as the hardware lick signal (`:672`), and lick measures are part of the planned experiments; the edge time is only as fine as the sample period, unlike v1's `L` lines.
 
-**L7. Guarantees.** The adapter MUST record `profile: legacy-v0.3` and these flags: `hello: false`, `device_seq: false`, `device_time: true` with `time: "us_clock"` and `false` with `time: "none"`, `window_dt: false`, `checksum: false`, `running_totals: false`, `stop_report: false`. The levels follow from section 8: completeness `inferred` (or `received` with `time: "none"`), integrity `parse-only`. The session's quality summary states "legacy-v0.3: device-side losses only inferred from device time; no checksum" with `time: "us_clock"`, and "legacy-v0.3: device-side losses undetectable; no checksum" with `time: "none"`. *Reason:* rule H9.
+**L7. Guarantees.** The adapter MUST record `profile: legacy-v0.3` and these flags: `hello: false`, `device_seq: false`, `device_time: true` with `time: "us_clock"` and `false` with `time: "none"`, `window_dt: false`, `checksum: false`, `running_totals: false`, `stop_report: false`. The levels follow from section 8: completeness `inferred` (or `received` with `time: "none"`), integrity `parse-only`. The session record says the same in words (`quality`, section 8.3): "legacy-v0.3: device-side losses only inferred from device time; no checksum" with `time: "us_clock"`, and "legacy-v0.3: device-side losses undetectable; no checksum" with `time: "none"`. *Reason:* rule H9.
 
 ### 10.6 Facts to confirm on the real device
 
-These come from the repository's code and its simulator, not from the device. The first real-device check measures them; until then the adapter relies only on what v0.3 relied on (fields 0, 7, 8, 9, 10).
+These come from the repository's code and its simulator, not from the device. The first real-device check measures them ([rig-file-v1.md](../rig-file-v1.md#the-first-session-on-the-rig) says how, step by step); until then the adapter relies only on what v0.3 relied on (fields 0, 7, 8, 9, 10).
 
 - Whether field 0 is a microsecond clock, how wide it is (the 2³² wrap is assumed) and the real sample period.
 - Whether fields 3 and 6 are window lengths, and what fields 1, 2, 4, 5 and 11 mean.
 - Whether field 12 increases by exactly 1 per sample. If it does, a later version of this profile may use it as a device sequence number.
 - That fields 7, 8 and 9 are integers (the simulated device sends integers; v0.3 parses floats).
 - The signs of fields 7 to 9, with deliberate movements, and field 10, with lick taps.
+
+### 10.7 The stream started with `START,50,0` (non-normative)
+
+No profile reads this stream. All that is known of it comes from a v0.3 experiment, `experiments/standalone_hallway_experiment.py` at commit 4310070 (`git show 4310070:experiments/standalone_hallway_experiment.py`):
+
+- **Commands.** The line `START,50,0` with LF starts it (`:174`), the line `STOP` with LF stops it (`:617`). The two numbers are the sample period in ms and the duration in s, 0 for no end (`experiments/autonomous_hallway_experiment.py:152-154`, same commit).
+- **Fields** (`:276`): `Time(us),A_X,A_Y,A_SQUAL,A_Surface,B_X,B_Y,B_SQUAL,B_Surface,TotalA_X,TotalA_Y,TotalB_X,TotalB_Y`. For each of the two sensors A and B these are the displacement, the surface quality and whether the sensor is on a surface; the running totals of both follow.
+- **Motion.** The experiment took the mean of the sensors for x and for y, and half their difference in x for the turn, (A_X − B_X) / 2 (`:313-315`), at 0.0364 units per count and 0.05 rad per count (`:98-99`). Positive y is forward and a positive turn counter-clockwise from above, as in section 10.3, but positive x is to the right (`:463-464`), where field 7 there is to the left.
+- **Skipped lines** (`:282-295`): those that section 10.2 lists.
+
+Read as legacy-v0.3, its surface quality would move the avatar sideways and its running totals would turn it, with the ball at rest. So the adapter looks for what only this stream has: from one line to the next, its fields 9 to 12 go on by exactly its fields 1, 2, 5 and 6. When that has held in 10 lines in a row in which field 1, 2 or 5 is not 0, the stream is faulted, and the reason names this section's stream. In the stream of section 10.3 those steps are the change of the turn and of the lick value, which do not follow the sensors for 10 lines; and lines at rest are not counted, since there everything stays as it is in both.
 
 ## 11. Golden lines
 
@@ -533,7 +578,7 @@ For the device above (`n_axes` 4):
 
 ### 11.3 legacy-v0.3
 
-Rig-file defaults: k = 0.0349 cm per count, y = 0.05 rad per count, period 50,000 µs, `time: "us_clock"`. Accepted lines, in order, as the first lines after the init line:
+The rig file has v0.3's values: k = 0.0349 cm per count, y = 0.05 rad per count, period 50,000 µs, `time: "us_clock"`. Accepted lines, in order, as the first lines of a stream:
 
 | Line | Result |
 |---|---|
@@ -545,6 +590,16 @@ Rig-file defaults: k = 0.0349 cm per count, y = 0.05 rad per count, period 50,00
 
 The values in centimetres and radians are the products in IEEE-754 double precision (for example −3 × 0.05 is −0.15000000000000002); tests compare the products, not the rounded decimals shown here.
 
+Pairs of lines that follow each other in the middle of a stream; what is given is the result of the second:
+
+| Lines | Result |
+|---|---|
+| `4294920000,0,16,50000,0,16,50000,0,16,0,0,0,41` and `2704,0,16,50000,0,16,50000,0,16,0,0,0,42` | dt_us 50000 across the wrap of the clock (t_dev_us = previous + 50000), gap 0 |
+| `500000,0,16,50000,0,16,50000,0,16,0,0,0,10` and `575000,0,0.25,50000,0,0.25,50000,-0.5,0.25,0,0,0,11` | dt_us 75000, gap 0: 1.5 periods are no loss yet; raw [−0.5, 0.25, 0]: a count that is no whole number stays as it was parsed |
+| `500000,0,16,50000,0,16,50000,0,16,0,0,0,10` and `575001,0,16,50000,0,16,50000,0,16,0,0,0,11` | dt_us 75001, gap 1 |
+| `500000,0,16,50000,0,16,50000,0,16,0,0,0,10` and `500000,0,16,50000,0,16,50000,0,16,0,0,0,11` | fault: the clock has not gone on (H6) |
+| `500000,0,16,50000,0,16,50000,0,16,0,0,0,10` and `50000,0,16,50000,0,16,50000,0,16,0,0,0,1` | fault: the clock went backward, the device has started afresh (H6) |
+
 Skipped or rejected:
 
 | Line | Counted as | Why |
@@ -554,7 +609,9 @@ Skipped or rejected:
 | `-50000,0,16,50000,0,16,50000,0,16,0,0,0,1` | `ignored` | does not start with a digit, as v0.3 |
 | `350000,0,16,50000,0,16,50000,0,16,0,1,0` | `parse_errors` | 12 fields, as v0.3 |
 | `400000,0,16,50000,0,16,50000,nan,16,0,1,0,8` | `parse_errors` | not finite (v0.3 accepted it) |
+| `400000.5,0,16,50000,0,16,50000,0,16,0,1,0,8` | `parse_errors` | field 0 is a clock here and no whole number of microseconds (v0.3 accepted it) |
 | `400000,0,16,50000,0,16,50000,0,16,0,1.0,0,8` | `parse_errors` | field 10 is not an integer, as v0.3 (`int()`) |
+| `450000,0,500000,0,16,50000,0,16,50000,0,16,0,0,0,10` | `parse_errors` | two lines in one, as the end of the first is lost: 1,745 cm in 50 ms (v0.3 accepted it, for 5 cm) |
 
 ## 12. Notes for device builders (non-normative)
 
@@ -576,7 +633,7 @@ The version in the hello is `<major>.<minor>`. A minor version only adds optiona
 - [ADR-0001](../adr/0001-player-mover.md): Context (v0.3's gain g = (rAF rate / 60) · (T_dev / 50 ms)); Terms; R1 (samples in seq order, each once; device dt; yaw convention).
 - [ADR-0002](../adr/0002-task-engine-location.md): Motion worker; Clock and order (timers on device time; non-motion inputs per sample with their dispatch seq); Rig runtime (safety envelope; protection against the runtime dying is rig-side); Gaps; Validation 5.
 - `experiments/hallway04_experiment.py` at b96ad72: `:80-84` (clip, DT, cm per count), `:157`, `:169-173` (baud rate, init delay and line), `:266` (decoding), `:285-289` (heading before displacement), `:329-381` (parser; skip rules `:341-354`, fields `:358-374`), `:525-561` (velocity mapping), `:661-674` (data row).
-- `experiments/standalone_hallway_experiment.py:174`, `:271-321` and `experiments/autonomous_hallway_experiment.py:154` (the other 13-field stream).
+- `experiments/standalone_hallway_experiment.py` and `experiments/autonomous_hallway_experiment.py` at 4310070 (the other 13-field stream: section 10.7).
 - `test/e2e/sim/threemaze_sim/teensy.py:1-31`, `:171` and `test/e2e/sim/threemaze_sim/config.py:14-18` (the simulated v0.3 device).
 - 2026-10 design review, outside the repository: the motion-core design (serial reader thread with CRC-8 and uint32 unwrapping; `Serial.send_now()`) and the experiment-data design (sample and event lines with a `*CC` checksum, a 100 ms heartbeat with a 300 ms device timeout, device-measured pulse acknowledgements). This specification departs from both in two places: counts are running totals instead of per-window counts (D6), and lick and frame-clock data are separate event lines instead of fields of every sample (section 4.4).
 - CRC-8/SMBUS parameters: the "Catalogue of parametrised CRC algorithms" (reveng.sourceforge.io/crc-catalogue); check value 0xF4 verified with the reference code above.

@@ -1,0 +1,12 @@
+{
+  "type": "event",
+  "t": 9310427,
+  "data": {
+    "kind": "freeze",
+    "seq": 2028,
+    "epoch": 4,
+    "t_dev_us": 9112000,
+    "world": "open_field",
+    "freeze": true
+  }
+}
