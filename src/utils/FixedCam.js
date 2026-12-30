@@ -11,24 +11,24 @@ export class FixedCam {
 
         scene.add(this.yaw);
 
-        // Only add mouse controls if not disabled
+        // Only add mouse controls if not disabled. Aborting options.signal removes them
         if (!options.disableMouseControl) {
-            renderer.domElement.addEventListener('mousemove', this.onDocumentMouseMove);
+            renderer.domElement.addEventListener('mousemove', this.onDocumentMouseMove, { signal: options.signal });
 
             document.addEventListener('pointerlockchange', () => {
                 if (document.pointerLockElement === renderer.domElement) {
                     console.log("Pointer lock enabled");
-                    renderer.domElement.addEventListener('mousemove', this.onDocumentMouseMove);
+                    renderer.domElement.addEventListener('mousemove', this.onDocumentMouseMove, { signal: options.signal });
                 } else {
                     console.log("Pointer lock disabled");
                     renderer.domElement.removeEventListener('mousemove', this.onDocumentMouseMove);
                 }
-            });
+            }, { signal: options.signal });
 
             // Request pointer lock on click
             renderer.domElement.addEventListener('click', () => {
                 renderer.domElement.requestPointerLock();
-            });
+            }, { signal: options.signal });
         }
     }
 

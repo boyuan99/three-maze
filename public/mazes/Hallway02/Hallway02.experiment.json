@@ -1,0 +1,43 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.0",
+  "meta": {
+    "title": "Hallway Scene V3",
+    "description": "A long hallway with physics-based player controls, wider layout, and falling features"
+  },
+  "units": { "length": "cm" },
+  "worlds": {
+    "hallwaySceneV3": {
+      "fall": "gravity",
+      "environment": {
+        "skybox": { "image": "assets/evening_road_01_puresky_1k.exr", "lighting": true }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 0.6 },
+        { "type": "directional", "intensity": 1, "position": [10, 20, 10], "castShadow": true },
+        { "type": "point", "intensity": 1, "position": [0, 5, 0], "distance": 50, "decay": 2 }
+      ],
+      "textures": { "chessPattern": { "image": "assets/Chess_Pattern.jpg", "period": [100, 100] } },
+      "materials": {
+        "chessPattern": { "shading": "standard", "texture": "chessPattern", "roughness": 0.8 },
+        "blueFloor": { "shading": "standard", "color": "#0000ff", "roughness": 0.7, "metalness": 0.2 }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "mainFloor", "size": [40, 1, 140], "position": [0, -0.5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "frontBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, 85],
+          "material": "blueFloor"
+        },
+        {
+          "type": "box", "id": "backBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, -85],
+          "material": "blueFloor"
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } }
+    }
+  },
+  "initialWorld": "hallwaySceneV3"
+}

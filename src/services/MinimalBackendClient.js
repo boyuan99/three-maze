@@ -1,42 +1,52 @@
 /**
  * MinimalBackendClient - Thin WebSocket client for Python backend
  *
- * A minimal "thin client" that only handles:
- * - WebSocket connection management
- * - Message sending/receiving
- * - Python experiment registration
- *
  * All hardware control and experiment logic is handled by Python experiments.
- * JavaScript only receives state updates and renders the visualization.
+ *
+ * A lost connection stays lost, because the backend ends the experiment of a window that is gone.
+ * With the option keepAlive the client pings the backend, and connects again every second until it
+ * succeeds. It emits 'connection_lost'; the backend's answer to a new connection is 'connected'.
+ *
+ * The error of a request that fails says in its `code` what became of it:
+ *   NOT_SENT  it never left this page
+ *   CLOSED    the connection closed before the answer: the backend may have done it
+ *   TIMEOUT   no answer yet. One that comes after all is an event, whose handler gets `error.requestId`
+ *             as its second argument
+ *   another   the code of the backend's error, if that has one. Most have only words, in `message`
  *
  * Usage:
  *   const backend = new MinimalBackendClient();
  *   await backend.connect();
  *
- *   // Register Python experiment (Python does everything!)
- *   await backend.registerExperiment('hallway02', {
- *     port: 'COM5',
- *     baudRate: 115200,
- *     trialEndY: 70
- *   });
+ *   // Listen for what the experiment sends
+ *   backend.on('serial_data', ({ velocity, deltaTheta }) => movePlayer(velocity, deltaTheta));
  *
- *   // Listen for state updates
- *   backend.on('experiment_state', (state) => {
- *     // Just update rendering
- *     updatePlayer(state.player.position);
- *     updateUI(state.experiment);
- *   });
+ *   // Start an experiment. Opening its serial port may take longer than the default time limit
+ *   await backend.request('experiment_register', {
+ *     filename: 'hallway02_experiment.py',
+ *     config: {}
+ *   }, 30000);
  *
  *   // Cleanup
- *   await backend.unregisterExperiment('hallway02');
+ *   backend.send('experiment_unregister');
  *   await backend.disconnect();
  */
 
 const WS_OPEN = 1;  // WebSocket.OPEN
+const KEEP_ALIVE_MS = 1000;  // between two pings, and before connecting again
+const MAX_UNANSWERED_PINGS = 5;
+
+const requestError = (message, { code, requestId }) => Object.assign(new Error(message), { code, requestId });
 
 export class MinimalBackendClient {
-  constructor(url = null) {
+  /**
+   * @param {string | null} [url] - Without one, Electron says the port
+   * @param {{ keepAlive?: boolean }} [options]
+   */
+  constructor(url = null, { keepAlive = false } = {}) {
     this.url = url; // Will be set dynamically if null
+    this.asksForPort = !url;
+    this.ended = false; // by disconnect()
     this.ws = null;
     this.connected = false;
     this.requestId = 0;
@@ -52,6 +62,11 @@ export class MinimalBackendClient {
 
     // Logging
     this.debug = false; // Set to true for debug logs
+
+    this.keepAlive = keepAlive;
+    this.keepAliveTimer = null;  // for the next ping, or for connecting again
+    this.unansweredPings = 0;
+    this.on('pong', () => { this.unansweredPings = 0; });
   }
 
   // =========================================================================
@@ -63,8 +78,10 @@ export class MinimalBackendClient {
    * @returns {Promise<void>}
    */
   async connect() {
-    // If URL not provided, get WebSocket port from Electron
-    if (!this.url) {
+    this.ended = false;
+    // If URL not provided, get WebSocket port from Electron, each time: a backend that was started
+    // again may have another port
+    if (this.asksForPort) {
       try {
         const port = await window.electron.getWsPort();
         this.url = `ws://localhost:${port}`;
@@ -73,6 +90,7 @@ export class MinimalBackendClient {
         this.error('Failed to get WebSocket port from Electron, using default 8765');
         this.url = 'ws://localhost:8765';
       }
+      if (this.ended) throw new Error('Disconnected');
     }
 
     return new Promise((resolve, reject) => {
@@ -84,6 +102,7 @@ export class MinimalBackendClient {
         this.ws.onopen = () => {
           this.log('WebSocket connected');
           this.connected = true;
+          if (this.keepAlive) this.startPings();
 
           // Send initial connection message
           this.send('connect', {
@@ -113,9 +132,11 @@ export class MinimalBackendClient {
           // Reject all pending requests
           for (const [id, request] of this.pendingRequests.entries()) {
             clearTimeout(request.timeout);
-            request.reject(new Error('Connection closed'));
+            request.reject(requestError('Connection closed', { code: 'CLOSED' }));
           }
           this.pendingRequests.clear();
+
+          if (this.keepAlive) this.connectAgain();
         };
 
       } catch (error) {
@@ -124,13 +145,34 @@ export class MinimalBackendClient {
     });
   }
 
+  startPings() {
+    this.unansweredPings = 0;
+    this.keepAliveTimer = setInterval(() => {
+      // The backend answers in order, so a ping would wait behind a request, which has its own time limit
+      if (this.pendingRequests.size) return;
+      if (this.unansweredPings++ < MAX_UNANSWERED_PINGS) this.send('ping');
+      else this.ws.close();
+    }, KEEP_ALIVE_MS);
+  }
+
+  connectAgain() {
+    clearInterval(this.keepAliveTimer);
+    this.keepAliveTimer = setTimeout(() => this.connect().catch(() => {}), KEEP_ALIVE_MS);
+    this.emit('connection_lost');
+  }
+
   /**
    * Disconnect from the Python backend
    * @returns {Promise<void>}
    */
   disconnect() {
+    this.ended = true;
+    this.keepAlive = false;
+    clearTimeout(this.keepAliveTimer);
+
     return new Promise((resolve) => {
       if (!this.ws || !this.connected) {
+        this.ws?.close();  // it may still be connecting
         resolve();
         return;
       }
@@ -174,7 +216,7 @@ export class MinimalBackendClient {
 
         // Check for errors
         if (type === 'error' || type.endsWith('_error')) {
-          request.reject(new Error(data.error || data.message || 'Unknown error'));
+          request.reject(requestError(data.error || data.message || 'Unknown error', { code: data.code }));
         } else {
           request.resolve(data);
         }
@@ -182,7 +224,7 @@ export class MinimalBackendClient {
       }
 
       // Handle event (broadcast to all handlers)
-      this.emit(type, data);
+      this.emit(type, data, requestId);
 
     } catch (error) {
       this.error('Error handling message:', error);
@@ -226,11 +268,11 @@ export class MinimalBackendClient {
   request(type, data = {}, timeoutMs = this.requestTimeout) {
     return new Promise((resolve, reject) => {
       if (!this.connected || !this.ws) {
-        reject(new Error('Not connected to backend'));
+        reject(requestError('Not connected to backend', { code: 'NOT_SENT' }));
         return;
       }
       if (this.ws.readyState !== WS_OPEN) {  // closing: see send()
-        reject(new Error('Connection closed'));
+        reject(requestError('Connection closed', { code: 'NOT_SENT' }));
         return;
       }
 
@@ -240,9 +282,8 @@ export class MinimalBackendClient {
       const timeout = setTimeout(() => {
         if (this.pendingRequests.has(requestId)) {
           this.pendingRequests.delete(requestId);
-          const error = new Error(`Request timeout: ${type}`);
-          error.code = 'TIMEOUT';  // the backend may still handle the request later
-          reject(error);
+          // The backend may still handle the request later
+          reject(requestError(`Request timeout: ${type}`, { code: 'TIMEOUT', requestId }));
         }
       }, timeoutMs);
 
@@ -293,97 +334,19 @@ export class MinimalBackendClient {
    * Emit an event to all registered handlers
    * @param {string} eventType - Event type
    * @param {Object} data - Event data
+   * @param {number} [requestId] - Of the request that it answers, if that no longer waits
    */
-  emit(eventType, data) {
+  emit(eventType, data, requestId) {
     if (!this.eventHandlers.has(eventType)) return;
 
     const handlers = this.eventHandlers.get(eventType);
     for (const handler of handlers) {
       try {
-        handler(data);
+        handler(data, requestId);
       } catch (error) {
         this.error('Error in event handler:', error);
       }
     }
-  }
-
-  // =========================================================================
-  // EXPERIMENT CONTROL (Minimal)
-  // =========================================================================
-
-  /**
-   * Register a Python experiment
-   * The Python experiment will initialize its own hardware and manage state.
-   *
-   * @param {string} experimentId - Experiment ID (for backward compatibility)
-   * @param {Object} config - Experiment configuration (may include 'filename' for dynamic loading)
-   * @returns {Promise<Object>} Initial state from experiment
-   */
-  async registerExperiment(experimentId, config = {}) {
-    this.log('Registering experiment:', config.filename || experimentId);
-
-    const response = await this.request('experiment_register', {
-      experimentId,
-      filename: config.filename,  // NEW: Send filename for dynamic loading
-      config
-    });
-
-    this.log('Experiment registered:', config.filename || experimentId, `(mode: ${response.hardwareMode})`);
-
-    return response;
-  }
-
-  /**
-   * Unregister the active Python experiment
-   * The Python experiment will clean up its own hardware.
-   *
-   * @param {string} experimentId - Experiment ID
-   * @returns {Promise<Object>} Final summary from experiment
-   */
-  async unregisterExperiment(experimentId) {
-    this.log('Unregistering experiment:', experimentId);
-
-    const response = await this.request('experiment_unregister', {
-      experimentId
-    });
-
-    this.log('Experiment unregistered:', experimentId);
-
-    return response;
-  }
-
-  /**
-   * List available Python experiments
-   * @returns {Promise<Array>} List of available experiments
-   */
-  async listExperiments() {
-    const response = await this.request('experiment_list', {});
-    return response.experiments || [];
-  }
-
-  // =========================================================================
-  // DEBUGGING (Optional)
-  // =========================================================================
-
-  /**
-   * Get backend status (for debugging)
-   * @returns {Promise<Object>} Backend status
-   */
-  async getStatus() {
-    return await this.request('status_request', {});
-  }
-
-  /**
-   * Manual water delivery (for testing only)
-   * Note: In production, water delivery should be handled by Python experiments.
-   *
-   * @param {number} amount - Number of pulses
-   * @param {number} duration - Pulse duration in ms
-   * @returns {Promise<Object>} Delivery result
-   */
-  async testWater(amount = 1, duration = 25) {
-    this.log('Testing water delivery:', amount, 'pulses');
-    return await this.request('water_deliver', { amount, duration });
   }
 
   // =========================================================================
@@ -400,5 +363,3 @@ export class MinimalBackendClient {
     console.error('[MinimalBackendClient]', ...args);
   }
 }
-
-export default MinimalBackendClient;

@@ -5,7 +5,7 @@
 </template>
 
 <script>
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onBeforeUnmount, ref } from 'vue'
 import { DemoWorld01 } from '../../worlds/DemoWorld01.js'
 
 export default {
@@ -19,7 +19,7 @@ export default {
       world.init()
     })
 
-    onUnmounted(() => {
+    onBeforeUnmount(() => {
       if (world) {
         world.dispose()
       }
