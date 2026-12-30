@@ -1,11 +1,12 @@
 // The v1 experiment scene's main thread (plan item MOT-12; ADR-0003 1a, 1c): it loads the scene,
-// starts the motion worker with the collider manifest and the link's URL, gives the render host its
-// canvas and content once the worker is welcomed, and joins the two with the render port. From then
-// on the main thread only renders: the worker owns the sample socket, applies every sample and posts
-// the stamped poses and render-state changes the host draws (src/motion/README.md). No Rapier, no
-// world.step, no setLinvel, no serialData slot and no position_update here or in what this module
-// loads (test/frontend/scenes/v1Scene.test.ts); ExperimentScene.vue is the Vue shell around it, with
-// the error screen.
+// starts the motion worker with the colliders, the experiment's task and the link's URL, gives the
+// render host its canvas and content once the worker is welcomed, and joins the two with the render
+// port. From then on the main thread only renders: the worker owns the sample socket, applies every
+// sample, runs the task on it and posts the stamped poses and render-state changes the host draws,
+// a change of worlds among them (src/motion/README.md). No Rapier, no world.step, no setLinvel, no
+// task, no serialData slot and no position_update here or in what this module loads
+// (test/frontend/scenes/v1Scene.test.ts); ExperimentScene.vue is the Vue shell around it, with the
+// screen that says how it ended (./endScreen.ts).
 //
 // The render host is created when the worker reports `running`: how it presents the poses
 // (src/render/presentation.ts, plan item REN-10) takes the motion device's sample period, which the
@@ -23,43 +24,39 @@
 // clock check (DPR-20). The port, the document's visibility and the canvas's WebGL context events
 // are joined to the host here (./renderWiring.ts), since the host never touches the DOM.
 //
-// The scene comes from a shipped v0 maze through the v0 reference loader (render content) and the
-// v0 bridge (collider manifest), the gate's scene input until the experiment-file compiler (plan
-// items TS-28, TS-04). The session's settings come from the route's query until plan item TS-19a
-// opens the scene from the session entry with the rig file's (motion.displayMode,
-// motion.displayDelayUs; docs/rig-file-v1.md); the scene is reachable from tests only until then.
+// The scene is that of an experiment file, with all of its worlds, or of a v0 maze of public/mazes
+// (./sceneInput.ts). Every world is loaded before the worker starts and warmed up before ready, so
+// that the task can go to any of them at any sample. The session's settings and the experiment file come
+// from Electron's main process (electron/v1Session.cjs), which has those of the picture from the rig file
+// (`motion` in docs/rig-file-v1.md). A test that has no main process gives them in the route's query.
 import packageJson from '../../../package.json'
 import type * as THREE from 'three'
-import type { V0AssetLoaders, V0SceneConfig } from '../../compat/v0/index.ts'
-import { v0Manifest } from '../../compiler/physics/fromV0.ts'
 import type {
-  FromMotionWorker, ToMotionWorker, WorkerInit, WorkerStatus,
+  FromMotionWorker, ToMotionWorker, WorkerExperimentInit, WorkerInit, WorkerStatus, WorkerStop,
 } from '../../motion/port.ts'
 import {
-  AssetLoadError, createFrameLog, createLongTaskObserver, createRenderHost, DEFAULT_EYE_HEIGHT, failedAssets,
-  hostV0Loaders, loadV0Content,
+  createAssetLoaders, createFrameLog, createLongTaskObserver, createRenderHost, DEFAULT_EYE_HEIGHT, isMazeName,
 } from '../../render/index.ts'
 import type {
   ClockDisplay, DisplayMode, FrameScheduler, LongTaskObserver, LongTaskObserverOptions, RenderHost, RenderReadyReport,
 } from '../../render/index.ts'
 import { connectRenderPort, watchStimulusPage } from './renderWiring.ts'
 import type { PageDocument, RenderPortConnection } from './renderWiring.ts'
-
-/** The shipped v0 mazes (public/mazes), the scene inputs this scene accepts for now. */
-export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated',
-  'Hallway_fog'] as const
+import { checkImages, isExperimentPath, openExperiment, openMaze } from './sceneInput.ts'
+import type { GivenFile, OwnOfSession, SceneFiles } from './sceneInput.ts'
 
 /** The display modes of the render host's presentation (src/render/presentation.ts) */
 export const DISPLAY_MODES: readonly DisplayMode[] = ['latest', 'smooth']
 
-export interface ExperimentSceneConfig {
+interface SessionSettings {
   /** The rig runtime's link server: ws:// on the loopback interface. */
   link: string
   /** The session the motion worker is started for. */
   session: string
-  /** The shipped v0 maze to show (TS-28). */
-  maze: string
-  /** The session's world, if the scene must check it against the welcome. */
+  /**
+   * The world the session starts in, if the scene must check it against the welcome. An experiment file
+   * says itself where it begins, and that is always checked.
+   */
   world?: string
   /** Eye height above the feet, from the rig file (ADR-0001 R3); default 3.7. */
   eyeHeight: number
@@ -72,14 +69,23 @@ export interface ExperimentSceneConfig {
   displayDelayUs?: number
 }
 
+/**
+ * What to show: a v0 maze, by its name in public/mazes, or an experiment file, by its path from the root of
+ * the app, such as experiments/linear-track/linear-track.experiment.json. One from anywhere else on the disk is
+ * given by its name. Of the session's own are `seed`, the one that it has drawn for its trials, and `settings`, what
+ * the operator has chosen for the start, by the ids of the variables; what is not given is as in the file
+ */
+export type ExperimentSceneConfig = SessionSettings
+  & ({ maze: string, experiment?: undefined } | { experiment: string, given?: GivenFile, maze?: undefined } & OwnOfSession)
+
 const LOOPBACK_WS = /^ws:\/\/(127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5}\/?$/
 const SESSION_ID = /^[A-Za-z0-9_.:-]{1,128}$/
 const WORLD_ID = /^[A-Za-z][A-Za-z0-9_.:-]{0,63}$/
 const WHOLE = /^[0-9]{1,15}$/
 
 /**
- * The scene's settings from the route's query (link, session, maze and displayMode, and optionally
- * world, eyeHeight and displayDelayUs). Throws an Error that names what is missing or wrong.
+ * The scene's settings from the route's query (link, session, maze or experiment, and displayMode, and
+ * optionally seed, settings, world, eyeHeight and displayDelayUs). Throws an Error that names what is missing or wrong.
  */
 export function sceneConfigFromQuery(query: Record<string, unknown>): ExperimentSceneConfig {
   const one = (name: string): string | undefined => {
@@ -91,36 +97,57 @@ export function sceneConfigFromQuery(query: Record<string, unknown>): Experiment
   const link = one('link')
   const session = one('session')
   const maze = one('maze')
+  const experiment = one('experiment')
+  const seed = one('seed')
+  const chosen = one('settings')
   const world = one('world')
   const eye = one('eyeHeight')
   const mode = one('displayMode')
   const delay = one('displayDelayUs')
   if (!link || !LOOPBACK_WS.test(link)) problems.push('link must be the rig runtime\'s ws://127.0.0.1:<port>')
   if (!session || !SESSION_ID.test(session)) problems.push('session must be a session id')
-  if (!maze || !(SHIPPED_MAZES as readonly string[]).includes(maze)) {
-    problems.push(`maze must be one of ${SHIPPED_MAZES.join(', ')}`)
+  if (experiment !== undefined) {
+    if (maze !== undefined) problems.push('maze and experiment exclude each other')
+    if (!isExperimentPath(experiment)) {
+      problems.push('experiment must be the path of an .experiment.json file of the app')
+    }
+  } else if (!maze || !isMazeName(maze)) {
+    problems.push('maze must be the name of a maze in public/mazes, '
+      + 'or experiment the path of an .experiment.json file')
+  }
+  if (seed !== undefined && !(experiment && WHOLE.test(seed))) {
+    problems.push('seed must be a whole number, and is that of an experiment')
+  }
+  const settings = chosen === undefined ? undefined : numbersIn(chosen)
+  if (settings === null || (settings && !experiment)) {
+    problems.push('settings must be JSON such as {"rewardMs": 50}, and are those of an experiment')
   }
   if (world !== undefined && !WORLD_ID.test(world)) problems.push('world must be a world id')
   const eyeHeight = eye === undefined ? DEFAULT_EYE_HEIGHT : Number(eye)
   if (!(Number.isFinite(eyeHeight) && eyeHeight > 0)) problems.push('eyeHeight must be a number above 0')
   if (!(DISPLAY_MODES as readonly string[]).includes(mode ?? '')) {
-    problems.push('displayMode must be latest or smooth (it has no default: owner decision D17)')
+    problems.push('displayMode must be latest or smooth (there is no default)')
   }
   if (delay !== undefined && !WHOLE.test(delay)) problems.push('displayDelayUs must be a whole number of µs')
   if (problems.length) throw new Error(`The experiment scene cannot start: ${problems.join('; ')}.`)
   return {
-    link: link!, session: session!, maze: maze!, eyeHeight, displayMode: mode as DisplayMode,
+    link: link!, session: session!,
+    ...(experiment ? { experiment, ...(seed !== undefined && { seed: Number(seed) }), ...(settings && { settings }) } : { maze: maze! }),
+    eyeHeight, displayMode: mode as DisplayMode,
     ...(world ? { world } : {}), ...(delay !== undefined ? { displayDelayUs: Number(delay) } : {})
   }
 }
 
-/** A shipped maze's JSON, with the base path its assets resolve against (src/stores/scenes.js:274). */
-export async function loadMaze(name: string, fetchJson: (url: string) => Promise<unknown>): Promise<V0SceneConfig> {
-  const [url, basePath] = name === 'Example01'
-    ? ['/mazes/Example01.json', 'mazes/']
-    : [`/mazes/${name}/${name}.json`, `mazes/${name}/`]
-  const config = await fetchJson(url) as V0SceneConfig
-  return { ...config, _basePath: basePath }
+/** The numbers by their names that a text has as JSON; null if it is something else */
+function numbersIn(text: string): Record<string, number> | null {
+  try {
+    const value: unknown = JSON.parse(text)
+    const isRight = typeof value === 'object' && value !== null && !Array.isArray(value)
+      && Object.values(value).every(one => typeof one === 'number')
+    return isRight ? value as Record<string, number> : null
+  } catch {
+    return null
+  }
 }
 
 /** What the worker needs of a Worker: the main thread's end of it. */
@@ -132,7 +159,7 @@ export interface MotionWorkerHandle {
 }
 
 export interface StartOptions {
-  /** The stimulus canvas; its webglcontextlost and webglcontextrestored events flag the frame log */
+  /** The stimulus canvas; a webglcontextlost event on it ends the scene */
   canvas: HTMLCanvasElement
   config: ExperimentSceneConfig
   /** The drawing area in CSS pixels and the display's pixel ratio */
@@ -151,15 +178,17 @@ export interface StartOptions {
   document?: PageDocument
   /**
    * Every status of the motion worker, and a fault of the scene's own (the render host could not
-   * start); fault and ended put up the scene's screen
+   * start, a frame could not be drawn, the worker failed); fault and ended put up the scene's screen,
+   * and only the first of them comes
    */
   onStatus(status: WorkerStatus): void
   /** Starts the motion worker; the default bundles src/motion/worker.ts (tests pass their own) */
   createWorker?(): MotionWorkerHandle
-  /** Reads a JSON file of the app; default fetch */
-  fetchJson?(url: string): Promise<unknown>
-  /** The maze's asset loaders; default hostV0Loaders() (tests pass Node's) */
-  loaders?: V0AssetLoaders
+  /** How a maze and an experiment file are read; default fetch */
+  fetchJson?: SceneFiles['fetchJson']
+  fetchBytes?: SceneFiles['fetchBytes']
+  /** The loaders of the images; default createAssetLoaders() (tests pass Node's) */
+  loaders?: SceneFiles['loaders']
   /** The renderer class; tests pass a stand-in, since Node has no WebGL */
   WebGLRenderer?: new (parameters: THREE.WebGLRendererParameters) => THREE.WebGLRenderer
   /** The long-task observer's PerformanceObserver and clock; tests pass stand-ins */
@@ -179,40 +208,44 @@ export interface ExperimentScene {
   resize(width: number, height: number, pixelRatio: number): void
   /**
    * Stops the frame loop (what the frame log holds goes to the worker), the worker's link (code
-   * 1000) and the worker, and frees the host
+   * 1000, with the reason) and the worker, and frees the host
    */
-  stop(): void
+  stop(reason?: string): void
 }
 
 const defaultWorker = (): MotionWorkerHandle =>
   new Worker(new URL('../../motion/worker.ts', import.meta.url), { type: 'module' })
 
-async function defaultFetchJson(url: string): Promise<unknown> {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`)
-  return response.json()
-}
-
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /**
- * Starts the scene: the maze, the motion worker and the render port, and the render host once the
- * worker is welcomed. Resolves once the worker has its init message; the worker's progress then
- * arrives through onStatus, and `ready` resolves when the host draws.
+ * Starts the scene: the maze or the experiment file, the motion worker and the render port, and the render
+ * host once the worker is welcomed. Resolves once the worker has its init message; the worker's progress
+ * then arrives through onStatus, and `ready` resolves when the host draws.
  */
 export async function startExperimentScene(options: StartOptions): Promise<ExperimentScene> {
   const { config } = options
   const loadStartedMs = performance.now()
-  const maze = await loadMaze(config.maze, options.fetchJson ?? defaultFetchJson)
-  // The compiler loads no Rapier, so it names the build: the pinned one (ADR-0001 R8), which the
+  // The compiler loads no Rapier, so it is told the build: the pinned one (ADR-0001 R8), which the
   // worker checks against the build it runs
-  const rapierVersion = packageJson.dependencies['@dimforge/rapier3d-compat']
-  const { manifest } = v0Manifest(maze, { rapierVersion })
-  const content = await loadV0Content(maze, options.loaders ?? hostV0Loaders())
-  // An asset that did not load is an error for the scene's screen before the worker connects: the
+  const files: SceneFiles = {
+    fetchJson: options.fetchJson, fetchBytes: options.fetchBytes, loaders: options.loaders ?? createAssetLoaders(),
+    rapierVersion: packageJson.dependencies['@dimforge/rapier3d-compat'],
+  }
+  const name = config.experiment ?? config.maze
+  const input = await (config.experiment !== undefined ? openExperiment(config.experiment, files, config)
+    : openMaze(config.maze, files))
+  const contents = input.experiment ? Object.values(input.contents) : [input.content]
+  const world = input.experiment?.initialWorld ?? config.world
+  if (config.world && config.world !== world) {
+    throw new Error(`${name} begins in the world ${world}, not in ${config.world}`)
+  }
+  // What the compiler and the loader changed or left out: nothing in the picture says so
+  console.info(`experiment scene: the colliders of ${name}:\n  ${input.notes.join('\n  ')}`)
+  for (const line of input.warnings) console.warn(`experiment scene: ${name}: ${line}`)
+  // An image that did not load is an error for the scene's screen before the worker connects: the
   // host would refuse to warm the content up (REN-8)
-  const failed = failedAssets(content)
-  if (failed.length) throw new AssetLoadError(failed)
+  checkImages(contents)
 
   // The render port: the host's end stays here, the worker's end goes with the init message. Until
   // the host takes its end, what the worker posts waits in the port
@@ -224,6 +257,8 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   let size = { width: options.width, height: options.height, pixelRatio: options.pixelRatio }
   let hostStarted = false
   let stopped = false
+  /** The session has ended or failed; the screen that says how stays up */
+  let over = false
   let resolveReady!: (report: RenderReadyReport) => void
   let rejectReady!: (error: unknown) => void
   const ready = new Promise<RenderReadyReport>((resolve, reject) => {
@@ -235,6 +270,32 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   const worker = (options.createWorker ?? defaultWorker)()
 
   /**
+   * The last long tasks and frames go to the worker, and behind them the word to close its link, with the
+   * reason: on the render port too, since on the worker itself it would overtake them
+   */
+  function leave(reason?: string): void {
+    longTasks?.stop()
+    host?.stop()
+    const stop: WorkerStop = { type: 'stop', reason }
+    if (connection) channel.port1.postMessage(stop)
+    else worker.postMessage(stop, [])
+  }
+
+  /**
+   * What the session cannot go on without has failed (the stimulus, the motion worker): the error
+   * screen instead of a picture that stands still, and the reason for the rig runtime's record
+   */
+  function fault(what: string, error: unknown): void {
+    if (stopped) return
+    console.error(`experiment scene: ${what}:`, error)
+    if (over) return
+    over = true
+    const reason = `${what}: ${errorText(error)}`
+    options.onStatus({ type: 'status', state: 'fault', reason })
+    leave(reason)
+  }
+
+  /**
    * The render host, with the welcome's sample period and the scene's display mode, and its frame
    * log in the welcome's world; its reports go to the worker over the render port
    */
@@ -244,10 +305,11 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       throw new Error('the welcome named no sample period for the motion device')
     }
     const frameLog = createFrameLog({
-      send: report => connection!.link.report(report), world: status.world ?? config.world ?? ''
+      send: report => connection!.link.report(report), world: status.world ?? world ?? ''
     })
     const created = createRenderHost({
-      canvas: options.canvas, ...size, eyeHeight: config.eyeHeight, WebGLRenderer: options.WebGLRenderer,
+      canvas: options.canvas, ...size, eyeHeight: config.eyeHeight, settings: contents[0].settings,
+      WebGLRenderer: options.WebGLRenderer,
       presentation: {
         mode: config.displayMode, samplePeriodUs: samplePeriodUs!,
         ...(config.displayDelayUs !== undefined ? { delayUs: config.displayDelayUs } : {})
@@ -255,7 +317,8 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       frameLog
     })
     host = created
-    created.setContent(content)
+    if (input.experiment) created.setWorlds(input.contents, input.experiment.initialWorld)
+    else created.setContent(input.content)
     const observer = createLongTaskObserver({ ...options.longTasks, sink: entry => frameLog.addTask(entry) })
     longTasks = observer
     let logged = 0
@@ -267,52 +330,56 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       }
     })
     const page = options.document ?? globalThis.document
-    if (page) unwatch = watchStimulusPage({ document: page, canvas: options.canvas }, frameLog)
+    // The browser may bring the context back after a second, but a session that has been black is over (DEC-068)
+    const onContextLost = () => fault('the picture was lost', 'the graphics card stopped drawing for this window')
+    if (page) unwatch = watchStimulusPage({ document: page, canvas: options.canvas }, frameLog, onContextLost)
     // The host draws the scene only once its content is warmed up (REN-8): every texture uploaded
     // and every program compiled before the first frame that shows it
     const refreshHz = options.display?.displayFrequency
     const report = await created.warmUp({
-      host: 'main', loadStartedMs, ...(refreshHz ? { refreshHz } : {})
+      host: 'main', loadStartedMs, ...(input.experiment ? { file: input.file } : {}), ...(refreshHz ? { refreshHz } : {}),
+      ...(options.display?.id !== undefined && { displayId: options.display.id })
     })
-    if (stopped) throw new Error('the scene stopped during the warm-up')
-    // The one ready report (link protocol, section 11), then the frame log from frame 0 on, the long
-    // tasks (those of the warm-up too: the observer is buffered) and the frame-clock check
+    if (stopped || over) throw new Error('the session was over before the scene was ready')
+    // The one ready report (link protocol, section 11), with the hash of the experiment file among those of
+    // its images; then the frame log from frame 0 on, the long tasks (those of the warm-up too: the observer
+    // is buffered) and the frame-clock check
     const link = connection.link
     link.report(report)
     created.startFrameLog()
     observer.start()
     created.checkClock(options.display ?? null, clock => link.report(clock))
-    created.start(options.scheduler)
+    created.start(options.scheduler, error => fault('a frame could not be drawn', error))
     return report
   }
 
   worker.onmessage = (event) => {
     const status = event.data
+    if (status.state === 'ended' || status.state === 'fault') {
+      if (over) return // the scene failed first
+      over = true
+    }
     options.onStatus(status)
-    if (status.state !== 'running' || hostStarted || stopped) return
+    if (status.state !== 'running' || hostStarted || stopped || over) return
     hostStarted = true
     startHost(status).then(resolveReady, (error: unknown) => {
       rejectReady(error)
-      if (stopped) return
-      // Without a stimulus the session cannot go on: the motion worker leaves the link
-      options.onStatus({ type: 'status', state: 'fault', reason: `the render host could not start: ${errorText(error)}` })
-      worker.postMessage({ type: 'stop' }, [])
+      fault('the render host could not start', error)
     })
   }
-  worker.onerror = (event) => {
-    options.onStatus({ type: 'status', state: 'fault', reason: `the motion worker failed: ${event.message}` })
-  }
-  const init: WorkerInit = {
-    type: 'init',
-    manifest,
+  // An uncaught error has a message; a script that did not load gives a bare event
+  worker.onerror = event => fault('the motion worker failed', event.message ?? 'its script could not be loaded')
+  const common = {
+    type: 'init' as const,
     motion: { eyeHeight: config.eyeHeight },
-    start: content.start,
     url: config.link,
     session: config.session,
-    ...(config.world ? { world: config.world } : {}),
     versions: { three: packageJson.dependencies.three },
     port: channel.port2
   }
+  const init: WorkerInit | WorkerExperimentInit = input.experiment
+    ? { ...common, experiment: input.experiment }
+    : { ...common, manifest: input.manifest, start: input.content.start, ...(world ? { world } : {}) }
   worker.postMessage(init, [channel.port2])
 
   return {
@@ -323,13 +390,10 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       size = { width, height, pixelRatio }
       host?.resize(width, height, pixelRatio)
     },
-    stop() {
+    stop(reason) {
       if (stopped) return
       stopped = true
-      // The frame log's last records go to the worker before its link closes
-      longTasks?.stop()
-      host?.stop()
-      worker.postMessage({ type: 'stop' }, [])
+      leave(reason)
       unwatch?.()
       connection?.disconnect()
       channel.port1.close()

@@ -3,10 +3,9 @@
 // or a port; test/frontend/render/domScan.test.ts). The v1 experiment scene (plan items MOT-12,
 // REN-5) calls these; nothing here is wired into the v0.3 scene.
 //
-// - watchStimulusPage: the document's visibility and the canvas's WebGL context events, for the
-//   frame log's hidden and context-lost flags (REN-11: the session record does not wait for the
-//   render-fault events of REN-24). A page that turns hidden also sends what the frame log holds,
-//   since no frame callback runs while it is hidden.
+// - watchStimulusPage: the document's visibility, for the frame log's hidden flag, and the loss of the
+//   canvas's WebGL context, for the scene: nothing is seen without one, and no frame fails. A page that turns
+//   hidden also sends what the frame log holds, since no frame callback may run while it is hidden.
 // - connectRenderPort: the render port (the MessagePort to the motion worker) to the host's link
 //   (src/render/portLink.ts).
 import type { FrameLog } from '../../render/frameLog.ts'
@@ -20,28 +19,25 @@ export interface PageDocument extends EventTarget {
 }
 
 /**
- * Notes the page's visibility and WebGL context in the frame log, now and on every change, until
- * the returned function is called.
+ * Notes the page's visibility in the frame log, now and on every change, and tells when the WebGL context is
+ * lost, until the returned function is called.
  */
 export function watchStimulusPage(
   page: { document: PageDocument, canvas: EventTarget },
-  log: Pick<FrameLog, 'noteHidden' | 'noteContextLost' | 'flush'>
+  log: Pick<FrameLog, 'noteHidden' | 'flush'>,
+  onContextLost: () => void
 ): () => void {
   const { document: doc, canvas } = page
   const onVisibility = () => {
     log.noteHidden(doc.hidden)
     if (doc.hidden) log.flush()
   }
-  const onLost = () => log.noteContextLost(true)
-  const onRestored = () => log.noteContextLost(false)
   log.noteHidden(doc.hidden)
   doc.addEventListener('visibilitychange', onVisibility)
-  canvas.addEventListener('webglcontextlost', onLost)
-  canvas.addEventListener('webglcontextrestored', onRestored)
+  canvas.addEventListener('webglcontextlost', onContextLost)
   return () => {
     doc.removeEventListener('visibilitychange', onVisibility)
-    canvas.removeEventListener('webglcontextlost', onLost)
-    canvas.removeEventListener('webglcontextrestored', onRestored)
+    canvas.removeEventListener('webglcontextlost', onContextLost)
   }
 }
 

@@ -1,41 +1,47 @@
 <script setup>
 // The v1 experiment scene (plan item MOT-12; ADR-0003 1a, 1b, 1c): a shell of a canvas, the render
-// host and the error screen around ./experimentScene.ts. The motion worker owns the sample socket;
-// this window only draws what the worker posts. No Vue reactivity on the frame or message path: the
-// only reactive state is the screen shown over the stimulus, which is set when the worker fails or
-// the session ends. No cursor and nothing else over the stimulus (ADR-0003 1b).
+// host and the end screen around ./experimentScene.ts. The motion worker owns the sample socket and
+// runs the task; this window only draws what the worker posts. No Vue reactivity on the frame or
+// message path: the only reactive state is the screen shown over the stimulus, which is set when the
+// scene or the worker fails or the session ends. No cursor and nothing else over the stimulus
+// (ADR-0003 1b).
 //
-// Reachable from tests only, at #/v1/experiment?link=ws://127.0.0.1:<port>&session=<id>&maze=<name>
-// &displayMode=latest|smooth (no default: owner decision D17; optional: world=<id>,
-// eyeHeight=<units>, displayDelayUs=<µs>), until plan item TS-19a opens it from the session entry.
+// Electron's main process opens a window for every session (electron/v1Session.cjs), which so has a graphics
+// context and a clock of its own, and gives it what it shows. What keeps the scene from joining the session, such as
+// an image that is missing or an animal that would start in a wall, it tells the main process, too, which then ends
+// the session: the rig runtime would wait for this scene in vain. After that the runtime hears it over the link.
+//
+// Without a main process, as in tests, the settings are in the address: #/v1/experiment
+// ?link=ws://127.0.0.1:<port>&session=<id>&experiment=<path>&displayMode=latest|smooth. <path> is that of an
+// .experiment.json file from the root of the app, with any number of worlds; the session must begin in the
+// world the file begins in. In the place of experiment=<path>, maze=<name> opens a v0 maze of public/mazes.
+// The display mode has no default (owner decision D17); optional are, for an experiment, what this session has of its
+// own: seed=<n>, that of its trials, and settings=<JSON>, those with which it is to start, such as {"rewardMs": 50}; and
+// world=<id>, eyeHeight=<units> and displayDelayUs=<µs>. The address is read once: another one in the same window
+// changes nothing.
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
+import { endScreen } from './endScreen.ts'
 import { sceneConfigFromQuery, startExperimentScene } from './experimentScene.ts'
 
 const route = useRoute()
 const canvas = ref(null)
-// { kind: 'error' | 'ended', title, message } or null
+// An EndScreen (./endScreen.ts), or null while there is something to show
 const screen = shallowRef(null)
 let scene = null
 let resizeObserver = null
 let unmounted = false
+let hasJoined = false
 
 function canvasSize() {
   const element = canvas.value
   return [Math.max(1, element.clientWidth), Math.max(1, element.clientHeight)]
 }
 
-function onStatus(status) {
-  if (status.state === 'fault') {
-    screen.value = { kind: 'error', title: 'Error', message: status.reason ?? 'The motion worker stopped.' }
-  } else if (status.state === 'ended') {
-    screen.value = { kind: 'ended', title: 'Session ended', message: status.reason ?? '' }
-  }
-}
-
 onMounted(async () => {
   try {
-    const config = sceneConfigFromQuery(route.query)
+    const given = await window.electron?.getSceneConfig?.()
+    const config = given?.v1 ?? sceneConfigFromQuery(route.query)
     const [width, height] = canvasSize()
     // The display the window is on (its refresh rate for the ready report); none outside Electron
     const display = await window.electron?.getWindowDisplayInfo?.() ?? null
@@ -50,7 +56,12 @@ onMounted(async () => {
         request: callback => requestAnimationFrame(callback),
         cancel: handle => cancelAnimationFrame(handle)
       },
-      onStatus
+      onStatus: (status) => {
+        hasJoined ||= status.state === 'running'
+        if (status.state === 'fault' && !hasJoined) window.electron?.refuseScene?.(status.reason)
+        // A worker that was told to stop says so once more: the screen that is there stays
+        screen.value = endScreen(status, config.session) ?? screen.value
+      }
     })
     if (unmounted) {
       started.stop()
@@ -63,15 +74,25 @@ onMounted(async () => {
     })
     resizeObserver.observe(canvas.value)
   } catch (error) {
-    screen.value = { kind: 'error', title: 'Error', message: error instanceof Error ? error.message : String(error) }
+    const message = error instanceof Error ? error.message : String(error)
+    screen.value = { kind: 'error', title: 'The session cannot start', message }
+    window.electron?.refuseScene?.(message)
   }
 })
 
-onBeforeUnmount(() => {
+function leave(reason) {
   unmounted = true
   resizeObserver?.disconnect()
-  scene?.stop()
+  scene?.stop(reason)
   scene = null
+}
+// A window that is closed unmounts nothing: the scene goes with its page. Without this the rig runtime would
+// not hear why, nor get the last frames
+const onPageHide = () => leave('its window was closed or reloaded')
+onMounted(() => window.addEventListener('pagehide', onPageHide))
+onBeforeUnmount(() => {
+  window.removeEventListener('pagehide', onPageHide)
+  leave()
 })
 </script>
 
@@ -112,6 +133,14 @@ onBeforeUnmount(() => {
   align-items: center;
   z-index: 1000;
   cursor: default;
+}
+
+.screen-content h3 {
+  margin-bottom: 8px;
+}
+
+.screen-content p {
+  white-space: pre-line; /* one line each: the errors of an experiment file, what to do next */
 }
 
 .screen-content {
