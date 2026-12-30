@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+  <!-- The live view beside the stimulus window's own page: see liveViewPage.ts -->
+  <head>
+    <meta charset="UTF-8" />
+    <title>Live view</title>
+    <style>
+      html, body { margin: 0; overflow: hidden; background: #000; }
+      /* Over the stimulus: the view draws nothing while it is out of sight. Half as wide: it has to fit in */
+      #view { position: fixed; top: 0; left: 0; width: 320px; }
+      #look { position: fixed; inset: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="stimulus"></div>
+    <div id="view"></div>
+    <div id="look"></div>
+    <script type="module" src="./liveViewPage.ts"></script>
+  </body>
+</html>

@@ -12,6 +12,12 @@
 // at the first frame that shows their sample. Until the content is warmed up and a first pose has
 // arrived, and while the display is blanked, frames are cleared to black (D14 a) and still counted.
 //
+// Several worlds (ADR-0005, Amendment 2026-12-24): setWorlds() takes a content for each, and the change
+// of worlds comes as a render-state change. The presentation says for every frame which world the pose
+// is in and how much of a transition's colour lies over it (./worldChanges.ts); the host draws that
+// world's scene with that world's projection, then the colour (./cover.ts). Every world is warmed up
+// before ready, so a change costs a frame nothing.
+//
 // Warm-up before ready (plan item REN-8, ./warmup.ts): warmUp() refuses content with an asset that
 // did not load, uploads every texture, compiles every program and draws one 1 x 1 frame, and returns
 // the ready report (render.report ready: the frame log's session header, ./frameLog.ts, with the
@@ -32,17 +38,22 @@ import type { PoseRecord } from '../motion/core.ts'
 import type { RenderReady, RenderReportDataBase } from '../protocol/linkTypes.ts'
 import { createClockCheck } from './clockCheck.ts'
 import type { ClockCheck, ClockDisplay, ClockReport } from './clockCheck.ts'
-import { AssetLoadError, assetHashes, checkCues, checkProjection, disposeContent, failedAssets } from './content.ts'
-import type { RenderContent } from './content.ts'
-import { sessionHeader } from './frameLog.ts'
+import {
+  AssetLoadError, assetHashes, checkCues, checkProjection, checkSettings, disposeContent, failedAssets
+} from './content.ts'
+import type { RenderAsset, RenderContent } from './content.ts'
+import { createCover } from './cover.ts'
+import type { Cover } from './cover.ts'
+import { checkWorldId, sessionHeader } from './frameLog.ts'
 import type { FrameLog, RendererCounts } from './frameLog.ts'
 import { checkRenderStateChange, createPresentation } from './presentation.ts'
-import type { PresentationOptions, PresentationSettings, RenderStateChange } from './presentation.ts'
+import type { PresentationOptions, PresentationSettings, RenderStateChange, ShownPose } from './presentation.ts'
 import {
   applyStimulusPolicy, BLANK_COLOR, checkSize, createStimulusRenderer, DEFAULT_STIMULUS_SETTINGS, describeRenderer
 } from './renderer.ts'
 import type { HostCanvas, RenderSettingValue, StimulusPolicyResult, StimulusSettings } from './renderer.ts'
 import { warmUpScenes } from './warmup.ts'
+import type { WarmupTarget } from './warmup.ts'
 
 /** Eye height above the feet without a rig file value: 3.7, the only validated one (ADR-0001 R3). */
 export const DEFAULT_EYE_HEIGHT = 3.7
@@ -62,6 +73,7 @@ export type HostMessage =
   | { type: 'poses', poses: readonly HostPose[] }
   | { type: 'render_state', change: RenderStateChange }
   | { type: 'resize', width: number, height: number, pixelRatio: number }
+  | { type: 'flush' }
 
 /** requestAnimationFrame of the realm the host runs in, passed in: the host never names the frame timer */
 export interface FrameScheduler {
@@ -69,8 +81,11 @@ export interface FrameScheduler {
   cancel(handle: number): void
 }
 
-/** What a frame drew: the scene, or black (blanked, no content yet, not warmed up yet, no pose yet) */
-export type FrameOutcome = 'scene' | 'blank' | 'no_content' | 'not_ready' | 'no_pose'
+/**
+ * What a frame drew: the scene; the colour of a transition between worlds alone; or black (blanked, no
+ * content yet, not warmed up yet, no pose yet)
+ */
+export type FrameOutcome = 'scene' | 'color' | 'blank' | 'no_content' | 'not_ready' | 'no_pose'
 
 /** The ready report's data (render.report, kind ready; protocol/v1/render.report.schema.json) */
 export type RenderReadyReport = RenderReportDataBase & { kind: 'ready' } & RenderReady
@@ -82,6 +97,10 @@ export interface HostWarmupOptions {
   fallbackReason?: string
   /** The refresh rate of the display the scene window is on, as Electron reports it */
   refreshHz?: number
+  /** Which of the computer's displays that is, by its id in `rig_info` of the session record */
+  displayId?: number
+  /** The experiment file, for a hash in the report before those of its images */
+  file?: RenderAsset
   /** performance.now() when loading began, so that warmup_us covers loading too (default: now) */
   loadStartedMs?: number
   /** ms (./warmup.ts, DEFAULT_COMPILE_TIMEOUT_MS) */
@@ -105,13 +124,23 @@ export interface FrameInfo {
   tStartMs: number
   tEndMs: number
   outcome: FrameOutcome
+  /** The world of the pose presented; null if the host was given one content (setContent) */
+  world: string | null
+  /**
+   * What of a transition between worlds lies over the world: its colour, a display value '#rrggbb', or
+   * null, and its share of the picture, 0 to 1 (1: the outcome is 'color'). Not of a frame that is black
+   */
+  color: string | null
+  colorShare: number
   /**
    * The pose presented, null before the first pose: drawn, or shown as black while the display is
    * blanked (outcome tells which), so that every frame names the sample it stands at. seq is the
    * newest record at or before the device time shown (MOT-13's seq_shown), seqNext the later record
    * when the frame interpolated between two (null otherwise), tDevUs the device time shown, µs (a
-   * fraction when interpolated)
+   * fraction when interpolated). While a fade covers the old world, pose and seq are those of the last
+   * sample there; tDevUs goes on with the fade, also where the pose stands still
    */
+  pose: Readonly<ShownPose> | null
   seq: number | null
   seqNext: number | null
   tDevUs: number | null
@@ -131,7 +160,7 @@ export interface RenderHostInfo {
   drawingBuffer: [number, number]
   pixelRatio: number
   eyeHeight: number
-  /** Effective renderer settings by name (./renderer.ts, describeRenderer) */
+  /** What frames are drawn with, by name, as the ready report gives it */
   settings: Record<string, RenderSettingValue>
   /** Shader programs, textures and geometries on the GPU (renderer.info) */
   programs: number
@@ -141,7 +170,10 @@ export interface RenderHostInfo {
   calls: number
   triangles: number
   frames: number
-  /** What the stimulus policy changed in the content, or null before content */
+  /** The ids of the worlds, and the one shown; none and null with one content or none */
+  worlds: string[]
+  world: string | null
+  /** What the stimulus policy changed in the content shown, or null before content */
   policy: StimulusPolicyResult | null
   /** Whether the content is warmed up (warmUp()) */
   ready: boolean
@@ -190,11 +222,22 @@ export interface RenderHost {
   readonly running: boolean
   /** Whether the content is warmed up: the scene is drawn from then on */
   readonly ready: boolean
-  /** Takes the content to draw (disposing of earlier content) and applies the stimulus policy */
+  /**
+   * Takes the content to draw, the only world there is (disposing of earlier content), and applies the
+   * stimulus policy
+   */
   setContent(content: RenderContent): StimulusPolicyResult
   /**
-   * Warms up the content (./warmup.ts) and returns the ready report. Rejects with AssetLoadError if an
-   * asset did not load, and if the compile times out or the content changes meanwhile.
+   * Takes the content of several worlds by their ids (disposing of earlier content that is not among
+   * them) and applies the stimulus policy to each. The poses are in `initial` until a render-state change
+   * leads to another world; changes of worlds that came before are forgotten. All worlds are drawn with
+   * this host's renderer settings, and what they share, such as an image, is on the GPU once.
+   */
+  setWorlds(worlds: Readonly<Record<string, RenderContent>>, initial: string): Record<string, StimulusPolicyResult>
+  /**
+   * Warms up the content, every world of it (./warmup.ts), and returns the ready report. Rejects with
+   * AssetLoadError if an asset did not load, and if the compile times out or the content changes
+   * meanwhile. A second call waits until the first has ended.
    */
   warmUp(options?: HostWarmupOptions): Promise<RenderReadyReport>
   /**
@@ -205,7 +248,10 @@ export interface RenderHost {
   /** A render-state change: applied at the first frame that shows its sample (unstamped: the next) */
   setRenderState(change: RenderStateChange): void
   resize(width: number, height: number, pixelRatio?: number): void
-  /** The calls above as messages: { type: 'pose' | 'poses' | 'render_state' | 'resize', ... } */
+  /**
+   * The calls above as messages: { type: 'pose' | 'poses' | 'render_state' | 'resize', ... }; and
+   * { type: 'flush' }, which sends what the frame log holds
+   */
   handleMessage(message: HostMessage): void
   /** Draws one frame now; the frame loop calls it with the rAF timestamp */
   renderFrame(tRafMs?: number | null): Readonly<FrameInfo>
@@ -215,8 +261,11 @@ export interface RenderHost {
    * to onReport. A second call replaces the first. An error thrown by onReport does not stop the loop.
    */
   checkClock(display: ClockDisplay | null, onReport: (report: ClockReport) => void, options?: { windowMs?: number }): ClockCheck
-  /** Draws a frame on every callback of the scheduler until stop() */
-  start(scheduler: FrameScheduler): void
+  /**
+   * Draws a frame on every callback of the scheduler until stop(). A frame that throws ends the loop;
+   * the error goes to onError, by default on to the scheduler
+   */
+  start(scheduler: FrameScheduler, onError?: (error: unknown) => void): void
   /** Stops the loop and sends what the frame log holds */
   stop(): void
   /**
@@ -227,7 +276,11 @@ export interface RenderHost {
   /** The renderer's shader programs and textures (renderer.info), as the frame log compares them */
   counts(): Readonly<RendererCounts>
   info(): RenderHostInfo
-  /** Stops the loop and the frame log, and frees the content and the renderer's GPU resources */
+  /**
+   * Stops the loop and the frame log, frees every world and the renderer's GPU resources, and gives the
+   * graphics context back, of which a browser allows only a few: at once, or when the warm-up under way
+   * has ended. Nothing can be drawn on this canvas any more
+   */
   dispose(): void
 }
 
@@ -237,7 +290,8 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
   if (!(Number.isFinite(eyeHeight) && eyeHeight > 0)) throw new TypeError(`render host: eyeHeight must be > 0 (got ${eyeHeight})`)
   // Checked before the renderer exists, so that a bad option leaves no WebGL context behind
   if (options.presentation === null || typeof options.presentation !== 'object') {
-    throw new TypeError("render host: presentation { mode: 'latest' | 'smooth', samplePeriodUs } is required (no default mode: D17)")
+    throw new TypeError("render host: presentation { mode: 'latest' | 'smooth', samplePeriodUs } is required: "
+      + 'how poses are shown is a choice of the experiment, so there is no default mode')
   }
   const presentation = createPresentation(options.presentation)
   let width = options.width
@@ -253,8 +307,17 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
   const gl = renderer.getContext() as { isContextLost?: () => boolean }
   const contextLost = () => typeof gl.isContextLost === 'function' && gl.isContextLost()
 
+  /** What there is to draw, by world; one content has no world (null) */
+  let contents: ReadonlyMap<string | null, RenderContent> = new Map()
+  let policies: ReadonlyMap<string | null, StimulusPolicyResult> = new Map()
+  /** The world shown, and its content */
+  let world: string | null = null
   let content: RenderContent | null = null
-  let policy: StimulusPolicyResult | null = null
+  // A change of cues is about the world that the changes before it have led to: all that have come (told),
+  // or those that have been applied (entered)
+  let told: string | null = null
+  let entered: string | null = null
+  let cover: Cover | null = null
   let ready = false
   let watched: { programs: number, textures: number } | null = null
   let postReadyRises = 0
@@ -262,50 +325,148 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
   let cueMisses = 0
   let frames = 0
   const frame: FrameInfo = {
-    frame: -1, tRafMs: null, tStartMs: 0, tEndMs: 0, outcome: 'no_content', seq: null, seqNext: null, tDevUs: null,
-    epoch: 0, blank: false, frozen: false, changes: 0, postReadyRise: false
+    frame: -1, tRafMs: null, tStartMs: 0, tEndMs: 0, outcome: 'no_content', world: null, color: null,
+    colorShare: 0, pose: null, seq: null, seqNext: null, tDevUs: null, epoch: 0, blank: false, frozen: false,
+    changes: 0, postReadyRise: false
   }
 
   let clock: { check: ClockCheck, onReport: (report: ClockReport) => void } | null = null
   let scheduler: FrameScheduler | null = null
+  let onFrameError: (error: unknown) => void
   let handle: number | null = null
   let running = false
   let disposed = false
+  /** The warm-up under way, and what to free when it has ended */
+  let warming: Promise<unknown> | null = null
+  const unfreed: Array<() => void> = []
   const alive = () => {
     if (disposed) throw new Error('render host: used after dispose()')
   }
 
-  function setContent(next: RenderContent): StimulusPolicyResult {
-    alive()
-    checkProjection(next.projection)
-    checkCues(next)
-    if (content && content.scene !== next.scene) disposeContent(content)
-    content = next
+  /**
+   * Frees GPU resources once no warm-up is under way: until its compile ends, three polls the programs
+   * of the materials, and polling one that was freed throws from three's timer
+   */
+  function whenNoWarmUp(free: () => void): void {
+    if (warming) unfreed.push(free)
+    else free()
+  }
+
+  /**
+   * Frees content the host draws no more, unless it is content again by then. The copy keeps the scene it
+   * has now: a content may be a view of what its owner switches
+   */
+  function release(old: RenderContent): void {
+    const last = { ...old }
+    whenNoWarmUp(() => {
+      const isShown = [...contents.values()].some(({ scene }) => scene === last.scene)
+      if (!isShown) disposeContent(last)
+    })
+  }
+
+  /**
+   * What frames are drawn with, by name: the effective renderer settings (./renderer.ts), the eye
+   * height, the camera's projection and how poses are presented. The session record keeps it, next to
+   * the rig file's values: whoever opens the scene says what it is to use
+   */
+  function drawnWith(): Record<string, RenderSettingValue> {
+    const { mode, sample_period_us: samplePeriodUs, delay_us: displayDelayUs } = presentation.settings
+    return {
+      ...describeRenderer(renderer, settings), eyeHeight, ...content?.projection, displayMode: mode, samplePeriodUs,
+      ...(mode === 'smooth' ? { displayDelayUs } : {}) // the latest mode has no delay
+    }
+  }
+
+  /** Lets a camera see a world as the agent does at its start */
+  function stand(at: THREE.PerspectiveCamera, { projection, start }: RenderContent): THREE.PerspectiveCamera {
+    at.fov = projection.fov
+    at.near = projection.near
+    at.far = projection.far
+    at.updateProjectionMatrix()
+    at.position.set(start.x, start.feetY + eyeHeight, start.z)
+    at.rotation.set(0, start.yaw, 0)
+    return at
+  }
+
+  /** Shows another world from here on, through its own projection */
+  function enter(next: string | null): void {
+    world = next
+    content = contents.get(next)!
+    stand(camera, content)
+  }
+
+  /** Replaces what there is to draw; the poses are in `initial` until a change says otherwise */
+  function take(next: ReadonlyMap<string | null, RenderContent>, initial: string | null): void {
+    for (const each of next.values()) {
+      checkProjection(each.projection)
+      checkCues(each)
+      checkSettings(each, settings)
+    }
+    const old = [...contents.values()]
+    contents = next
+    for (const each of old) release(each)
     ready = false
     watched = null
-    camera.fov = next.projection.fov
-    camera.near = next.projection.near
-    camera.far = next.projection.far
-    camera.updateProjectionMatrix()
-    policy = applyStimulusPolicy(next.scene, settings, renderer.capabilities.getMaxAnisotropy())
-    return policy
+    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy()
+    policies = new Map([...next].map(([id, { scene }]) => [id, applyStimulusPolicy(scene, settings, maxAnisotropy)]))
+    presentation.startIn(initial)
+    told = initial
+    entered = initial
+    enter(initial)
+  }
+
+  function setContent(next: RenderContent): StimulusPolicyResult {
+    alive()
+    take(new Map([[null, next]]), null)
+    return policies.get(null)!
+  }
+
+  function setWorlds(
+    next: Readonly<Record<string, RenderContent>>, initial: string
+  ): Record<string, StimulusPolicyResult> {
+    alive()
+    const ids = Object.keys(next)
+    for (const id of ids) checkWorldId(id)
+    if (!ids.includes(initial)) {
+      throw new TypeError(`render host: ${JSON.stringify(initial)} is none of the worlds `
+        + `(${ids.join(', ') || 'none given'})`)
+    }
+    cover ??= createCover()
+    take(new Map(Object.entries(next)), initial)
+    return Object.fromEntries(ids.map(id => [id, policies.get(id)!]))
   }
 
   async function warmUp(options: HostWarmupOptions = {}): Promise<RenderReadyReport> {
     alive()
-    const target = content
-    if (!target) throw new Error('render host: warmUp() needs content (setContent)')
+    const target = [...contents.values()]
+    if (!target.length) throw new Error('render host: warmUp() needs content (setContent)')
     const t0 = options.loadStartedMs ?? performance.now()
-    const failed = failedAssets(target)
+    const failed = target.flatMap(failedAssets)
     if (failed.length) throw new AssetLoadError(failed)
     ready = false
     watched = null
-    camera.position.set(target.start.x, target.start.feetY + eyeHeight, target.start.z)
-    camera.rotation.set(0, target.start.yaw, 0)
-    const cues = target.cues ? [...target.cues.values()] : undefined
-    const warmed = await warmUpScenes(renderer, [{ scene: target.scene, camera, cues }],
-      { compileTimeoutMs: options.compileTimeoutMs })
-    if (disposed || content !== target) throw new Error('render host: the content changed during the warm-up')
+    const check = () => {
+      const now = [...contents.values()]
+      const isSame = !disposed && now.length === target.length && now.every((each, i) => each === target[i])
+      if (!isSame) throw new Error('render host: the content changed during the warm-up')
+    }
+    // One at a time: the content this one replaced is freed before what is on the GPU is counted
+    while (warming) await warming
+    check()
+    const targets = target.map((each): WarmupTarget => ({
+      scene: each.scene, camera: stand(new THREE.PerspectiveCamera(camera.fov, camera.aspect), each),
+      cues: each.cues && [...each.cues.values()]
+    }))
+    // The colour of a transition is drawn with a program of its own
+    if (cover && world !== null) targets.push({ scene: cover.scene, camera: cover.camera })
+    const run = warmUpScenes(renderer, targets, { compileTimeoutMs: options.compileTimeoutMs, check })
+      .finally(() => {
+        warming = null
+        for (const free of unfreed.splice(0)) free()
+      })
+    warming = run.catch(() => {})
+    const warmed = await run
+    check()
     // The warm-up frame drew one pixel of the scene: black again until the first frame after ready
     renderer.setClearColor(BLANK_COLOR, 1)
     renderer.clear(true, true, true)
@@ -315,7 +476,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     // The session header (host kind, drawing buffer, pixel ratio, refresh rate, settings) is the
     // frame log's, so that the one ready report carries what the frames were drawn on
     const header = sessionHeader(
-      { drawingBuffer: [buffer.x, buffer.y], pixelRatio: renderer.getPixelRatio(), settings: describeRenderer(renderer, settings) },
+      { drawingBuffer: [buffer.x, buffer.y], pixelRatio: renderer.getPixelRatio(), settings: { ...drawnWith(), ...(options.displayId !== undefined && { displayId: options.displayId }) } },
       options.host ?? 'main', { refreshHz: options.refreshHz, fallbackReason: options.fallbackReason })
     return {
       kind: 'ready',
@@ -325,7 +486,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       programs: warmed.programs,
       textures: warmed.textures,
       geometries: warmed.geometries,
-      assets: assetHashes(target.assets)
+      assets: assetHashes([...options.file ? [options.file] : [], ...target.flatMap(({ assets }) => assets)])
     }
   }
 
@@ -344,10 +505,17 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
   function setRenderState(change: RenderStateChange): void {
     alive()
     const checked = checkRenderStateChange(change)
-    for (const id of Object.keys(checked.cues ?? {})) {
-      if (!content?.cues?.has(id)) throw new TypeError(`render host: the content has no cue ${id}`)
+    const { world: to, cues = {} } = checked
+    if (to !== undefined && !contents.has(to)) {
+      throw new TypeError(`render host: there is no world ${to} (setWorlds)`)
+    }
+    // The cues are those of the world that the changes before this one, and this one, lead to
+    const cuesThere = contents.get(to ?? told)?.cues
+    for (const id of Object.keys(cues)) {
+      if (!cuesThere?.has(id)) throw new TypeError(`render host: the content has no cue ${id}`)
     }
     presentation.change(checked)
+    told = to ?? told
   }
 
   function resize(nextWidth: number, nextHeight: number, nextPixelRatio = pixelRatio): void {
@@ -378,6 +546,9 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       case 'resize':
         resize(message.width, message.height, message.pixelRatio)
         break
+      case 'flush':
+        frameLog?.flush()
+        break
       default:
         throw new TypeError(`render host: unknown message type ${JSON.stringify((message as { type?: unknown } | null)?.type)}`)
     }
@@ -391,23 +562,30 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     // The frame's time on the local clock: in the loop, the rAF timestamp (vsync-aligned)
     const shown = presentation.frame(tRafMs ?? tStartMs)
     for (const change of shown.applied) {
+      entered = change.world ?? entered
       if (!change.cues) continue
       for (const [id, visible] of Object.entries(change.cues)) {
-        const cue = content?.cues?.get(id)
+        const cue = contents.get(entered)?.cues?.get(id)
         if (cue) cue.visible = visible
         else cueMisses++
       }
     }
+    if (shown.world !== world) enter(shown.world)
 
     const drawn = content && ready && shown.display === 'on' ? shown.pose : null
-    if (drawn && content) {
+    const color = drawn ? shown.color : null
+    const isCovered = color !== null && shown.colorShare === 1
+    if (drawn && content && !isCovered) {
       camera.position.set(drawn.x, drawn.feetY + eyeHeight, drawn.z)
       camera.rotation.set(0, drawn.yaw, 0)
       renderer.render(content.scene, camera)
+      if (color !== null) cover!.draw(renderer, color, shown.colorShare)
     } else {
-      // The clear colour may have been changed by a scene background colour: black is set each time
-      renderer.setClearColor(BLANK_COLOR, 1)
+      // The clear colour may have been changed by a scene background colour: it is set each time, and
+      // stays black, as the settings say
+      renderer.setClearColor(color ?? BLANK_COLOR, 1)
       renderer.clear(true, true, true)
+      if (color !== null) renderer.setClearColor(BLANK_COLOR, 1)
     }
 
     // After ready: a program compiled or a texture uploaded since the frame before (ADR-0003 1b)
@@ -426,10 +604,15 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     frame.frame = frames++
     frame.tRafMs = tRafMs
     frame.tStartMs = tStartMs
-    frame.outcome = drawn ? 'scene' : !content ? 'no_content' : !ready ? 'not_ready' : !shown.pose ? 'no_pose' : 'blank'
+    frame.outcome = isCovered ? 'color' : drawn ? 'scene'
+      : !content ? 'no_content' : !ready ? 'not_ready' : !shown.pose ? 'no_pose' : 'blank'
+    frame.world = world
+    frame.color = color
+    frame.colorShare = color === null ? 0 : shown.colorShare
     // The pose presented, drawn or blanked: a frame log record leaves it out only before the first
     // pose (link protocol v1, render.report FrameRecord seq and t_dev_us)
     const presented = shown.pose
+    frame.pose = presented
     frame.seq = presented ? presented.seq_shown : null
     frame.seqNext = presented && presented.seq_after !== null && presented.alpha > 0 ? presented.seq_after : null
     frame.tDevUs = presented ? presented.t_dev_us : null
@@ -438,6 +621,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     frame.frozen = shown.frozen
     frame.changes = shown.applied.length
     frame.postReadyRise = rose
+    if (world !== null) frameLog?.setWorld(world)
     frame.tEndMs = performance.now()
     if (frameLog?.started) frameLog.record(frame, now, contextLost())
     return frame
@@ -462,7 +646,8 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       renderFrame(time)
     } catch (error) {
       running = false
-      throw error
+      onFrameError(error)
+      return
     }
     if (clock && ready) {
       const report = clock.check.addFrame(time)
@@ -485,10 +670,11 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     return check
   }
 
-  function start(next: FrameScheduler): void {
+  function start(next: FrameScheduler, onError = (error: unknown): void => { throw error }): void {
     alive()
     if (running) throw new Error('render host: the frame loop is already running')
     scheduler = next
+    onFrameError = onError
     running = true
     handle = scheduler.request(loop)
   }
@@ -507,14 +693,16 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
       drawingBuffer: [buffer.x, buffer.y],
       pixelRatio: renderer.getPixelRatio(),
       eyeHeight,
-      settings: describeRenderer(renderer, settings),
+      settings: drawnWith(),
       programs: renderer.info.programs?.length ?? 0,
       textures: renderer.info.memory.textures,
       geometries: renderer.info.memory.geometries,
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       frames,
-      policy,
+      worlds: [...contents.keys()].filter(id => id !== null),
+      world,
+      policy: policies.get(world) ?? null,
       ready,
       postReadyRises,
       rises: rises.map(rise => ({ ...rise })),
@@ -528,12 +716,18 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     if (disposed) return
     stop()
     if (frameLog?.started) frameLog.stop()
-    if (content) disposeContent(content)
+    const last = [...contents.values()]
+    contents = new Map()
     content = null
     ready = false
     watched = null
-    renderer.dispose()
     disposed = true
+    for (const each of last) release(each)
+    whenNoWarmUp(() => {
+      cover?.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+    })
   }
 
   return {
@@ -544,6 +738,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     get running() { return running },
     get ready() { return ready },
     setContent,
+    setWorlds,
     warmUp,
     checkClock,
     setPose,

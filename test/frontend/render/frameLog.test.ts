@@ -1,7 +1,7 @@
 // The render host's frame log (src/render/frameLog.ts, plan item REN-11): one record per frame from
 // renderer ready on, sent as render.report frames batches at most 1 s apart, each naming its clock
 // domain; every record kept across a 2 s stall; a crash or a killed port loses at most one flush
-// interval; the hidden and context-lost flags set by synthetic page events; and every report valid
+// interval; the hidden flag set by synthetic page events; and every report valid
 // under the link protocol (protocol/v1, src/protocol/validate.js), the format the rig runtime
 // writes to frames.tsv for the gate analysis (docs/timing/gate-analysis.md).
 import { MessageChannel } from 'node:worker_threads'
@@ -31,7 +31,7 @@ function collector() {
 
 const frameAt = (tMs: number, over: Partial<FrameLogInput> = {}): FrameLogInput => ({
   tRafMs: tMs, tStartMs: tMs + 0.25, tEndMs: tMs + 1.5, epoch: 0, seq: null, seqNext: null, tDevUs: null,
-  blank: false, frozen: false, ...over
+  blank: false, frozen: false, colorShare: 0, ...over
 })
 
 const counts = { programs: 6, textures: 2 }
@@ -117,7 +117,7 @@ describe('batches', () => {
     expect(second.log.maybeFlush(100)).toBe(true)
   })
 
-  it('never spans a world switch', () => {
+  it('holds the frames of one world only', () => {
     const { log: l, reports } = log()
     l.start(counts)
     for (let f = 0; f < 10; f++) l.record(frameAt(f * FRAME_MS), counts)
@@ -202,7 +202,7 @@ describe('a crash', () => {
 })
 
 describe('flags', () => {
-  it('flags hidden and context lost when they happened at any time since the previous frame', () => {
+  it('flags hidden when it happened at any time since the previous frame, and a frame without a context', () => {
     const { log: l, frames } = log()
     l.start(counts)
     l.record(frameAt(0), counts)
@@ -210,15 +210,21 @@ describe('flags', () => {
     l.noteHidden(false) // hidden and visible again between two frames
     l.record(frameAt(FRAME_MS), counts)
     l.record(frameAt(2 * FRAME_MS), counts)
-    l.noteContextLost(true)
-    l.record(frameAt(3 * FRAME_MS), counts)
-    l.record(frameAt(4 * FRAME_MS), counts)
-    l.noteContextLost(false)
-    l.record(frameAt(5 * FRAME_MS), counts)
-    l.record(frameAt(6 * FRAME_MS), counts, true) // the host's own check of the context
+    l.record(frameAt(3 * FRAME_MS), counts, true) // the host has asked the context
     l.flush()
-    expect(frames().map(r => r.flags)).toEqual([0, FRAME_FLAGS.hidden, 0, FRAME_FLAGS.contextLost, FRAME_FLAGS.contextLost, 0, FRAME_FLAGS.contextLost])
-    expect(l.stats()).toMatchObject({ hiddenFrames: 1, contextLostFrames: 3 })
+    expect(frames().map(r => r.flags)).toEqual([0, FRAME_FLAGS.hidden, 0, FRAME_FLAGS.contextLost])
+    expect(l.stats()).toMatchObject({ hiddenFrames: 1, contextLostFrames: 1 })
+  })
+
+  it('flags the colour of a transition between worlds, and whether anything else was seen', () => {
+    const { log: l, frames, reports } = log()
+    l.start(counts)
+    for (const [i, colorShare] of [0, 0.004, 0.996, 1].entries()) l.record(frameAt(i * FRAME_MS, { colorShare }), counts)
+    l.record(frameAt(4 * FRAME_MS, { colorShare: 1, frozen: true }), counts)
+    l.flush()
+    const { veiled, covered, frozen } = FRAME_FLAGS
+    expect(frames().map(r => r.flags)).toEqual([0, veiled, veiled, veiled + covered, frozen + veiled + covered])
+    for (const report of reports) expect(linkErrors(asMessage(report))).toEqual([])
   })
 
   it('flags a rise in shader programs or textures after ready, at the frame it happened', () => {
@@ -234,12 +240,13 @@ describe('flags', () => {
     expect(l.stats().postReadyRises).toBe(2)
   })
 
-  it('takes visibility and context loss from synthetic page events (watchStimulusPage)', () => {
+  it('takes the visibility from synthetic page events, which tell of a lost context as well (watchStimulusPage)', () => {
     const { log: l, frames, reports } = log()
     const doc = Object.assign(new EventTarget(), { hidden: false }) as EventTarget & { hidden: boolean }
     const canvas = new EventTarget()
+    let lost = 0
     l.start(counts)
-    const unwatch = watchStimulusPage({ document: doc as PageDocument, canvas }, l)
+    const unwatch = watchStimulusPage({ document: doc as PageDocument, canvas }, l, () => { lost++ })
     l.record(frameAt(0), counts)
     doc.hidden = true
     doc.dispatchEvent(new Event('visibilitychange'))
@@ -249,14 +256,14 @@ describe('flags', () => {
     doc.dispatchEvent(new Event('visibilitychange'))
     l.record(frameAt(500), counts)
     canvas.dispatchEvent(new Event('webglcontextlost'))
-    l.record(frameAt(600), counts)
-    canvas.dispatchEvent(new Event('webglcontextrestored'))
-    l.record(frameAt(700), counts)
     unwatch()
     canvas.dispatchEvent(new Event('webglcontextlost'))
-    l.record(frameAt(800), counts)
+    doc.hidden = true
+    doc.dispatchEvent(new Event('visibilitychange'))
+    l.record(frameAt(600), counts)
     l.flush()
-    expect(frames().map(r => r.flags)).toEqual([0, FRAME_FLAGS.hidden, FRAME_FLAGS.contextLost, 0, 0])
+    expect(frames().map(r => r.flags)).toEqual([0, FRAME_FLAGS.hidden, 0])
+    expect(lost).toBe(1)
   })
 })
 
@@ -350,6 +357,23 @@ describe('through the render host and the render port', () => {
       canvas: {} as OffscreenCanvas, width: 8, height: 8, pixelRatio: 1, WebGLRenderer: FakeWebGLRenderer,
       presentation: { mode: 'latest', samplePeriodUs: 50_000 }
     }).startFrameLog()).toThrow(/no frame log/)
+  })
+
+  it('sends the frames it holds when the motion worker says that the session is ending', () => {
+    const { FakeWebGLRenderer } = fakeRendererClass()
+    const c = collector()
+    const host = createRenderHost({
+      canvas: { width: 300, height: 150 } as unknown as OffscreenCanvas, width: 8, height: 8, pixelRatio: 1,
+      WebGLRenderer: FakeWebGLRenderer, presentation: { mode: 'latest', samplePeriodUs: 50_000 },
+      frameLog: createFrameLog({ send: c.send, world: 'hallway' })
+    })
+    host.setContent(content())
+    host.startFrameLog()
+    for (const ms of [0, 16, 33]) host.renderFrame(ms)
+    expect(c.frames()).toEqual([])
+    host.handleMessage({ type: 'flush' })
+    expect(c.frames().map(r => r.frame)).toEqual([0, 1, 2])
+    host.dispose()
   })
 
   it('names the sample of every frame after the first pose, blanked frames too', () => {

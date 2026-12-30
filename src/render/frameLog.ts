@@ -8,16 +8,18 @@
 //   the frame index, the rAF timestamp, performance.now() at the callback's entry and exit, the
 //   epoch, the pose presented (seq, the later seq when interpolating, the device time shown; for a
 //   blanked frame the pose it would have drawn), and the flags: blanked, frozen, document hidden,
-//   WebGL context lost, programs or textures rose after ready. Hidden and context lost are set if
-//   they happened at any time since the previous frame.
+//   WebGL context lost, programs or textures rose after ready, the colour of a transition between
+//   two worlds in the picture (veiled), and nothing but that colour (covered). Hidden is set if the
+//   page was hidden at any time since the previous frame, context lost if it is lost by this one.
 // - Records go out at the start of a frame, so the cost of a batch falls inside a callback's
 //   measured time: at the last frame before the oldest waiting record would have waited
 //   flushIntervalMs (default 1 s), the next frame being expected one frame interval (the one that
 //   just ended) later. So while frames come at a steady rate a batch holds less than the interval
 //   of frames and batches go out at most the interval apart (link protocol, section 11: frames at
-//   least every second; rule R3). A batch holds at most 1,000 frames and never spans a world
-//   switch (rule R3). A crash loses at most the records of one interval. Records stay in the ring
-//   until they are sent, so a stall loses none: they go out with the first frame after it.
+//   least every second; rule R3). A batch holds at most 1,000 frames, all of one world (rule R3):
+//   every record keeps the world its frame showed. A crash loses at most the records of one interval.
+//   Records stay in the ring until they are sent, so a stall loses none: they go out with the first
+//   frame after it.
 // - Every report names its clock domain: time_origin_us, performance.timeOrigin of the host's
 //   realm in whole µs (rule R1); every time is Math.round(performance.now() * 1000) on that clock.
 // - Long-task entries (./longTasks.ts, plan item REN-12) are batched with the frames: they go out
@@ -25,15 +27,20 @@
 //   has waited the interval.
 //
 // This module never touches the DOM or a port: whoever runs the host passes `send` (for example a
-// MessagePort's post, ./portLink.ts) and the page's visibility and context-loss events
-// (noteHidden, noteContextLost).
+// MessagePort's post, ./portLink.ts) and tells of the page's visibility (noteHidden).
 import type { FrameRecord, LongTaskEntry, RenderReady, RenderReportData } from '../protocol/linkTypes.ts'
 
 /** The frame record's flag bits (link protocol v1, render.report.schema.json, FrameRecord.flags) */
-export const FRAME_FLAGS = Object.freeze({ blank: 1, frozen: 2, hidden: 4, contextLost: 8, postReadyRise: 16 })
+export const FRAME_FLAGS = Object.freeze({
+  blank: 1, frozen: 2, hidden: 4, contextLost: 8, postReadyRise: 16, veiled: 32, covered: 64
+})
 
 /** At most this many frames, or long-task entries, per batch (render.report.schema.json maxItems) */
 export const MAX_BATCH = 1000
+
+/** No frame for so long: the picture stood still. The runtime ends a session that sends fewer frames than this in 3 s (R5) */
+const STOOD_STILL_MS = 250
+const FEW_FRAMES = 10
 
 /** Long-task entries held unsent at most; beyond that the oldest is dropped and counted */
 const TASK_CAPACITY = 10_000
@@ -53,6 +60,8 @@ export interface FrameLogInput {
   tDevUs: number | null
   blank: boolean
   frozen: boolean
+  /** How much of the picture the colour of a transition between worlds took, 0 to 1 */
+  colorShare: number
 }
 
 /** The renderer's counts after the frame (renderer.info): a rise after ready is flagged */
@@ -64,7 +73,7 @@ export interface RendererCounts {
 export interface FrameLogOptions {
   /** Takes a report (render.report data), to be forwarded unchanged to the rig runtime */
   send(report: RenderReportData): void
-  /** The world the frames show (phase 1: the session's one world) */
+  /** The world the first frames show; a host with several worlds then says which one (setWorld) */
   world: string
   /** performance.timeOrigin of the host's realm, ms; default the realm's own */
   timeOriginMs?: number
@@ -97,6 +106,7 @@ export interface FrameLogStats {
 export interface FrameLog {
   /** Whether frames are being recorded (between start() and stop()) */
   readonly started: boolean
+  /** The world the next frames show */
   readonly world: string
   /** performance.timeOrigin of the host's realm in whole µs: the reports' time_origin_us */
   readonly timeOriginUs: number
@@ -115,12 +125,13 @@ export interface FrameLog {
   maybeFlush(nowMs: number): boolean
   /** Sends every waiting record now (end of a session, a hidden page, a stopped loop) */
   flush(): void
-  /** The world the next frames show: the records of the previous world are sent first */
+  /**
+   * The world the next frames show. It ends the batch and begins the next one; both go out when they
+   * are due, so that the frame of a change of worlds has no more to do than another
+   */
   setWorld(world: string): void
   /** The page's visibility: a frame is flagged hidden if the page was hidden at any time since the last */
   noteHidden(hidden: boolean): void
-  /** The WebGL context: a frame is flagged if the context was lost at any time since the last */
-  noteContextLost(lost: boolean): void
   /**
    * A long-task entry (./longTasks.ts), sent with the frames as a long_tasks report, until stop();
    * taken before start() too, so that entries of the warm-up are not lost (the gate analysis lists
@@ -161,14 +172,17 @@ export function sessionHeader(
   return header
 }
 
-function checkWorld(world: string): string {
-  if (typeof world !== 'string' || !WORLD_ID.test(world)) throw new TypeError(`frame log: world ${JSON.stringify(world)} is not an id`)
-  return world
+/** The world, if it can be named in a report; throws a TypeError otherwise */
+export function checkWorldId(world: string): string {
+  if (typeof world === 'string' && WORLD_ID.test(world)) return world
+  throw new TypeError(`render host: world ${JSON.stringify(world)} is not an id`)
 }
 
 export function createFrameLog(options: FrameLogOptions): FrameLog {
   if (typeof options.send !== 'function') throw new TypeError('frame log: send must be a function')
-  let world = checkWorld(options.world)
+  /** The worlds that frames have shown, each once, and which of them the next frames show */
+  const worlds = [checkWorldId(options.world)]
+  let shown = 0
   const timeOriginMs = options.timeOriginMs ?? performance.timeOrigin
   if (!finite(timeOriginMs) || timeOriginMs < 0) throw new TypeError(`frame log: timeOriginMs must be a time >= 0 (got ${timeOriginMs})`)
   const timeOriginUs = us(timeOriginMs)
@@ -189,6 +203,7 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
   const seqNext = new Float64Array(capacity) // -1: none
   const tDev = new Float64Array(capacity) // -1: none
   const flags = new Uint8Array(capacity)
+  const worldOf = new Uint32Array(capacity) // an index into worlds
   let head = 0
   let size = 0
 
@@ -198,9 +213,8 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
   let lastTextures = 0
   let hiddenNow = false
   let hiddenSince = false
-  let lostNow = false
-  let lostSince = false
   let retryAtMs = -Infinity
+  let hasStood = false
   let stopped = false
   // Long-task entries waiting, and when the oldest of them was taken (local ms)
   let tasks: LongTaskEntry[] = []
@@ -222,11 +236,12 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
   function record(frame: FrameLogInput, counts: RendererCounts, contextLost = false): void {
     if (!started) return
     let flag = (frame.blank ? FRAME_FLAGS.blank : 0) | (frame.frozen ? FRAME_FLAGS.frozen : 0)
+    if (frame.colorShare > 0) flag |= FRAME_FLAGS.veiled
+    if (frame.colorShare === 1) flag |= FRAME_FLAGS.covered
     if (hiddenNow || hiddenSince) flag |= FRAME_FLAGS.hidden
-    if (lostNow || lostSince || contextLost) flag |= FRAME_FLAGS.contextLost
+    if (contextLost) flag |= FRAME_FLAGS.contextLost
     if (counts.programs > lastPrograms || counts.textures > lastTextures) flag |= FRAME_FLAGS.postReadyRise
     hiddenSince = false
-    lostSince = false
     lastPrograms = counts.programs
     lastTextures = counts.textures
 
@@ -249,6 +264,7 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
     seqNext[at] = frame.seqNext ?? -1
     tDev[at] = frame.tDevUs ?? -1
     flags[at] = flag
+    worldOf[at] = shown
     stats.recorded++
     if (flag & FRAME_FLAGS.postReadyRise) stats.postReadyRises++
     if (flag & FRAME_FLAGS.hidden) stats.hiddenFrames++
@@ -296,14 +312,22 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
     return true
   }
 
+  /** How many of the oldest records can go into one batch: at most MAX_BATCH, and all of one world */
+  function batchSize(): number {
+    let count = 1
+    while (count < Math.min(size, MAX_BATCH) && worldOf[(head + count) % capacity] === worldOf[head]) count++
+    return count
+  }
+
   /**
-   * Sends the waiting records in batches of at most MAX_BATCH, then the long-task entries; stops at
-   * the first send that throws
+   * Sends the waiting records in batches, then the long-task entries; stops at the first send that throws
    */
   function sendAll(nowMs: number | null): void {
     while (size > 0) {
-      const count = Math.min(size, MAX_BATCH)
-      const report: RenderReportData = { kind: 'frames', time_origin_us: timeOriginUs, world, frames: batch(count) }
+      const count = batchSize()
+      const report: RenderReportData = {
+        kind: 'frames', time_origin_us: timeOriginUs, world: worlds[worldOf[head]!]!, frames: batch(count)
+      }
       if (!trySend(report, nowMs)) return
       head = (head + count) % capacity
       size -= count
@@ -317,7 +341,11 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
     if ((size === 0 && tasks.length === 0) || nowMs < retryAtMs) return false
     // The next frame is expected one frame interval later: the one from the newest record to now
     const ahead = size > 0 ? Math.max(0, nowMs - tStart[(head + size - 1) % capacity]!) : 0
-    const framesDue = size > 0 && (nowMs + ahead - tStart[head]! >= intervalMs || size >= MAX_BATCH)
+    // The picture stood still and moves again: whoever waits for frames (SPEC.md, R5) hears it at once, not a second later
+    if (ahead > STOOD_STILL_MS) hasStood = true
+    const isBack = hasStood && ahead <= STOOD_STILL_MS && size >= FEW_FRAMES
+    if (isBack) hasStood = false
+    const framesDue = size > 0 && (nowMs + ahead - tStart[head]! >= intervalMs || size >= MAX_BATCH || isBack)
     const tasksDue = tasks.length > 0 && (nowMs + ahead - oldestTaskMs >= intervalMs || tasks.length >= MAX_BATCH)
     if (!framesDue && !tasksDue) return false
     const before = stats.batches
@@ -341,20 +369,14 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
   }
 
   function setWorld(next: string): void {
-    checkWorld(next)
-    if (next === world) return
-    flush()
-    world = next
+    if (next === worlds[shown]) return
+    shown = worlds.indexOf(checkWorldId(next))
+    if (shown < 0) shown = worlds.push(next) - 1
   }
 
   function noteHidden(hidden: boolean): void {
     hiddenNow = hidden
     if (hidden) hiddenSince = true
-  }
-
-  function noteContextLost(lost: boolean): void {
-    lostNow = lost
-    if (lost) lostSince = true
   }
 
   function stop(): void {
@@ -365,7 +387,7 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
 
   return {
     get started() { return started },
-    get world() { return world },
+    get world() { return worlds[shown]! },
     timeOriginUs,
     start,
     record,
@@ -373,7 +395,6 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
     flush,
     setWorld,
     noteHidden,
-    noteContextLost,
     addTask,
     stop,
     stats: () => ({ ...stats, pending: size, tasksPending: tasks.length })

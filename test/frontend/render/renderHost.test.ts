@@ -314,7 +314,7 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
     const t0 = performance.now() - 250
     const report = await h.warmUp({ refreshHz: 60, loadStartedMs: t0 })
     expect(report).toMatchObject({
-      kind: 'ready', host: 'main', programs: 2, textures: 3, geometries: 0, canvas_width: 1920, canvas_height: 1080, pixel_ratio: 2,
+      kind: 'ready', host: 'main', programs: 3, textures: 3, geometries: 0, canvas_width: 1920, canvas_height: 1080, pixel_ratio: 2,
       refresh_hz: 60,
       assets: [
         { id: 'Chess_Pattern', sha256: 'ab'.repeat(32) },
@@ -330,6 +330,20 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
     expect(linkErrors({ type: 'render.report', t: 1, data: report })).toEqual([])
     const worker = await (async () => { const w = host().host; w.setContent(content()); return w.warmUp({ host: 'worker', fallbackReason: 'probe' }) })()
     expect([worker.host, worker.fallback_reason]).toEqual(['worker', 'probe'])
+  })
+
+  it('reports the camera and how poses are presented among the settings; only the smooth mode has a delay', async () => {
+    const drawnWith = async (options: Partial<RenderHostOptions>) => {
+      const report = await ready(host(options).host)
+      expect(linkErrors({ type: 'render.report', t: 1, data: report })).toEqual([])
+      return Object.fromEntries(Object.entries(report.settings!).filter(([name]) => /^(eye|fov|near|far|display|sample)/.test(name)))
+    }
+    const { projection } = content()
+    expect(await drawnWith({})).toEqual({ eyeHeight: 3.7, ...projection, displayMode: 'latest', samplePeriodUs: 50_000 })
+    expect(await drawnWith({ eyeHeight: 2.5, presentation: { mode: 'smooth', samplePeriodUs: 4000 } }))
+      .toEqual({ eyeHeight: 2.5, ...projection, displayMode: 'smooth', samplePeriodUs: 4000, displayDelayUs: 5000 })
+    expect(await drawnWith({ presentation: { mode: 'smooth', samplePeriodUs: 4000, delayUs: 9000 } }))
+      .toMatchObject({ displayDelayUs: 9000 })
   })
 
   it('refuses content with an asset that did not load or timed out, naming each by its pointer', async () => {
@@ -352,7 +366,7 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
   })
 
   it('gives an error, not a hang, when the compile never finishes', async () => {
-    const { host: h } = host({}, { compileHangs: true })
+    const { host: h } = host({}, { compiling: new Promise(() => {}) })
     h.setContent(content())
     await expect(h.warmUp({ compileTimeoutMs: 30 })).rejects.toThrow('shader compile: no answer within 30 ms')
     expect(h.ready).toBe(false)
@@ -370,6 +384,91 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
       presentation: { mode: 'latest', samplePeriodUs: 50_000 }
     }).warmUp())
       .rejects.toThrow(/needs content/)
+  })
+
+  describe('content that is replaced or disposed of during a warm-up', () => {
+    /** Lets the next warm-up compile until the function it returns is called */
+    function compiling(fake: { compiling: Promise<unknown> }): () => void {
+      let end!: () => void
+      fake.compiling = new Promise<void>(resolve => { end = resolve })
+      return end
+    }
+
+    it('is freed when that warm-up has ended, before the renderer, and not drawn again', async () => {
+      const { host: h, fake } = host()
+      const freed: string[] = []
+      fake.dispose = () => { freed.push('renderer') }
+      const watched = (name: string) => {
+        const material = new THREE.MeshBasicMaterial()
+        material.addEventListener('dispose', () => freed.push(name))
+        return content(new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), material)))
+      }
+      // Replaced, then disposed of, while three polls the programs of the first's materials
+      const end = compiling(fake)
+      h.setContent(watched('replaced'))
+      const first = h.warmUp()
+      h.setContent(watched('disposed of'))
+      const second = h.warmUp()
+      h.dispose()
+      expect(() => h.renderFrame()).toThrow(/after dispose/)
+      expect(freed).toEqual([])
+      const before = fake.calls.length
+      end()
+      for (const warming of [first, second]) await expect(warming).rejects.toThrow(/content changed during the warm-up/)
+      expect(freed).toEqual(['replaced', 'disposed of', 'renderer'])
+      expect(fake.calls).toHaveLength(before)
+    })
+
+    it('stays if it is given back before the warm-up ends', async () => {
+      const { host: h, fake } = host()
+      const [first, other] = [content(cueScene().scene), content(cueScene().scene)]
+      const end = compiling(fake)
+      h.setContent(first)
+      const warming = h.warmUp()
+      h.setContent(other)
+      h.setContent(first)
+      end()
+      const { programs, textures } = await warming
+      expect([programs, textures]).toEqual([3, 3])
+      expect(h.counts()).toEqual({ programs, textures })
+      await h.warmUp()
+      expect(h.counts()).toEqual({ programs, textures })
+    })
+
+    it('is not counted in the ready report of what replaced it, nor in the baseline for the frames after', async () => {
+      const { host: h, fake } = host()
+      const end = compiling(fake)
+      h.setContent(content(cueScene().scene))
+      const replaced = expect(h.warmUp()).rejects.toThrow(/content changed during the warm-up/)
+      const mesh = () => new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial())
+      const scene = new THREE.Scene().add(mesh())
+      h.setContent(content(scene))
+      fake.compiling = Promise.resolve() // what is new compiles faster than what it replaced
+      setTimeout(end, 5)
+      expect(await h.warmUp()).toMatchObject({ programs: 1, textures: 0 })
+      await replaced
+      scene.add(mesh()) // compiled by the first frame after ready
+      h.setPose(pose())
+      expect(h.renderFrame().postReadyRise).toBe(true)
+    })
+
+    it('is freed with the scene it had when it was let go, also if it is a view of what its owner switches', async () => {
+      const { host: h, fake } = host()
+      const shown = cueScene()
+      const freed: string[] = []
+      shown.wall.material.addEventListener('dispose', () => freed.push('scene'))
+      fake.dispose = () => { freed.push('renderer') }
+      let scene: THREE.Scene | null = shown.scene
+      const view: RenderContent = { ...content(), get scene() { if (!scene) throw new Error('nothing is shown'); return scene } }
+      const end = compiling(fake)
+      h.setContent(view)
+      const warming = h.warmUp()
+      h.dispose()
+      scene = null
+      end()
+      await expect(warming).rejects.toThrow(/content changed during the warm-up/)
+      expect(freed).toEqual(['scene', 'renderer'])
+    })
   })
 
   it('flags each frame after ready whose program or texture count rose, and counts them', async () => {
@@ -397,7 +496,7 @@ describe('warm-up before ready (REN-8, ADR-0003 1b)', () => {
     expect(flags()).toBe(true)
     expect(h.info()).toMatchObject({
       ready: true, postReadyRises: 3,
-      rises: [{ frame: 3, programs: 3, textures: 4 }, { frame: 5, programs: 3, textures: 5 }, { frame: 6, programs: 3, textures: 6 }]
+      rises: [{ frame: 3, programs: 4, textures: 4 }, { frame: 5, programs: 4, textures: 5 }, { frame: 6, programs: 4, textures: 6 }]
     })
   })
 })
@@ -478,15 +577,20 @@ describe('frame loop', () => {
     expect(h.info().frames).toBe(3)
   })
 
-  it('stops when a frame throws, and reports the error', async () => {
+  it('stops when a frame throws, and gives the error to its caller, or to the scheduler without one', async () => {
     const { host: h, fake } = host()
     await ready(h)
     h.setPose(pose())
-    fake.render = () => { throw new Error('context lost') }
+    const failure = new Error('context lost')
+    fake.render = () => { throw failure }
     const { s, tick, queue } = scheduler()
     h.start(s)
-    expect(() => tick(16)).toThrow('context lost')
-    expect(h.running).toBe(false)
+    expect(() => tick(16)).toThrow(failure)
+    expect([h.running, queue.size]).toEqual([false, 0])
+    const errors: unknown[] = []
+    h.start(s, error => errors.push([error, h.running]))
+    tick(33)
+    expect(errors).toEqual([[failure, false]])
     expect(queue.size).toBe(0)
   })
 })

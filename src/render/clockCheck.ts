@@ -23,8 +23,8 @@
 // A 5 s self-test after ready and before the first trial, then a result for every 5 s window.
 // Results take the form of the link protocol's render.report clock data (render.report.schema.json,
 // clock); they go to the runtime through the motion worker and to the control window, never to an
-// overlay on the stimulus. Owner decision D8 a: a failed self-test keeps a paper-data session from
-// starting unless the operator overrides it, and the override is recorded (the runtime enforces it).
+// overlay on the stimulus. Owner decision D8 a: the rig runtime ends a session whose self-test has failed
+// before its first sample, unless whoever started it has allowed that; then an alarm says so.
 // The offscreen e2e bench paints at a fixed 60 Hz whatever the display's rate, so there a failed
 // check is information, not a failure.
 import type { RenderClockCheck, RenderReportDataBase } from '../protocol/linkTypes.ts'
@@ -49,6 +49,8 @@ const LATE_FACTOR = 1.5
 
 /** The display the scene window is on, as electron/main.js's get-window-display-info reports it */
 export interface ClockDisplay {
+  /** Its id, for the session record */
+  id?: number
   /** Its refresh rate in whole hertz; null or 0 if unknown */
   displayFrequency: number | null
   isPrimary?: boolean | null

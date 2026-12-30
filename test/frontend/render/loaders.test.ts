@@ -97,14 +97,16 @@ describe('colour textures', () => {
     expect(Object.isFrozen(IMAGE_BITMAP_OPTIONS)).toBe(true)
   })
 
-  it('gives a new texture per call, as v0.3 did, from one fetch and decode per URL', async () => {
+  it('gives a new texture per call, on one image source per URL from one fetch and decode', async () => {
     const { fetched, decoded } = standIns()
     const loaders = createAssetLoaders()
     const [a, b] = await Promise.all([loaders.texture('/a.jpg'), loaders.texture('/a.jpg')])
     const c = await loaders.texture('/b.jpg')
     expect(a).not.toBe(b)
-    expect(a.image).toBe(b.image)
-    expect(c.image).not.toBe(a.image)
+    // three keeps one GPU texture per source and way of sampling it: the same image twice is one upload
+    expect(a.source).toBe(b.source)
+    expect(c.source).not.toBe(a.source)
+    expect([a, b, c].map(t => [t.flipY, t.version])).toEqual([[false, 1], [false, 1], [false, 1]])
     expect(fetched).toEqual(['/a.jpg', '/b.jpg'])
     expect(decoded).toHaveLength(2)
     expect(loaders.loads().map(load => [load.url, load.status])).toEqual([['/a.jpg', 'loaded'], ['/b.jpg', 'loaded']])

@@ -112,7 +112,8 @@ function errorText(error: unknown) {
 
 /** The bytes at url and their SHA-256; rejects on a network error or an error status */
 async function fetchBytes(url: string, signal: AbortSignal): Promise<{ bytes: ArrayBuffer, sha256: string }> {
-  const response = await fetch(url, { signal })
+  // Images only: for a missing file the Vite dev server gives a request for any type its index.html
+  const response = await fetch(url, { signal, headers: { Accept: 'image/*' } })
   // 0: a file: URL in some browsers, which three's FileLoader accepts too
   if (!(response.status === 0 || (response.status >= 200 && response.status < 300))) {
     throw new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}`)
@@ -145,15 +146,22 @@ export function exrTexture(loader: EXRLoader, bytes: ArrayBuffer): THREE.DataTex
 }
 
 /**
- * Loaders for the render host: colour textures (a new Texture per call, each with its own GPU upload,
- * as v0.3's TextureLoader gave; one fetch and decode per URL) and EXR skies, with the load report.
+ * Loaders for the render host: colour textures and EXR skies, with the load report. Each asset is
+ * fetched, decoded and uploaded once, in however many objects and worlds it is:
+ * - each call for a texture gives a new Texture, because each object sets its own repeat, but all
+ *   textures of a URL share one image source, and three keeps one GPU texture per source and way of
+ *   sampling it;
+ * - each call for a sky gives the same Texture, since nothing of it belongs to a scene (the scene turns
+ *   it, not the image). three makes its cube map and its light once per Texture, not per source; whoever
+ *   disposes of it frees it for all, and three uploads it again where it is still drawn.
  * A load that failed is tried again on the next call.
  */
 export function createAssetLoaders(options: AssetLoaderOptions = {}): AssetLoaders {
   const timeoutMs = options.timeoutMs ?? DEFAULT_ASSET_TIMEOUT_MS
   const resolve = (url: string) => options.manager ? options.manager.resolveURL(url) : url
   const records = new Map<string, AssetLoad>()
-  const bitmaps = new Map<string, Promise<ImageBitmap>>()
+  const sources = new Map<string, Promise<THREE.Source>>()
+  const skies = new Map<string, Promise<THREE.Texture>>()
   const exr = new EXRLoader()
 
   /** Fetches, hashes and decodes one asset under the timeout, keeping its record up to date */
@@ -180,28 +188,36 @@ export function createAssetLoaders(options: AssetLoaderOptions = {}): AssetLoade
     })
   }
 
-  async function texture(url: string): Promise<THREE.Texture> {
-    let bitmap = bitmaps.get(url)
-    if (!bitmap) {
-      bitmap = load('texture', url, async (bytes, signal) => {
-        const image = await createImageBitmap(new Blob([bytes]), { ...IMAGE_BITMAP_OPTIONS, colorSpaceConversion: 'none' })
-        if (signal.aborted) {
-          image.close() // decoded after the timeout: nobody uses it
-          throw new Error('decoded after the timeout')
-        }
-        return image
-      })
-      bitmaps.set(url, bitmap)
-      bitmap.catch(() => bitmaps.delete(url))
+  /** What was loaded from a URL before, or is loading; a load that fails is forgotten */
+  function once<T>(known: Map<string, Promise<T>>, url: string, start: () => Promise<T>): Promise<T> {
+    let loading = known.get(url)
+    if (!loading) {
+      loading = start()
+      known.set(url, loading)
+      loading.catch(() => known.delete(url))
     }
-    const result = new THREE.Texture(await bitmap)
+    return loading
+  }
+
+  async function texture(url: string): Promise<THREE.Texture> {
+    const result = new THREE.Texture()
+    result.source = await once(sources, url, () => load('texture', url, async (bytes, signal) => {
+      const image = await createImageBitmap(
+        new Blob([bytes]), { ...IMAGE_BITMAP_OPTIONS, colorSpaceConversion: 'none' }
+      )
+      if (signal.aborted) {
+        image.close() // decoded after the timeout: nobody uses it
+        throw new Error('decoded after the timeout')
+      }
+      return new THREE.Source(image)
+    }))
     result.flipY = false // the bitmap was flipped when decoded (imageOrientation 'flipY')
     result.needsUpdate = true
     return result
   }
 
   function skybox(url: string): Promise<THREE.Texture> {
-    return load('sky', url, async bytes => exrTexture(exr, bytes))
+    return once(skies, url, () => load('sky', url, async bytes => exrTexture(exr, bytes)))
   }
 
   return { texture, skybox, loads: () => [...records.values()].map(record => ({ ...record })) }

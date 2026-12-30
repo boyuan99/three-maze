@@ -1,5 +1,5 @@
-// Render content from the v0 reference loader (src/render/v0Content.ts): the six shipped mazes as
-// v0.3 builds them, without v0.3's camera rig, through the render host on a stand-in renderer; and
+// Render content from the v0 reference loader (src/render/v0Content.ts): every maze of public/mazes as
+// v0.3 builds it, without v0.3's camera rig, through the render host on a stand-in renderer; and
 // with the host's own loaders, their load report and the warm-up (plan item REN-8).
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -10,7 +10,7 @@ import { buildV0Scene, describeScene, placeV0Camera, V0_PLAYER } from '../../../
 import type { V0SceneConfig } from '../../../src/compat/v0/index.ts'
 import { linkErrors } from '../../../src/protocol/validate.js'
 import { AssetLoadError, createAssetLoaders, createRenderHost, loadV0Content } from '../../../src/render/index.ts'
-import { fetchFromPublic, nodeLoaders, readMaze, REPO_ROOT, servedManager, shippedMazes } from '../v0Reference/harness.ts'
+import { allMazes, fetchFromPublic, nodeLoaders, readMaze, REPO_ROOT, servedManager, shippedMazes } from '../v0Reference/harness.ts'
 import { fakeRendererClass } from './fakeRenderer.ts'
 
 beforeAll(() => {
@@ -23,7 +23,7 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-const mazes = shippedMazes()
+const mazes = allMazes()
 
 function hostFor() {
   const { FakeWebGLRenderer } = fakeRendererClass()
@@ -33,10 +33,6 @@ function hostFor() {
     presentation: { mode: 'latest', samplePeriodUs: 50_000 }
   })
 }
-
-it('covers the six shipped mazes', () => {
-  expect(mazes.map(maze => maze.name)).toEqual(['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog'])
-})
 
 describe.each(mazes)('$name', maze => {
   it("holds v0.3's scene graph without v0.3's camera rig", async () => {
@@ -77,6 +73,10 @@ describe.each(mazes)('$name', maze => {
     expect(linkErrors({ type: 'render.report', t: 0, data: report })).toEqual([])
     expect(report.assets).toHaveLength(new Set(content.assets.map(asset => asset.url)).size)
     expect(report.programs).toBeGreaterThan(0)
+    // An image on several objects is on the GPU once (twice if only some of them repeat it)
+    const images = new Set(content.assets.map(({ url, pointer }) =>
+      `${url} ${config.objects?.[Number(pointer.split('/')[2])]?.material?.repeat ? 'repeated' : 'clamped'}`))
+    expect(report.textures).toBe(images.size)
 
     // A scripted walk of 600 frames, blanked and shown again every 50: nothing compiled or uploaded
     for (let i = 0; i < 600; i++) {
@@ -86,7 +86,9 @@ describe.each(mazes)('$name', maze => {
     }
     expect(h.info()).toMatchObject({ programs: report.programs, textures: report.textures, postReadyRises: 0 })
   })
+})
 
+describe.each(shippedMazes())('$name', maze => {
   it("keeps v0.3's colours and lights; the host makes colour textures sRGB and stops point-light shadows", async () => {
     const config: V0SceneConfig = readMaze(maze)
     const content = await loadV0Content(structuredClone(config), nodeLoaders)

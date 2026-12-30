@@ -4,10 +4,9 @@
 // warm-up and clock reports), which the worker forwards unchanged to the rig runtime as
 // `render.report` (link protocol v1, section 11).
 //
-// The message shapes are the motion worker's (plan item MOT-12, src/motion/port.ts on its branch):
-// `pose` and `render_state` are the host's own HostMessage shapes and go straight to
-// handleMessage(); the host answers `{ type: 'render_report', report }`. This adapter is the one
-// place to change if the integration aligns them differently.
+// The message shapes are the motion worker's (plan item MOT-12, src/motion/port.ts): `pose` and
+// `render_state` are the host's own HostMessage shapes and go straight to handleMessage(); the host
+// answers `{ type: 'render_report', report }`. This adapter is the one place to change if they change.
 //
 // No port and no DOM here: the scene window (or a render worker) owns the MessagePort and passes
 // `post` and the messages it receives (src/scenes/v1/renderWiring.ts, connectRenderPort).

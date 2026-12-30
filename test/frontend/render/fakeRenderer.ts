@@ -3,7 +3,9 @@
 // records what the host asks of it, in order. What a GPU would draw is not modelled; test/render/
 // (Electron) is. The GPU's resources are counted as three counts them (renderer.info): one program
 // per material, compiled by compileAsync for every mesh of the scene (hidden ones too) or on first
-// draw, and one texture per texture, uploaded by initTexture or on first draw of a material using it.
+// draw, and one texture per image source and way of sampling it, uploaded by initTexture or on first
+// draw of a material using it; both go when the last material or texture using them is disposed of. And
+// the programs of the skies, which three chooses by what else is in the scene, but not in every frame.
 import * as THREE from 'three'
 
 export type FakeCall =
@@ -25,8 +27,8 @@ export interface FakeRendererOptions {
   maxAnisotropy?: number
   /** What the context reports from getContextAttributes() */
   contextAttributes?: Record<string, unknown>
-  /** compileAsync never settles (a GPU that never finishes compiling) */
-  compileHangs?: boolean
+  /** compileAsync settles when this does: a GPU that is still compiling (default: done at once) */
+  compiling?: Promise<unknown>
 }
 
 /** A renderer class for RenderHostOptions.WebGLRenderer; its instances are listed in `instances` */
@@ -59,9 +61,14 @@ export class FakeRenderer {
   private exposureValue = 1
   private outputColorSpaceValue: string = THREE.SRGBColorSpace
   private readonly contextAttributes: Record<string, unknown>
-  private readonly compileHangs: boolean
+  /** What the next compileAsync waits for (FakeRendererOptions.compiling) */
+  compiling: Promise<unknown>
   private readonly programs = new Set<THREE.Material>()
-  private readonly uploaded = new Set<THREE.Texture>()
+  /** The sky of the last scene that had one, and the programs that skies have been drawn with */
+  private sky: THREE.Texture | null = null
+  private readonly skyPrograms = new Set<string>()
+  /** Which GPU texture each texture uses: its image source and how it is sampled */
+  private readonly uploaded = new Map<THREE.Texture, string>()
   private readonly viewport = new THREE.Vector4()
   private readonly scissor = new THREE.Vector4()
   private scissorTest = false
@@ -82,7 +89,7 @@ export class FakeRenderer {
         return Reflect.set(target, key, value)
       }
     })
-    this.compileHangs = options.compileHangs ?? false
+    this.compiling = options.compiling ?? Promise.resolve()
     this.viewport.set(0, 0, this.width, this.height)
     this.scissor.set(0, 0, this.width, this.height)
     const maxAnisotropy = options.maxAnisotropy ?? 16
@@ -148,8 +155,7 @@ export class FakeRenderer {
     this.calls.push(['compileAsync', scene, camera])
     // Like three's compile(): every material of the scene, hidden meshes included
     scene.traverse(object => this.prepare(object))
-    if (this.compileHangs) return new Promise(() => {})
-    return Promise.resolve(scene)
+    return this.compiling.then(() => scene)
   }
 
   getDrawingBufferSize(target: THREE.Vector2) {
@@ -175,10 +181,19 @@ export class FakeRenderer {
     if (camera.parent === null) camera.updateMatrixWorld()
     this.onRender?.(scene, camera)
     // What is drawn for the first time is compiled and uploaded now (frustum culling not modelled)
+    this.prepareSky(scene as THREE.Scene)
     scene.traverseVisible(object => this.prepare(object))
     this.calls.push(['render', scene, camera])
     this.info.render.calls = 1
   }
+
+  // What three.js asks of a renderer while it draws into the six sides of a cube (CubeCamera.update)
+  readonly xr = { enabled: false }
+  readonly coordinateSystem = THREE.WebGLCoordinateSystem
+  getRenderTarget() { return null }
+  getActiveCubeFace() { return 0 }
+  getActiveMipmapLevel() { return 0 }
+  setRenderTarget() {}
 
   /** What the context's isContextLost() reports (WEBGL_lose_context in a browser) */
   contextLost = false
@@ -189,6 +204,12 @@ export class FakeRenderer {
 
   dispose() {
     this.calls.push(['dispose'])
+    this.skyPrograms.clear()
+    this.count()
+  }
+
+  forceContextLoss() {
+    this.contextLost = true
   }
 
   /** The calls of one kind */
@@ -196,20 +217,49 @@ export class FakeRenderer {
     return this.calls.filter((call): call is Extract<FakeCall, [K, ...unknown[]]> => call[0] === kind)
   }
 
+  /**
+   * three has one material for all skies. Its program goes by the lights and the fog of the scene, although it
+   * uses neither, and is looked for only when the sky is another one than in the frame before (WebGLBackground.js)
+   */
+  private prepareSky(scene: THREE.Scene) {
+    const { background, fog } = scene
+    if (!(background as THREE.Texture | null)?.isTexture || background === this.sky) return
+    this.sky = background as THREE.Texture
+    const lights: string[] = []
+    scene.traverseVisible(({ type, castShadow }) => {
+      if (/Light$/.test(type) && type !== 'AmbientLight') lights.push(`${type} ${castShadow}`)
+    })
+    this.skyPrograms.add([...lights.sort(), fog && fog.constructor.name].join())
+    this.count()
+  }
+
   /** A mesh's material program and its textures, as three prepares them before drawing */
   private prepare(object: THREE.Object3D) {
     const material = (object as THREE.Mesh).material
     if (!material) return
     for (const m of Array.isArray(material) ? material : [material]) {
-      this.programs.add(m)
+      if (!this.programs.has(m)) {
+        m.addEventListener('dispose', () => { this.programs.delete(m); this.count() })
+        this.programs.add(m)
+        this.count()
+      }
       for (const value of Object.values(m)) if ((value as THREE.Texture | null)?.isTexture) this.upload(value as THREE.Texture)
     }
-    this.info.programs = [...this.programs]
   }
 
-  private upload(texture: THREE.Texture) {
-    this.uploaded.add(texture)
-    this.info.memory.textures = this.uploaded.size
+  /** As three's initTexture does (WebGLTextures.js, getTextureCacheKey): repeat and offset play no part */
+  private upload(t: THREE.Texture) {
+    const key = [t.source.id, t.wrapS, t.wrapT, t.magFilter, t.minFilter, t.anisotropy, t.internalFormat, t.format, t.type,
+      t.generateMipmaps, t.premultiplyAlpha, t.flipY, t.unpackAlignment, t.colorSpace].join()
+    if (this.uploaded.get(t) === key) return
+    if (!this.uploaded.has(t)) t.addEventListener('dispose', () => { this.uploaded.delete(t); this.count() })
+    this.uploaded.set(t, key)
+    this.count()
+  }
+
+  private count() {
+    this.info.programs = [...this.programs, ...this.skyPrograms]
+    this.info.memory.textures = new Set(this.uploaded.values()).size
   }
 
   private resizeCanvas() {

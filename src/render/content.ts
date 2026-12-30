@@ -1,9 +1,10 @@
 // What the render host draws: a scene graph built from a render description, without a camera (the
-// host owns the camera and places it from the pose records). The v0 reference loader is the first
-// source (./v0Content.ts, plan item TS-28); the experiment-file scene builder (TS-07) is the next.
+// host owns the camera and places it from the pose records). It comes from a world of an experiment file
+// (./sceneContent.ts, plan item TS-07) or from a v0 maze (./v0Content.ts, plan item TS-28).
 import * as THREE from 'three'
 import type { AssetHash } from '../protocol/linkTypes.ts'
 import type { AssetStatus } from './loaders.ts'
+import type { StimulusSettings } from './renderer.ts'
 
 export interface RenderAsset {
   /** 'texture' (a colour texture) or 'skybox' (an equirectangular sky, also the environment map) */
@@ -30,8 +31,13 @@ export interface RenderContent {
   assets: RenderAsset[]
   /** What the build skipped or replaced, one line each. */
   diagnostics: string[]
-  /** The description the content was built from, for reports: 'v0' (a v0 maze JSON) for now. */
+  /** The description the content was built from, for reports: 'v0' (a v0 maze JSON) or 'experiment'. */
   source: string
+  /**
+   * The renderer settings it was made for, if any. A host that draws with others refuses it: without its
+   * shadows, for example, it would be another stimulus. All worlds of a host have the same (ADR-0005 F7).
+   */
+  settings?: Partial<StimulusSettings>
   /**
    * Cue objects by id: parts of the scene graph that render-state changes show and hide (plan item
    * REN-10; the gate schedule's cue toggles, TS-30). The warm-up draws them visible, so that nothing
@@ -90,6 +96,15 @@ export function checkProjection(projection: RenderContent['projection']): void {
   if (!(Number.isFinite(fov) && fov > 0 && fov < 180)) throw new TypeError(`render content: fov must be in (0, 180) degrees (got ${fov})`)
   if (!(Number.isFinite(near) && near > 0 && Number.isFinite(far) && far > near)) {
     throw new TypeError(`render content: need 0 < near < far (got near ${near}, far ${far})`)
+  }
+}
+
+/** Checks that the content was made for the renderer settings it will be drawn with. */
+export function checkSettings({ settings = {} }: RenderContent, drawnWith: Readonly<StimulusSettings>): void {
+  for (const [name, value] of Object.entries(settings) as Array<[keyof StimulusSettings, unknown]>) {
+    if (value === undefined || value === drawnWith[name]) continue
+    throw new TypeError(`render content: it was made for the renderer setting ${name} = ${value}, `
+      + `and the host draws with ${drawnWith[name]}`)
   }
 }
 

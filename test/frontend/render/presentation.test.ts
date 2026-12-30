@@ -44,8 +44,9 @@ function arrivals(records: HostPose[], seed = 1): number[] {
 }
 
 /**
- * Plays records (and render-state changes, each posted right after the record of its sample, before
- * the next frame) into a presentation's frame loop on a 60 Hz clock; returns a copy of each frame
+ * Plays records (and render-state changes, each right after the record of its sample, as an operator's
+ * come, before the next frame) into a presentation's frame loop on a 60 Hz clock; returns a copy of each
+ * frame. What a task does comes right before that record (src/motion/README.md), which is easier
  */
 function play(options: PresentationOptions, records: HostPose[], changes: RenderStateChange[] = [], frameCount?: number) {
   const p = createPresentation(options)
@@ -60,8 +61,7 @@ function play(options: PresentationOptions, records: HostPose[], changes: Render
       const r = records[next]!
       p.push(r, times[next]!)
       next++
-      // a change goes out after the pose of the sample it is stamped with, in the same task (the
-      // motion worker's order, ./README.md), so it arrives before the next frame
+      // both arrive before the next frame
       while (pendingChanges.length && pendingChanges[0]!.seq !== undefined && (pendingChanges[0]!.epoch! < r.epoch || (pendingChanges[0]!.epoch === r.epoch && pendingChanges[0]!.seq! <= r.seq))) {
         p.change(pendingChanges.shift()!)
       }

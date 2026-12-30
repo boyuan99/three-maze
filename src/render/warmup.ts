@@ -1,7 +1,7 @@
 // Warm-up before ready (ADR-0003 1b; plan item REN-8): nothing may be compiled or uploaded to the GPU
 // after the render host reports ready, because a first-use shader compile freezes rendering for
-// hundreds of milliseconds (ADR-0003 Evidence 3). For each scene (a list, so that phase 2 can warm
-// several worlds before a session):
+// hundreds of milliseconds (ADR-0003 Evidence 3). For each scene (every world of a session, and the
+// colour that a transition between two lays over them, ./cover.ts):
 //
 // 1. initTexture for every texture the scene uses (material slots, background, environment): the
 //    uploads happen now (node_modules/three/src/renderers/WebGLRenderer.js:2794).
@@ -13,6 +13,12 @@
 //    culling off: geometry buffers are uploaded, the background's cube map is built, and any program
 //    a draw still needs is compiled. Not into a 1 x 1 render target, which in r169 compiles other
 //    program variants than the canvas uses (docs-site design/scene-switching.md:255-289).
+//
+// Then every scene with a sky is drawn once more, right after one with another sky. three has one material for
+// all skies and makes its program for the lights and the fog of the scene, although it uses neither; but it
+// looks for the program only when the sky is another one than in the frame before
+// (node_modules/three/src/renderers/webgl/WebGLBackground.js). So of two worlds that share a sky, but not their
+// lights, the second has none yet, and a change to it from a world with another sky would compile it.
 //
 // The counts read afterwards (renderer.info.programs.length, memory.textures and geometries) are the
 // ready report's; the host then compares programs and textures every frame (./RenderHost.ts).
@@ -54,6 +60,8 @@ export interface WarmupResult extends RendererCounts {
 export interface WarmupOptions {
   /** Per scene, ms (default DEFAULT_COMPILE_TIMEOUT_MS) */
   compileTimeoutMs?: number
+  /** Called when a scene is compiled, before it is drawn: throws if the warm-up is no longer wanted */
+  check?(): void
 }
 
 /** The renderer's counts of programs, textures and geometries on the GPU */
@@ -65,7 +73,10 @@ export function rendererCounts(renderer: THREE.WebGLRenderer): RendererCounts {
   }
 }
 
-/** Warms up every scene in turn (steps 1-3 above) and returns the counts after the last */
+const skyOf = ({ scene: { background } }: WarmupTarget) =>
+  ((background as THREE.Texture | null)?.isTexture ? background : null)
+
+/** Warms up every scene in turn (steps 1-3 above), then their skies, and returns the counts after the last */
 export async function warmUpScenes(renderer: THREE.WebGLRenderer, targets: readonly WarmupTarget[], options: WarmupOptions = {}): Promise<WarmupResult> {
   const timeoutMs = options.compileTimeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS
   const t0 = performance.now()
@@ -76,6 +87,13 @@ export async function warmUpScenes(renderer: THREE.WebGLRenderer, targets: reado
       texturesInitialised++
     }
     await withTimeout(() => renderer.compileAsync(target.scene, target.camera), timeoutMs, 'shader compile')
+    options.check?.()
+    warmupFrame(renderer, target)
+  }
+  for (const target of targets) {
+    const other = skyOf(target) && targets.find(one => skyOf(one) && skyOf(one) !== skyOf(target))
+    if (!other) continue
+    warmupFrame(renderer, other)
     warmupFrame(renderer, target)
   }
   return { ...rendererCounts(renderer), scenes: targets.length, texturesInitialised, ms: performance.now() - t0 }

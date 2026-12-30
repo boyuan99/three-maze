@@ -3,8 +3,8 @@
 // Builds the render host's development page (test/render/host.html) with the repository's
 // vite.config.js into outDir (the page at outDir/test/render/host.html, public/ copied beside it, so
 // the mazes are served at /mazes/), with vite's cache in cacheDir: neither dist/ nor
-// node_modules/.vite is touched. As test/e2e/lib/build-renderer.mjs, it imports the config directly
-// and runs in its own process, so that vite's esbuild service ends with it.
+// node_modules/.vite is touched. It imports the config directly, because vite would write a temporary
+// file beside it, and runs in its own process, so that vite's esbuild service ends with it.
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'vite'

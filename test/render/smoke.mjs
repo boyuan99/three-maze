@@ -1,11 +1,11 @@
-// Electron smoke test of the render host (plan items REN-9 and REN-8): the six shipped mazes drawn
-// through src/render, in Electron 44.7.0, without a visible window, and three mazes with an asset
-// that cannot load.
+// Electron smoke test of the render host (plan items REN-9 and REN-8): every maze of public/mazes
+// drawn through src/render, in Electron 44.7.0, without a visible window, and three mazes with an
+// asset that cannot load.
 //
-//   npm run test:render                     all six mazes, the three asset-failure cases, then the
-//                                           long-task check
-//   node test/render/smoke.mjs --only Hallway04,Hallway02,missing-sky [--software-gl] [--out DIR]
-//                              [--no-wait] [--lock-wait S] [--skip-long-tasks]
+//   npm run test:render                     every maze, the three asset-failure cases, the long-task
+//                                           check, then three experiments with several worlds
+//   node test/render/smoke.mjs --only Hallway04,Hallway02,missing-sky,day-to-night [--software-gl]
+//                              [--out DIR] [--no-wait] [--lock-wait S] [--skip-long-tasks]
 //
 // It builds the development page (test/render/host.html) into a fresh folder, serves it on a free
 // port and runs test/render/smoke-main.cjs, which loads each maze in a hidden offscreen window and
@@ -13,7 +13,7 @@
 // no fixed port, so it may run beside other functional runs, never during a timing measurement.
 //
 // Checks per maze: no page error, console error or crashed renderer; every asset loaded, with its
-// hash; the warm-up's ready report (plan item REN-8) and, after 600 frames of a scripted walk that
+// hash; the warm-up's ready report, one GPU texture per image and, after 600 frames of a walk that
 // shows and hides every mesh as a cue (half of them hidden at the warm-up), the same program and
 // texture counts and no post-ready rise; the effective renderer settings (owner decision D7 a: no
 // tone mapping, sRGB output, no shadows, the pixel ratio given, the high-performance GPU asked
@@ -26,13 +26,20 @@
 // asset timeout plus ASSET_ERROR_GRACE_MS, not a hang or a silent fallback.
 // Output: results.json and <maze>.png (the first canonical pose) in the output folder.
 //
-// Then, on the first shipped maze listed, the long-task check (plan items REN-11 and REN-12): the
+// Then, on the first maze listed, the long-task check (plan items REN-11 and REN-12): the
 // page warms up and runs the frame loop with the frame log and the long-task observer, and injects
 // busy-waits of 60, 120 and 40 ms as tasks of their own and of 10 and 1 ms inside a timed handler.
 // The 60 and 120 ms ones must each appear as one longtask entry lasting from the busy-wait's
 // measured length minus 2 ms to its nominal length plus LONG_TASK_TOLERANCE_MS, the 40 ms one as
 // none; the 10 ms handler as one handler entry within the same bounds, the 1 ms one as none; every
 // report the host sent must be valid under the link protocol, and the frame indices contiguous from 0.
+//
+// Last, WORLD_CASES: every world of an experiment in one host, and a walk from one to the next by a cut, a
+// fade and a blank (hostPage.ts, worldsSmoke). Every frame shows the world its pose is in; nothing is
+// compiled or uploaded at a change; an image or sky that several worlds have was uploaded once; every
+// picture taken is that of a host with that world alone, under so much of the colour; the frame log names
+// the world of every frame; and the graphics context is given back at the end. The pictures are in
+// <experiment>/ in the output folder: look at them.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -41,15 +48,23 @@ import { acquireBenchLock, BenchBusyError } from '../e2e/lib/benchLock.mjs'
 import { childEnv, electronPath, REPO_ROOT, runToEnd, startLogged, stopAll, stopTree, waitExit } from '../e2e/lib/proc.mjs'
 import { serveDir } from '../e2e/lib/static-server.mjs'
 import { linkErrors } from '../../src/protocol/validate.js'
+import { listMazes } from './mazes.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-export const SHIPPED_MAZES = ['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog']
 /** test/render/hostPage.ts, ASSET_FAILURE_CASES: what each case's error must name, and its timeout */
 export const ASSET_FAILURE_CASES = {
   'missing-texture': { pointer: /\/objects\/\d+\/material\/map\): failed, HTTP 404/, timeoutMs: 10000 },
   'missing-sky': { pointer: /\/skybox\): failed, HTTP 404/, timeoutMs: 10000 },
   'hanging-texture': { pointer: /\/objects\/\d+\/material\/map\): timeout, no answer within 1500 ms/, timeoutMs: 1500 }
 }
+/**
+ * Experiments with several worlds: one of public/experiments whose worlds have skies of their own and
+ * shadows, one whose worlds share a sky and an image, and one made up (hostPage.ts, MADE_UP), in which two of
+ * three worlds share a sky, but not their lights
+ */
+export const WORLD_CASES = ['day-to-night', 'context-random', 'lamp-by-day']
+/** A pixel may be this far off, of 255, where a colour is laid over the picture: two roundings to 8 bits */
+export const COVER_TOLERANCE = 1.6
 /** The error must come within the asset timeout plus this, ms (the other assets load meanwhile) */
 export const ASSET_ERROR_GRACE_MS = 5000
 /** The page runs at 1280 x 720 CSS pixels and pixel ratio 1 (smoke-main.cjs) */
@@ -126,6 +141,10 @@ export function checkMaze (result) {
   else {
     if (!(ready.programs > 0)) failures.push('the ready report counts no shader program')
     if (ready.assets.length !== new Set(result.assets.map(asset => asset.url)).size) failures.push(`the ready report lists ${ready.assets.length} asset hashes`)
+    // A sky adds textures of three's own (its cube map and reflections), so only mazes without one are counted
+    if (!result.assets.some(asset => asset.kind === 'skybox') && ready.textures !== result.images) {
+      failures.push(`${ready.textures} GPU textures for ${result.images} image(s): an image shown by several objects is uploaded once`)
+    }
     if (!walk || walk.frames !== 600) failures.push('no scripted walk of 600 frames after ready')
     else {
       if (walk.programs !== ready.programs || walk.textures !== ready.textures) {
@@ -200,6 +219,110 @@ export function checkLongTasks (result) {
   return failures
 }
 
+/** The failures of one experiment with several worlds, as lines; none means it passed */
+export function checkWorlds (result) {
+  const failures = []
+  if (result.error) return [`page error: ${String(result.error).split(/\r?\n/)[0]}`]
+  if (result.renderProcessGone) failures.push(`renderer process gone: ${JSON.stringify(result.renderProcessGone)}`)
+  const errors = (result.consoleMessages || []).filter(m => m.level === 'error')
+  if (errors.length) {
+    failures.push(`${errors.length} console error(s), first: ${errors[0].message.split('\n')[0]} (${errors[0].source})`)
+  }
+  const { ready, after, images, changes, frames, pictures } = result
+
+  // Everything is on the GPU at ready, once, and nothing comes at a change
+  if (images.textureUploads !== images.textures || images.skyUploads !== images.skies) {
+    failures.push(`${images.textureUploads} image and ${images.skyUploads} sky uploads for ${images.textures} images ` +
+      `and ${images.skies} skies in ${result.worlds.length} worlds`)
+  }
+  for (const count of ['programs', 'textures', 'geometries']) {
+    if (after[count] !== ready[count]) failures.push(`${after[count]} ${count} after the walk, ${ready[count]} at ready`)
+  }
+  if (after.uploads || after.postReadyRises) {
+    failures.push(`${after.uploads} upload(s) and ${after.postReadyRises} rise(s) after ready: ` +
+      JSON.stringify(after.rises))
+  }
+
+  // The world changes with the epoch of the pose, by each of the three transitions. Where the agent has kept its place, a
+  // fade shows the old world with its poses in the new one, until half time
+  const worldOf = ({ epoch, ms }) => {
+    const { from, to, seq, kept, transition: { duration = 0 } } = changes[Math.max(0, epoch - 1)]
+    return epoch === 0 || (kept && ms < 50 * seq + 500 * duration) ? from : to
+  }
+  const wrong = frames.find(f => f.world !== worldOf(f))
+  if (wrong) {
+    failures.push(`a frame shows ${wrong.world} with a pose of epoch ${wrong.epoch}, which is in ${worldOf(wrong)}`)
+  }
+  const [cut, fade, blank, fadeAround, cutAround] = changes
+  /** The frames from a change on, for as long as its transition lasts; of a cut those of one sample */
+  const during = ({ seq, transition: { duration = 0.05 } }) => {
+    const from = seq * 50 - 0.01
+    return frames.filter(({ ms }) => ms >= from && ms < from + 1000 * duration)
+  }
+  if (![cut, cutAround].flatMap(during).every(f => f.outcome === 'scene' && f.share === 0)) failures.push('something lies over the cut')
+  for (const one of [fade, fadeAround]) {
+    for (const f of during(one)) {
+      const share = 1 - Math.abs((f.ms - one.seq * 50) / 500 - 1)
+      if (Math.abs(f.share - share) > 1e-6) {
+        failures.push(`the fade has ${f.share} of its colour at ${f.ms} ms, not ${share}`)
+      }
+    }
+    if (during(one).length < 55) failures.push(`only ${during(one).length} frames in the fade of 1 s`)
+  }
+  // Round the agent the world changes while it goes on: every frame is a little farther than the one before
+  for (const one of [fadeAround, cutAround]) {
+    const near = frames.filter(({ ms }) => ms > one.seq * 50 - 100 && ms < one.seq * 50 + 100)
+    const steps = near.slice(1).map(({ at: [x, z] }, i) => Math.hypot(x - near[i].at[0], z - near[i].at[1]))
+    if (near.length < 10 || Math.min(...steps) < 0.9 * Math.max(...steps)) {
+      failures.push(`the agent does not go on over the change at sample ${one.seq}: steps of ${steps.map(cm => cm.toFixed(3)).join(', ')} cm`)
+    }
+  }
+  if (!during(blank).every(f => f.outcome === 'color' && f.share === 1)) {
+    failures.push('the blank shows something else than its colour')
+  }
+  const covered = list => list.filter(f => f.share > 0).length
+  if (covered(frames) !== [fade, blank, fadeAround].reduce((sum, one) => sum + covered(during(one)), 0)) {
+    failures.push('a colour lies over the world outside of a transition')
+  }
+
+  // The frame log names the world of every frame, one per batch
+  for (const [i, report] of result.reports.entries()) {
+    const invalid = linkErrors({ type: 'render.report', t: 0, data: report })
+    if (invalid.length) failures.push(`report ${i} is not valid: ${invalid[0].path} ${invalid[0].message}`)
+  }
+  const place = ({ world, epoch, seq }) => `${world} ${epoch} ${seq}`
+  const logged = result.reports.flatMap(r => r.kind === 'frames' ? r.frames.map(f => ({ ...f, world: r.world })) : [])
+    .filter(f => f.seq !== undefined)
+  if (logged.map(place).join() !== frames.map(place).join()) {
+    failures.push('the frame log does not have the worlds of the frames')
+  }
+
+  // The pictures: exactly the world, or the world under the colour
+  if (pictures.length !== 11) failures.push(`${pictures.length} pictures, not 11`)
+  for (const { name, share, most, differing, outcome, nonBlack } of pictures) {
+    const tolerance = share > 0 && share < 1 ? COVER_TOLERANCE : 0
+    if (most > tolerance) {
+      failures.push(`picture ${name} (${outcome}, ${share.toFixed(3)} of the colour) is up to ${most} off, ` +
+        `and by more than 1 at ${(100 * differing).toFixed(2)} % of its pixels`)
+    }
+    if (nonBlack < MIN_LIT_SHARE) failures.push(`picture ${name} is all but black`)
+  }
+  if (!result.contextLost) failures.push('the graphics context was not given back')
+  return failures
+}
+
+function worldsSummary (result) {
+  if (result.error) return ''
+  const { images, ready, frames, changes, pictures } = result
+  const took = frames.map(f => f.tookMs).sort((a, b) => a - b)
+  // The first frame of each new world, which one that is not warmed up would hold up
+  const first = changes.map((_, i) => frames.find(f => f.epoch === i + 1)?.tookMs ?? NaN)
+  return `${result.worlds.length} worlds warmed up in ${Math.round(result.warmupMs)} ms: ${ready.programs} programs, ` +
+    `${ready.textures} textures; ${images.textures} images and ${images.skies} skies uploaded once; frame callbacks ` +
+    `${took[Math.floor(took.length / 2)].toFixed(1)} ms (median), at a change of worlds ` +
+    `${first.map(ms => ms.toFixed(1)).join('/')} ms; pictures up to ${Math.max(...pictures.map(p => p.most))} of 255 off`
+}
+
 function longTaskSummary (result) {
   if (result.error) return ''
   const entries = (result.reports || []).flatMap(r => r.kind === 'long_tasks' ? r.entries : [])
@@ -227,17 +350,21 @@ function summary (result) {
 
 async function main () {
   const args = parseArgs(process.argv.slice(2))
-  const all = [...SHIPPED_MAZES, ...Object.keys(ASSET_FAILURE_CASES)]
-  const mazes = args.only ? args.only.split(',').map(s => s.trim()).filter(Boolean) : all
+  const all = [...listMazes().map(maze => maze.name), ...Object.keys(ASSET_FAILURE_CASES)]
+  const wanted = args.only ? args.only.split(',').map(s => s.trim()).filter(Boolean) : [...all, ...WORLD_CASES]
+  const mazes = wanted.filter(name => !WORLD_CASES.includes(name))
+  const experiments = wanted.filter(name => WORLD_CASES.includes(name))
   for (const maze of mazes) {
-    if (!all.includes(maze)) { console.error(`unknown maze ${maze}: one of ${all.join(', ')}`); process.exit(2) }
+    if (all.includes(maze)) continue
+    console.error(`unknown maze ${maze}: one of ${[...all, ...WORLD_CASES].join(', ')}`)
+    process.exit(2)
   }
-  // The long-task check runs on the first shipped maze listed (an asset-failure case has no frames)
-  const longTasksMaze = args.skipLongTasks ? '' : (mazes.find(maze => SHIPPED_MAZES.includes(maze)) ?? '')
+  // The long-task check runs on the first maze listed (an asset-failure case has no frames)
+  const longTasksMaze = args.skipLongTasks ? '' : (mazes.find(maze => !ASSET_FAILURE_CASES[maze]) ?? '')
   let lock
   try {
     lock = await acquireBenchLock({
-      mode: 'shared', purpose: `test/render/smoke.mjs ${mazes.join(',')}`, wait: !args.noWait, timeoutS: args.lockWait,
+      mode: 'shared', purpose: `test/render/smoke.mjs ${wanted.join(',')}`, wait: !args.noWait, timeoutS: args.lockWait,
       log: message => console.error(`render smoke: ${message}`)
     })
   } catch (error) {
@@ -249,7 +376,7 @@ async function main () {
   fs.mkdirSync(outDir, { recursive: true })
   fs.rmSync(path.join(outDir, 'results.json'), { force: true })
   const siteDir = path.join(outDir, 'site')
-  console.log(`render smoke: ${mazes.join(', ')}${args.softwareGl ? ' (SwiftShader)' : ''}; output ${outDir}`)
+  console.log(`render smoke: ${wanted.join(', ')}${args.softwareGl ? ' (SwiftShader)' : ''}; output ${outDir}`)
 
   const built = await runToEnd('build page', process.execPath, [path.join(HERE, 'build-page.mjs'), siteDir, path.join(outDir, 'vite-cache')],
     { timeoutMs: 180000, logFile: path.join(outDir, 'build.log') })
@@ -264,10 +391,10 @@ async function main () {
       logFile: path.join(outDir, 'electron.log'),
       env: childEnv({
         APP_URL: server.url, OUT_DIR: outDir, MAZES: mazes.join(','), SMOKE_SOFTWARE_GL: args.softwareGl ? '1' : '0',
-        LONG_TASKS_MAZE: longTasksMaze
+        LONG_TASKS_MAZE: longTasksMaze, WORLDS: experiments.join(',')
       })
     })
-    const timeoutMs = (30 + 60 * (mazes.length + (longTasksMaze ? 1 : 0))) * 1000
+    const timeoutMs = (30 + 60 * (wanted.length + (longTasksMaze ? 1 : 0))) * 1000
     if (!(await waitExit(electron, timeoutMs))) {
       stopTree(electron)
       console.error(`render smoke: Electron did not finish within ${timeoutMs / 1000} s; stopped it`)
@@ -284,7 +411,8 @@ async function main () {
   }
   const results = JSON.parse(fs.readFileSync(resultsFile, 'utf8'))
   let failed = 0
-  console.log(`Electron ${results.electron} (Chrome ${results.chrome}); WebGL ${results.mazes.find(m => m.webgl)?.webgl?.renderer ?? '?'}`)
+  const webgl = results.mazes.find(m => m.webgl)?.webgl.renderer
+  console.log(`Electron ${results.electron} (Chrome ${results.chrome})${webgl ? `; WebGL ${webgl}` : ''}`)
   for (const result of results.mazes) {
     const failures = checkMaze(result)
     result.failures = failures
@@ -305,11 +433,25 @@ async function main () {
     console.log(`  ${longTasksFailed ? 'FAIL' : 'PASS'} ${'long tasks'.padEnd(22)} ${longTaskSummary(result)}`)
     for (const line of failures) console.log(`       ${line}`)
   }
+  let worldsFailed = 0
+  for (const result of results.worlds) {
+    const failures = checkWorlds(result)
+    result.failures = failures
+    if (failures.length) worldsFailed++
+    console.log(`  ${failures.length ? 'FAIL' : 'PASS'} ${result.maze.padEnd(22)} ${worldsSummary(result)}`)
+    for (const line of failures) console.log(`       ${line}`)
+  }
   results.lock = lock.record()
   fs.writeFileSync(resultsFile, JSON.stringify(results, null, 2))
-  const longTaskLine = longTasksMaze ? `, long-task check ${longTasksFailed ? 'failed' : 'passed'}` : ''
-  console.log(`${failed || longTasksFailed ? 'FAILED' : 'PASSED'}: ${results.mazes.length - failed}/${results.mazes.length} mazes${longTaskLine}; details in ${resultsFile}`)
-  process.exit(failed || longTasksFailed ? 1 : 0)
+  const { mazes: { length: ofMazes }, worlds: { length: ofExperiments } } = results
+  const parts = [
+    ...(ofMazes ? [`${ofMazes - failed}/${ofMazes} mazes`] : []),
+    ...(longTasksMaze ? [`long-task check ${longTasksFailed ? 'failed' : 'passed'}`] : []),
+    ...(ofExperiments ? [`${ofExperiments - worldsFailed}/${ofExperiments} experiments with several worlds`] : [])
+  ]
+  const isBad = failed > 0 || longTasksFailed || worldsFailed > 0
+  console.log(`${isBad ? 'FAILED' : 'PASSED'}: ${parts.join(', ')}; details in ${resultsFile}`)
+  process.exit(isBad ? 1 : 0)
 }
 
 process.on('SIGINT', () => {

@@ -94,7 +94,7 @@ describe('timed handlers', () => {
 
 describe('batched with the frame log', () => {
   const frameAt = (t: number): FrameLogInput => ({
-    tRafMs: t, tStartMs: t, tEndMs: t + 1, epoch: 0, seq: null, seqNext: null, tDevUs: null, blank: false, frozen: false
+    tRafMs: t, tStartMs: t, tEndMs: t + 1, epoch: 0, seq: null, seqNext: null, tDevUs: null, blank: false, frozen: false, colorShare: 0
   })
   const counts = { programs: 1, textures: 1 }
 

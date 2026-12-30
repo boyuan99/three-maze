@@ -18,7 +18,9 @@ export {
   applyStimulusPolicy, BLANK_COLOR, CONTEXT_ATTRIBUTES, createStimulusRenderer, DEFAULT_STIMULUS_SETTINGS, describeRenderer
 } from './renderer.ts'
 export type { HostCanvas, RenderSettingValue, StimulusPolicyResult, StimulusSettings } from './renderer.ts'
-export { AssetLoadError, assetHashes, checkCues, disposeContent, failedAssets, sceneTextures } from './content.ts'
+export {
+  AssetLoadError, assetHashes, checkCues, checkSettings, disposeContent, failedAssets, sceneTextures
+} from './content.ts'
 export type { RenderAsset, RenderContent } from './content.ts'
 export {
   AssetTimeoutError, createAssetLoaders, DEFAULT_ASSET_TIMEOUT_MS, exrTexture, hostV0Loaders, IMAGE_BITMAP_OPTIONS, withTimeout
@@ -27,6 +29,11 @@ export type { AssetKind, AssetLoad, AssetLoaderOptions, AssetLoaders, AssetStatu
 export { DEFAULT_COMPILE_TIMEOUT_MS, rendererCounts, warmUpScenes } from './warmup.ts'
 export type { RendererCounts, WarmupOptions, WarmupResult, WarmupTarget } from './warmup.ts'
 export { loadV0Content } from './v0Content.ts'
+export { isMazeName, loadPublicMaze } from './publicMaze.ts'
+export {
+  buildScene, createPrimitiveGeometry, createSceneMaterial, EXPERIMENT_PROJECTION, loadSceneContent, setUpTexture
+} from './sceneContent.ts'
+export type { SceneBuild } from './sceneContent.ts'
 export {
   analyzeClock, CLOCK_MAX_SPREAD_MS, CLOCK_MIN_TOLERANCE_HZ, CLOCK_RATE_TOLERANCE, CLOCK_WINDOW_MS, createClockCheck, PRIMARY_RATE_DIFFERENCE_HZ
 } from './clockCheck.ts'
