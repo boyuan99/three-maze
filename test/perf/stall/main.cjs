@@ -60,6 +60,9 @@ if (E.STALL_TRACE === '1' && !P.trace) throw new Error('STALL_TRACE=1 needs STAL
 if (P.gpu === 'high') app.commandLine.appendSwitch('force_high_performance_gpu')
 else if (P.gpu === 'low') app.commandLine.appendSwitch('force_low_power_gpu')
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
+// An offscreen page of 1280 x 720 whatever the display's scaling (at 175 % it is rounded to
+// 1282 x 722); a visible window keeps the display's own scale
+if (P.window === 'offscreen') app.commandLine.appendSwitch('force-device-scale-factor', '1')
 if (P.softwareGl) app.disableHardwareAcceleration()
 // A fresh profile per run: a cold shader cache, as in Evidence 1
 if (E.STALL_USER_DATA) {

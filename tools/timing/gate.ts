@@ -3,7 +3,7 @@
 // gate verdict, and writes everything as JSON. The rules are in gateCounting.ts and
 // docs/timing/gate-analysis.md.
 //
-//   npm run timing:gate -- <session folder> [<session folder> ...] [--out report.json]
+//   npm.cmd run timing:gate -- <session folder> [<session folder> ...] [--out report.json]
 //   (= node --experimental-strip-types tools/timing/gate.ts ...; Node 22.6 or newer)
 //
 // Files read in each folder (formats: docs/timing/gate-analysis.md, Inputs):
@@ -190,9 +190,12 @@ export function formatReport(sessions: SessionSummary[], pooled: PooledResult): 
     `  sensitivity analysis says: ${pooled.sensitivity.decision.verdict} (${pooled.sensitivity.decision.reason})`,
     ...(pooled.poissonAgrees ? [] : ['  note: the Poisson cross-check reads the deciding CI differently (see docs/timing/gate-analysis.md)']),
     `VERDICT: ${pooled.verdict}: ${pooled.reason}`,
-    `single-session re-check rule (REN-22b, REN-25): ${!recheck.checked ? 'NOT CHECKED' : recheck.triggered ? 'TRIGGERS D21' : 'not triggered'}: ${recheck.reason}`
+    `single-session re-check rule: ${!recheck.checked ? 'NOT CHECKED' : recheck.triggered ? 'TRIGGERED, a render worker is needed' : 'not triggered'}: ${recheck.reason}`
   ].join('\n')
 }
+
+// In PowerShell plain npm keeps --out for itself, and the report's name is taken for a session folder
+const USAGE = `usage: ${process.platform === 'win32' ? 'npm.cmd' : 'npm'} run timing:gate -- <session folder> [...] [--out report.json]`
 
 function main(argv: string[]): number {
   const dirs: string[] = []
@@ -201,7 +204,7 @@ function main(argv: string[]): number {
     const a = argv[i]!
     if (a === '--out') out = argv[++i] ?? null
     else if (a === '--help' || a === '-h') {
-      console.log('usage: npm run timing:gate -- <session folder> [...] [--out report.json]')
+      console.log(USAGE)
       return 0
     } else if (a.startsWith('--')) {
       console.error(`unknown option ${a}`)
@@ -209,7 +212,7 @@ function main(argv: string[]): number {
     } else dirs.push(a)
   }
   if (!dirs.length || (out === null && argv.includes('--out'))) {
-    console.error('usage: npm run timing:gate -- <session folder> [...] [--out report.json]')
+    console.error(USAGE)
     return 2
   }
   try {

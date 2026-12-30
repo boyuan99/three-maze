@@ -5,7 +5,7 @@
   never after the gate sessions have been recorded.
 - Version: `gate-analysis 1`, the `SPEC_VERSION` of the code that implements it.
 - Implements: [ADR-0003](../adr/0003-render-worker-priority.md) Decision 2 (lines 52-55) and
-  Validation 4 (line 79); plan item REN-13.
+  Validation 4; plan item REN-13.
 - Code: `tools/timing/gateCounting.ts` (the rules and statistics, the only implementation, used
   for the per-session QC summaries too), `tools/timing/gate.ts` (the command line),
   `test/frontend/gateCounting.test.ts` (fixtures with hand-computed answers).
@@ -18,8 +18,11 @@ other choice the analysis needs, before the data are seen. Section 9 lists what 
 ## 1. Usage
 
 ```sh
-npm run timing:gate -- <session folder> [<session folder> ...] [--out gate-report.json]
+npm.cmd run timing:gate -- <session folder> [<session folder> ...] [--out gate-report.json]
 ```
+
+It is `npm.cmd` because in PowerShell plain `npm` keeps `--out` for itself, and the report's name is
+then taken for a session folder.
 
 It prints one summary line per session (the QC summary), the pooled estimates and the verdict, and
 writes everything as JSON with `--out`. Exit code 0 means the analysis ran, whatever the verdict;
@@ -155,10 +158,10 @@ asks for the decision and its reasons to be recorded from the traces.
 **Single-session re-checks (D18 a).** REN-22b (the gate re-check with the v1.0-rc workload) and
 REN-25 (the v1.0-rc rendering check) each run one 30-minute session, which cannot bound a rate
 near 1 per 1,000. Their rule: any G2 task, or a primary G1 low estimate of 1 per 1,000 or more,
-triggers D21; otherwise the check passes, with the CI reported. A session that is not valid
-(section 6), for example one with a compile after ready, is not checked at all: the rule reports
-"not checked" with the reasons, and the session is repeated once the cause is fixed. The tool prints
-this rule's result on every run.
+triggers D21, because a render worker is then needed; otherwise the check passes, with the CI
+reported. A session that is not valid (section 6), for example one with a compile after ready, is not
+checked at all: the rule reports "not checked" with the reasons, and the session is repeated once the
+cause is fixed. The tool prints this rule's result on every run.
 
 ## 9. For the owner's approval (D18)
 

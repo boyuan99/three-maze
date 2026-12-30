@@ -15,11 +15,13 @@ bench lock exclusively (`test/e2e/lib/benchLock.mjs`, DPR-27) and waits while an
 it.
 
 ```sh
-npm run test:stall                     # 50 and 100 ms x main thread and worker, 3 runs each, 20 s each
-npm run test:stall -- --out DIR        # into DIR instead of a new temporary folder
-npm run test:stall -- --software-gl --seconds 3 --repeats 1 --stalls 50    # SwiftShader smoke run
-npm run test:stall -- --window visible # a visible window (below)
+npm run test:stall                         # 50 and 100 ms x main thread and worker, 3 runs each, 20 s each
+npm.cmd run test:stall -- --out DIR        # into DIR instead of a new temporary folder
+npm.cmd run test:stall -- --software-gl --seconds 3 --repeats 1 --stalls 50    # SwiftShader smoke run
+npm.cmd run test:stall -- --window visible # a visible window (below)
 ```
+
+With options it has to be `npm.cmd`: in PowerShell plain `npm` keeps them for itself.
 
 Options: `--stalls 50,100` (ms), `--modes main,worker`, `--repeats 3`, `--seconds 20` (1,200 counted
 frames at 60 Hz), `--every 1000` (ms between stalls), `--warm 60` (frames before the counted ones),
@@ -31,13 +33,14 @@ code, a TypeScript file, and Node 22.16 needs the flag to strip its types (plan 
 
 ## Tracing overhead (`--trace`)
 
-`--trace on` records every run as gate mode records a session (`electron/gateMode.cjs`, plan item
-REN-14; README.md, Gate mode): a Chromium trace of the page's renderer and the GPU process, with gate
+`--trace on` records every run as [gate mode](../../../docs/gate-mode.md) records a session
+(`electron/gateMode.cjs`): a Chromium trace of the page's renderer and the GPU process, with gate
 mode's categories, from the page's load until the result is in. `--trace both` runs every condition
 untraced and traced, in turns, so that the two can be compared: whether tracing adds late intervals,
 missed frames or long tasks (the acceptance rule proposed for the gate's dry run, REN-20). Each traced
 run's file records the trace's size, buffer use and the time its writing took (`trace`); the trace
-itself is deleted unless `--keep-traces`. Results so far are in README.md, Gate mode.
+itself is deleted unless `--keep-traces`. The results so far are on the page on gate mode, under
+[What it costs](../../../docs/gate-mode.md#what-it-costs).
 
 ## Files
 

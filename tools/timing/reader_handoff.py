@@ -7,8 +7,9 @@ reported from an exclusive bench window with machine load").
 
 The reference simulated device streams at the given rate in real time, in this process, behind
 its in-process port, as the rig driver "simulated" runs it. The reader thread
-(threemaze/devices/serial_lines.py) reads it and hands every batch of records to an asyncio
-event loop with call_soon_threadsafe, as a session with an event loop does. For every sample:
+(threemaze/devices/serial_lines.py) reads it, gives every line to the writer of the raw-line log and
+hands every batch of records to an asyncio event loop with call_soon_threadsafe, as in a session.
+For every sample:
 
     hand-off  the read that completed its line (t_host_ns) -> the event loop's callback
     pickup    its bytes entering the port's buffer -> the event loop's callback
@@ -46,6 +47,7 @@ from threemaze.api import DeviceContext  # noqa: E402
 from threemaze.core.clock import SessionClock  # noqa: E402
 from threemaze.core.records import DeviceSample, StopReport  # noqa: E402
 from threemaze.devices.simulated import SimulatedDevice  # noqa: E402
+from threemaze.record import FileWriter  # noqa: E402
 
 P99_LIMIT_MS = 2.0
 SENSOR = {"cmPerCount": 0.0349, "radPerCount": 0.05}   # as rigs/sim.json
@@ -108,7 +110,8 @@ async def measure(rate_hz: float, seconds: float, folder: Path) -> dict:
     period_us = round(1e6 / rate_hz)
     entry = {"driver": "simulated", "deviceId": "sim-handoff", "periodUs": period_us,
              "sensor": SENSOR, "lick": 1, "trajectory": TRAJECTORY}
-    ctx = DeviceContext(clock=SessionClock(), session_dir=folder, rig_dir=folder,
+    files = FileWriter(folder)
+    ctx = DeviceContext(clock=SessionClock(), session_dir=folder, rig_dir=folder, files=files,
                         calibration={"matrix": MATRIX}, loop=loop, on_batch=on_batch)
     device = _TimedDevice("ball", entry, ctx)
     await asyncio.to_thread(device.open)
@@ -120,6 +123,7 @@ async def measure(rate_hz: float, seconds: float, folder: Path) -> dict:
         elapsed = time.perf_counter() - t0
     finally:
         await asyncio.to_thread(device.close)
+        await asyncio.to_thread(files.close)
     counters = device.profile.counters
     produced = end[0].n_samples if end else None
     in_order = seqs == list(range(len(seqs)))

@@ -1,13 +1,13 @@
 // The bench lock (test/e2e/lib/benchLock.mjs, DPR-27): two bench runs started together must not
 // overlap; the second waits, or refuses with a message that names the first. Every test uses its
-// own lock folder, never the machine's real one.
+// own lock folder, never the machine's real one. They mostly wait, so they run at the same time.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { acquireBenchLock, BenchBusyError, LOCK_DIR_ENV, lockStatus } from '../e2e/lib/benchLock.mjs'
 import { freePort } from '../e2e/lib/ports.mjs'
 
@@ -21,7 +21,7 @@ function tempDir(prefix: string) {
   return dir
 }
 
-afterEach(() => {
+afterAll(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
 })
 
@@ -46,13 +46,16 @@ function runNode(args: string[], env: Record<string, string> = {}): Promise<Exit
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-// A separate process that takes the lock, holds it for holdMs and prints when it held it
-function holderScript(dir: string, name: string, holdMs: number, mode = 'exclusive', pollMs = 100) {
+// A separate process that takes the lock, holds it for holdMs and prints when it held it. One of `two` that
+// did not have to wait holds it until the other waits: that may take long to start
+function holderScript(dir: string, name: string, holdMs: number, mode = 'exclusive', pollMs = 100, two = false) {
   return `
-    import { acquireBenchLock } from ${JSON.stringify(LOCK_MODULE)}
+    import { acquireBenchLock, lockStatus } from ${JSON.stringify(LOCK_MODULE)}
+    let waited = false
     const lock = await acquireBenchLock({ dir: ${JSON.stringify(dir)}, mode: ${JSON.stringify(mode)},
-      purpose: ${JSON.stringify(name)}, pollMs: ${pollMs}, log: (m) => console.error(m) })
+      purpose: ${JSON.stringify(name)}, pollMs: ${pollMs}, log: (m) => { waited = true; console.error(m) } })
     const acquired = Date.now()
+    while (${two} && !waited && !lockStatus({ dir: ${JSON.stringify(dir)} }).waiting.length) await new Promise(r => setTimeout(r, 20))
     await new Promise(r => setTimeout(r, ${holdMs}))
     const released = Date.now()
     lock.release()
@@ -60,7 +63,7 @@ function holderScript(dir: string, name: string, holdMs: number, mode = 'exclusi
   `
 }
 
-describe('bench lock', () => {
+describe.concurrent('bench lock', () => {
   it('refuses a second exclusive holder that does not wait, naming the first', async () => {
     const dir = tempDir('bench-lock-')
     const first = await acquireBenchLock({ dir, purpose: 'first run' })
@@ -83,8 +86,8 @@ describe('bench lock', () => {
   it('makes the second of two runs started together wait until the first has finished', async () => {
     const dir = tempDir('bench-lock-')
     const [a, b] = await Promise.all([
-      runNode(['--input-type=module', '-e', holderScript(dir, 'run A', 1500)]),
-      runNode(['--input-type=module', '-e', holderScript(dir, 'run B', 1500)])
+      runNode(['--input-type=module', '-e', holderScript(dir, 'run A', 1500, 'exclusive', 100, true)]),
+      runNode(['--input-type=module', '-e', holderScript(dir, 'run B', 1500, 'exclusive', 100, true)])
     ])
     expect(a.code).toBe(0)
     expect(b.code).toBe(0)
@@ -95,7 +98,7 @@ describe('bench lock', () => {
     const waiter = second.name === 'run A' ? a : b
     expect(waiter.stderr).toContain('waiting for the bench lock')
     expect(waiter.stderr).toContain(first.name)
-  }, 20000)
+  })
 
   it('gives up after the timeout with a message', async () => {
     const dir = tempDir('bench-lock-')
@@ -145,15 +148,19 @@ describe('bench lock', () => {
 
   it('keeps a lock held longer than the stale limit alive with its heartbeat', async () => {
     // A timing measurement holds the lock for many minutes: only the heartbeat keeps it from
-    // looking stale. Here the stale limit is 300 ms and the lock is held three times as long
+    // looking stale
     const dir = tempDir('bench-lock-')
     const long = await acquireBenchLock({ dir, purpose: 'long timing run', heartbeatMs: 50 })
     try {
-      await sleep(900)
-      const second = await acquireBenchLock({ dir, wait: false, staleMs: 300 }).catch(e => e)
+      const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60 * 1000)
+      for (let beats = 0; beats < 2; beats++) {
+        fs.utimesSync(long.file, minutesAgo(10), minutesAgo(10))
+        while (fs.statSync(long.file).mtime < minutesAgo(5)) await sleep(5)
+      }
+      const second = await acquireBenchLock({ dir, wait: false }).catch(e => e)
       expect(second).toBeInstanceOf(BenchBusyError)
       expect(second.message).toContain('long timing run')
-      expect(second.holders[0].heartbeat_age_s).toBeLessThan(0.3)
+      expect(second.holders[0].heartbeat_age_s).toBeLessThan(60)
     } finally {
       long.release()
     }
@@ -176,7 +183,7 @@ describe('bench lock', () => {
     const dir = tempDir('bench-lock-')
     const first = await acquireBenchLock({ dir, purpose: 'first run' })
     const waiting = async (n: number) => {
-      for (let i = 0; i < 200 && lockStatus({ dir }).waiting.length < n; i++) await sleep(25)
+      for (let i = 0; i < 1000 && lockStatus({ dir }).waiting.length < n; i++) await sleep(25)
       expect(lockStatus({ dir }).waiting).toHaveLength(n)
     }
     // The earlier waiter polls slowly and the later one fast: only the queue lets the earlier one
@@ -189,7 +196,7 @@ describe('bench lock', () => {
     const [e, l] = (await Promise.all([early, late])).map(r => JSON.parse(r.stdout))
     expect(e.acquired).toBeLessThan(l.acquired)
     expect(l.acquired).toBeGreaterThanOrEqual(e.released)
-  }, 20000)
+  })
 
   it('lets shared holders run together, but not with an exclusive one', async () => {
     const dir = tempDir('bench-lock-')
@@ -215,7 +222,7 @@ describe('bench lock', () => {
     const shared = await acquireBenchLock({ dir, mode: 'shared', purpose: 'v1 scenario' })
     const waiter = runNode(['--input-type=module', '-e', holderScript(dir, 'timing run', 300)])
     // Wait until the exclusive run has registered as waiting
-    for (let i = 0; i < 100 && lockStatus({ dir }).waiting.length === 0; i++) await new Promise(r => setTimeout(r, 50))
+    for (let i = 0; i < 1000 && lockStatus({ dir }).waiting.length === 0; i++) await sleep(25)
     expect(lockStatus({ dir }).waiting.map(w => w.purpose)).toEqual(['timing run'])
     const blocked = await acquireBenchLock({ dir, mode: 'shared', wait: false }).catch(e => e)
     expect(blocked).toBeInstanceOf(BenchBusyError)
@@ -224,10 +231,32 @@ describe('bench lock', () => {
     const done = await waiter
     expect(done.code).toBe(0)
     expect(JSON.parse(done.stdout).name).toBe('timing run')
-  }, 20000)
+  })
+
+  it('gives a waiting shared run its turn before exclusive ones that came later', async () => {
+    const dir = tempDir('bench-lock-')
+    const first = await acquireBenchLock({ dir, purpose: 'first run' })
+    const waiting = async (n: number) => {
+      for (let i = 0; i < 200 && lockStatus({ dir }).waiting.length < n; i++) await sleep(25)
+      expect(lockStatus({ dir }).waiting).toHaveLength(n)
+    }
+    const run = (name: string, mode: string, pollMs: number) =>
+      runNode(['--input-type=module', '-e', holderScript(dir, name, 200, mode, pollMs)])
+    // The later the run, the faster it asks
+    const runs = [run('shared 1', 'shared', 300)]
+    await waiting(1)
+    runs.push(run('timing run', 'exclusive', 100))
+    await waiting(2)
+    runs.push(run('shared 2', 'shared', 20))
+    await waiting(3)
+    first.release()
+    const [one, timing, two] = (await Promise.all(runs)).map(r => JSON.parse(r.stdout))
+    expect(timing.acquired).toBeGreaterThanOrEqual(one.released)
+    expect(two.acquired).toBeGreaterThanOrEqual(timing.released)
+  })
 })
 
-describe.runIf(process.platform === 'win32')('test/e2e/run.mjs and the bench lock', () => {
+describe.runIf(process.platform === 'win32').concurrent('test/e2e/run.mjs and the bench lock', () => {
   const RUN = path.join(REPO, 'test', 'e2e', 'run.mjs')
 
   it('refuses with --no-wait while another run holds the lock, before it starts anything', async () => {
@@ -243,7 +272,7 @@ describe.runIf(process.platform === 'win32')('test/e2e/run.mjs and the bench loc
     } finally {
       other.release()
     }
-  }, 30000)
+  })
 
   it('waits for the lock and gives up after --lock-wait', async () => {
     const dir = tempDir('bench-lock-')
@@ -258,7 +287,7 @@ describe.runIf(process.platform === 'win32')('test/e2e/run.mjs and the bench loc
     } finally {
       other.release()
     }
-  }, 30000)
+  })
 })
 
 describe('freePort', () => {

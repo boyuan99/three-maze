@@ -301,17 +301,21 @@ describe('verdict (ADR-0003 Decision 2), against hand computations', () => {
     expect(v.poissonAgrees).toBe(false)
   })
 
-  it('the single-session re-check rule (REN-22b, REN-25): G2 or a G1 low estimate of 1 per 1,000 triggers D21', () => {
+  it('the single-session re-check rule (REN-22b, REN-25): G2 or a G1 low estimate of 1 per 1,000 calls for a render worker', () => {
     const one = (spec: Spec) => gateVerdict([session('rc', spec)])
-    expect(recheckRule(one({})).triggered).toBe(false)
-    expect(recheckRule(one({ tasks: [{ type: 'longtask', startMs: 1000, durationMs: 50 }] })).triggered).toBe(true)
+    const lineOf = (result: ReturnType<typeof one>) => formatReport([], result).split('\n').at(-1)
+    const steady = one({})
+    expect(recheckRule(steady)).toMatchObject({ checked: true, triggered: false })
+    expect(lineOf(steady)).toMatch(/^single-session re-check rule: not triggered: no G2 task; G1 low estimate 0\.000 /)
+    const task = one({ tasks: [{ type: 'longtask', startMs: 1000, durationMs: 50 }] })
+    expect(recheckRule(task).triggered).toBe(true)
+    expect(lineOf(task)).toBe('single-session re-check rule: TRIGGERED, a render worker is needed: 1 main-thread task(s) of 50 ms or more (G2)')
     // 179 main-thread missed frames in 108,000: 1.657 per 1,000
     expect(recheckRule(one({ skip: everyTenSeconds, cls: () => 'main-thread' })).triggered).toBe(true)
     // The same unattributed: not counted by this rule
     expect(recheckRule(one({ skip: everyTenSeconds })).triggered).toBe(false)
     // Late by callback entry times only (the high estimate): not counted by this rule either
     expect(recheckRule(one({ entryDelay: j => (everyTenSeconds(j) ? 10 : 0), cls: () => 'main-thread' })).triggered).toBe(false)
-    expect(recheckRule(one({})).checked).toBe(true)
   })
 
   it('the re-check rule cannot pass a session that is not valid (REN-25: no compile after ready)', () => {
@@ -324,7 +328,7 @@ describe('verdict (ADR-0003 Decision 2), against hand computations', () => {
     expect(r.triggered).toBe(false)
     expect(r.reason).toContain('no valid session (rc: 1 program or texture rise(s) after ready')
     expect(r.reason).toContain('repeat the session')
-    expect(formatReport([rc], v)).toContain('single-session re-check rule (REN-22b, REN-25): NOT CHECKED')
+    expect(formatReport([rc], v)).toContain('single-session re-check rule: NOT CHECKED')
   })
 
   it('per-session counts and the pooled per-minute blocks agree (two code paths, one count)', () => {

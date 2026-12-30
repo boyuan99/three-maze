@@ -9,7 +9,7 @@
 // (test/frontend/gateCounting.test.ts).
 
 /** Version of the pre-specification this code implements (docs/timing/gate-analysis.md). */
-export const SPEC_VERSION = 'gate-analysis 1 (proposed; approval under D18 pending)'
+export const SPEC_VERSION = 'gate-analysis 1 (proposed, not approved yet)'
 
 /** An interval longer than LATE_FACTOR * P is late (ADR-0003 Decision 2). */
 export const LATE_FACTOR = 1.5
@@ -506,7 +506,7 @@ export function gateVerdict(sessions: readonly SessionSummary[], options: { reps
     notes.push(`${longEnough.length} valid session(s) of at least ${GATE_MIN_SESSION_S / 60} min; the gate needs ${GATE_MIN_SESSIONS}`)
   }
   for (const s of sessions.filter(x => !x.valid)) notes.push(`session ${s.id} not valid: ${s.invalidReasons.join('; ')}`)
-  notes.push('not checked here: rig computer, no 1d warning (clock, display, primary display), and at least one session with normal control-window use (REN-21 checklist)')
+  notes.push('not checked here: rig computer, no 1d warning (clock, display, primary display), and at least one session with normal control-window use')
   const g2Tasks = valid.flatMap(s => s.tasks.g2.map(t => ({ ...t, session: s.id })))
   const primary = { low: estimate(blocks, 'low', 'main', options), high: estimate(blocks, 'high', 'main', options) }
   const sensitivity = { low: estimate(blocks, 'low', 'sensitivity', options), high: estimate(blocks, 'high', 'sensitivity', options) }
