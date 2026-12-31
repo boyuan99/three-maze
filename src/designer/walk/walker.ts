@@ -14,13 +14,14 @@
 //
 // When it does not get nearer for some seconds it is stuck; it says where, tries to get free, and gives
 // that goal up after a few times.
+import type { CompiledWorld } from '../../compiler/ir.ts'
 import { createSplitMix64 } from '../../compiler/splitmix64.ts'
 import type { SplitMix64 } from '../../compiler/splitmix64.ts'
 import type { Id } from '../../experiment/types.ts'
 import type { ZoneChange } from '../../motion/core.ts'
 import { isWrong } from './events.ts'
 import { createProspects, HOLD_S } from './prospects.ts'
-import type { Outlook } from './prospects.ts'
+import type { Outlook, TaskView } from './prospects.ts'
 import type { Locomotion, WalkSession } from './session.ts'
 import type { Goal, Way, Ways } from './ways.ts'
 
@@ -29,6 +30,17 @@ export type Errand =
   | { kind: 'task' }
   /** Goes to a place and stays there. */
   | { kind: 'go', to: { zone: Id } | { x: number, z: number } }
+
+/** The session that it walks in, as far as it looks at it: a walk of the scene designer, or a rehearsal (src/rehearsal/). */
+export interface Walked extends Pick<
+  WalkSession, 'task' | 'world' | 'place' | 'airborne' | 'frozen' | 'samples' | 'seconds' | 'epoch' | 'steps' | 'zones' | 'zonesIn'
+> {
+  readonly engine: TaskView | null
+  /** The worlds by their ids, for where their zones are. */
+  readonly bodies: Readonly<Record<Id, { readonly world: Pick<CompiledWorld, 'zones'> }>>
+  /** What has happened: another number behind the last one says that something has. */
+  readonly events: ReadonlyArray<{ readonly n: number }>
+}
 
 export interface WalkerSettings {
   /** cm/s */
@@ -42,6 +54,8 @@ export interface WalkerSettings {
    * on to the next one, also where it would pay to stay. Where its habit has no say it does as always.
    */
   habit?: Id
+  /** The fastest turn, rad/s; by default that of a quick animal, about 230 degrees. */
+  turning?: number
 }
 
 /** Why the walker could not get on, and where; of a zone to which no way leads, how far one gets towards it. */
@@ -95,7 +109,6 @@ export function troubleText({ reason, zone }: Pick<Trouble, 'reason' | 'zone'>):
 
 export const DEFAULT_WALKER: Readonly<WalkerSettings> = { pace: 30, mistakes: 0, seed: 1 }
 
-/** The fastest turn, rad/s: about 230 degrees. */
 const TURNING = 4
 /** Seconds in which it would turn to where it wants to look. */
 const AIM_S = 0.18
@@ -132,7 +145,7 @@ function createGait(settings: WalkerSettings, random: SplitMix64, periodS: numbe
       sway = wander(sway, SWAY, SWAY_S)
       tempo = wander(tempo, TEMPO, TEMPO_S)
       const angle = heading + sway - yaw, off = angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI))
-      const fastest = TURNING * periodS, turn = Math.max(-fastest, Math.min(fastest, off * Math.min(1, periodS / AIM_S)))
+      const fastest = (settings.turning ?? TURNING) * periodS, turn = Math.max(-fastest, Math.min(fastest, off * Math.min(1, periodS / AIM_S)))
       // Slower the more it still has to turn
       const pace = settings.pace * Math.max(0.5, 1 + tempo) * Math.max(0, Math.cos(off)) ** 1.5
       speed = Math.min(pace, most, speed + (settings.pace * periodS) / START_S)
@@ -180,7 +193,7 @@ interface Course {
 
 /** `waysOf` gives the ways of a world; they are asked for when the walker first walks there. */
 export function createWalker(
-  session: WalkSession, waysOf: (world: Id) => Ways, periodS: number, initial: Partial<WalkerSettings> = {},
+  session: Walked, waysOf: (world: Id) => Ways, periodS: number, initial: Partial<WalkerSettings> = {},
 ): Walker {
   const settings: WalkerSettings = { ...DEFAULT_WALKER, ...initial }
   const lookAhead = session.task && createProspects(session.task, session.zonesIn)
@@ -299,7 +312,7 @@ export function createWalker(
     const inside = 'zone' in target && session.zones.includes(target.zone)
     const goal = onward !== null ? { zone: onward }
       : 'zone' in target ? { zone: target.zone, outside: target.edge === 'exit' || inside } : target
-    course = { target, goal, onward, slip, opens: false, way: waysOf(session.world).to(goal), wasInside: inside, nearest: null, nearestAt: 0, tries: 0 }
+    course = { target, goal, onward, slip, opens: false, way: waysOf(session.world).to(goal, session.bodies[session.world]!.world.zones), wasInside: inside, nearest: null, nearestAt: 0, tries: 0 }
   }
 
   /**

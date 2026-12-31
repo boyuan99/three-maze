@@ -2,6 +2,8 @@
 // The world from above, with the animal, where it looks and the way it came in this trial. A press sends
 // the walker to a place; with Alt the animal is put there at once.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { sceneWith } from '../../../compiler/ir.ts'
+import type { CompiledWorld } from '../../../compiler/ir.ts'
 import { planDrawing } from '../../analysis/index.ts'
 import type { PlanDrawing } from '../../analysis/index.ts'
 import { insetOf, trailPath } from '../../walk/planInset.ts'
@@ -19,11 +21,16 @@ const animal = ref<SVGGElement | null>(null)
 
 /** The world of the picture: during a fade the animal is in the next one already. */
 const shown = ref(state.world)
+/** With its zones where the settings have them by now: the same object as long as none has moved. */
+const world = computed(() => {
+  void reading.value
+  return walk.value!.session?.bodies[shown.value]?.world ?? worlds[shown.value]!.ir!.world
+})
 /** Drawn once for each world: a change of world must not hold up a frame twice. */
-const drawings = new Map<string, PlanDrawing>()
+const drawings = new WeakMap<CompiledWorld, PlanDrawing>()
 const inset = computed(() => {
-  let drawing = drawings.get(shown.value)
-  if (!drawing) drawings.set(shown.value, drawing = planDrawing(worlds[shown.value]!.ir!, { dimensions: false }))
+  let drawing = drawings.get(world.value)
+  if (!drawing) drawings.set(world.value, drawing = planDrawing(sceneWith(worlds[shown.value]!.ir!, world.value), { dimensions: false }))
   return insetOf(drawing, props)
 })
 const inside = computed(() => new Set(reading.value!.zones))

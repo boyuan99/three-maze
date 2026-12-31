@@ -3,6 +3,7 @@
 // and in which steps a setting is changed.
 import { LONGEST_LABEL, LONGEST_UNIT } from '../../experiment/types.ts'
 import type { Id, PlainVariable, Setting, Task } from '../../experiment/types.ts'
+import { lengthOf, TIMER_UNITS } from '../../experiment/timers.ts'
 import { actionLists, isSame, settingOf, sourceOf } from './parts.ts'
 
 /**
@@ -28,34 +29,38 @@ function round(value: number, way: 'ceil' | 'floor'): number {
   return Number((Math[way](Number((value / step).toFixed(6))) * step).toPrecision(1))
 }
 
-/** What the variable is read for: a reward, with its unit, or a timer. */
-function readFor(task: Task, id: Id): 'ms' | '\u00b5L' | 's' | null {
+/** What the variable is read for, with its unit: a reward, or else a timer, which can run as long as the pulse of one. */
+function readFor(task: Task, id: Id): { isReward: boolean, unit: string } | null {
   const isIt = (operand: unknown) => isSame(sourceOf(operand), { kind: 'var', id })
-  for (const { actions } of actionLists(task)) {
-    for (const action of actions) {
-      if ('reward' in action) {
-        if ('durationMs' in action.reward ? isIt(action.reward.durationMs) : isIt(action.reward.volumeUl)) {
-          return 'durationMs' in action.reward ? 'ms' : '\u00b5L'
-        }
-      } else if ('timer' in action && 'start' in action.timer && isIt(action.timer.duration)) return 's'
-    }
+  const actions = [...actionLists(task)].flatMap(list => list.actions)
+  for (const action of actions) {
+    if (!('reward' in action)) continue
+    const isMs = 'durationMs' in action.reward
+    if (isIt(Object.values(action.reward)[0])) return { isReward: true, unit: isMs ? 'ms' : '\u00b5L' }
+  }
+  for (const action of actions) {
+    if (!('timer' in action) || !('start' in action.timer)) continue
+    const { key, value } = lengthOf(action.timer)
+    if (isIt(value)) return { isReward: false, unit: TIMER_UNITS[key].unit }
   }
   return null
 }
 
+const isPulse = (use: ReturnType<typeof readFor>) => use?.isReward === true && use.unit === 'ms'
+
 /** Where the task reads the size of its rewards, if the operator can change it: another reward is to be as large. */
 export function rewardSetting(task: Task | undefined): { var: Id } | null {
-  const id = Object.keys(task?.variables ?? {}).find(name => settingOf(task!, name) && readFor(task!, name) === 'ms')
+  const id = Object.keys(task?.variables ?? {}).find(name => settingOf(task!, name) && isPulse(readFor(task!, name)))
   return id === undefined ? null : { var: id }
 }
 
 /** The setting that a number begins as. Its limits lie around what it starts as, with room on both sides. */
 export function likelySetting(task: Task, id: Id): Setting {
   const start = Number((task.variables![id] as PlainVariable).initial), use = readFor(task, id), named = inWords(id)
-  const isReward = use === 'ms' || use === '\u00b5L', most = start === 0 ? 10 : round(4 * Math.abs(start), 'ceil')
-  if (use === 'ms' && start >= REWARD.min && start <= REWARD.max) return { ...REWARD }
+  const isReward = use?.isReward === true, most = start === 0 ? 10 : round(4 * Math.abs(start), 'ceil')
+  if (isPulse(use) && start >= REWARD.min && start <= REWARD.max) return { ...REWARD }
   return {
-    ...named, ...isReward ? { label: REWARD.label } : {}, ...use ? { unit: use } : {},
+    ...named, ...isReward ? { label: REWARD.label } : {}, ...use ? { unit: use.unit } : {},
     // A reward of nothing would stop the session
     min: isReward && start > 0 ? round(start / 4, 'floor') : start < 0 ? -most : 0, max: most,
   }

@@ -17,7 +17,7 @@ import { createHands } from './hands.ts'
 import type { Hands } from './hands.ts'
 import { awaitedZones } from './reading.ts'
 import { createWalkSession, stepAgain } from './session.ts'
-import type { Recording, Standpoint, WalkSession } from './session.ts'
+import type { Recording, Standpoint, Step, WalkSession } from './session.ts'
 import { createStage, MissingImages } from './stage.ts'
 import type { MissingImage, ShownFrame, Stage, StageOptions } from './stage.ts'
 import { createTrialRun } from './trialRun.ts'
@@ -223,9 +223,15 @@ export function createWalk(options: WalkOptions): Walk {
     next = null
     hands.letGo()
     // The first sample is a standing one: the task starts with it, and there is a pose to show
-    stage.show(session.step([0, 0, 0]))
+    show(session.step([0, 0, 0]))
     clock.settle()
     clock.paused = false
+  }
+
+  /** A sample, and the zones where the settings have them since. */
+  function show(step: Step): void {
+    stage.show(step)
+    stage.moveZones(Object.fromEntries(Object.entries(session!.bodies).map(([id, { world }]) => [id, world])))
   }
 
   // ---- going on ----
@@ -238,7 +244,7 @@ export function createWalk(options: WalkOptions): Walk {
   function moved(): void {
     recording = null
     next = null
-    stage.show(session!.step([0, 0, 0]))
+    show(session!.step([0, 0, 0]))
     walker!.send(walker!.errand)
     clock.settle()
     onChange()
@@ -252,7 +258,7 @@ export function createWalk(options: WalkOptions): Walk {
     }
     const step = recording ? stepAgain(session!, recording)
       : session!.step(walker!.errand ? walker!.sample(THINKING_MS) : hands.sample())
-    if (step) return stage.show(step)
+    if (step) return show(step)
     // A recording ends where the walk ended, in a pause: the author decides how to go on
     recording = null
     clock.paused = true
@@ -294,7 +300,7 @@ export function createWalk(options: WalkOptions): Walk {
     const wanted = isGoal ? [goal.zone] : !task ? there : engine!.ended ? [] : awaitedZones(task, engine!.state!)
     next = null
     const found = wanted.filter(zone => there.includes(zone) && !zones.includes(zone))
-      .map(zone => ({ zone, way: waysOf(world).to({ zone }) }))
+      .map(zone => ({ zone, way: waysOf(world).to({ zone }, session!.bodies[world]!.world.zones) }))
     for (const { way } of found) if (!way.advance(WAYS_MS)) return false // the rest in the next frames
     for (const { zone, way } of found) {
       const distance = way.distance(x, z)

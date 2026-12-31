@@ -3,7 +3,7 @@
 // before a frame is drawn or something is picked. While the file has errors and does not compile, the
 // last good state stays; of another world than that nothing is known then, and it is empty. No three.js
 // and no DOM.
-import type { CompiledExperiment, CompiledLight, CompiledSpawn, CompiledWorld } from '../../compiler/ir.ts'
+import type { CompiledExperiment, CompiledLight, CompiledSpawn, CompiledWorld, CompiledZone } from '../../compiler/ir.ts'
 import type { Id, Vec3 } from '../../experiment/types.ts'
 import type { ColliderManifest } from '../../motion/manifest.ts'
 import type { DesignerModel } from '../app/model.ts'
@@ -37,6 +37,7 @@ export interface SceneState {
   readonly manifest: ColliderManifest | null
   readonly bodies: Bodies
   readonly layout: Layout
+  /** As far as they are drawn. */
   readonly zones: readonly Body[]
   readonly spawns: readonly PlacedSpawn[]
   readonly lights: readonly PlacedLight[]
@@ -59,6 +60,19 @@ export interface SceneState {
 
 const NO_WORLD: Pick<CompiledWorld, 'primitives' | 'zones' | 'spawns' | 'lights'> = {
   primitives: [], zones: {}, spawns: {}, lights: [],
+}
+
+/** So much of a zone is drawn over and under all shapes, cm. */
+const BEYOND = 30
+/**
+ * What is drawn of a zone. One can reach far down, to hold an animal that falls for seconds (hallway02 has one of 80 m):
+ * all of it in the picture would leave next to nothing of the maze.
+ */
+function drawnOf(zone: CompiledZone, shapes: Bounds | null): CompiledZone {
+  const { position: [x, y, z], size: [w, h, d] } = zone, low = y - h / 2, high = y + h / 2
+  if (!shapes || (low >= shapes.min[1] - BEYOND && high <= shapes.max[1] + BEYOND)) return zone
+  const from = Math.max(low, shapes.min[1] - BEYOND), to = Math.min(high, shapes.max[1] + BEYOND)
+  return from < to ? { ...zone, position: [x, (from + to) / 2, z], size: [w, to - from, d] } : zone
 }
 
 export function createSceneState(model: DesignerModel): SceneState {
@@ -114,7 +128,8 @@ export function createSceneState(model: DesignerModel): SceneState {
           scene.layout = scene.layout.touched(bodies.list, changed)
           stale = true
         }
-        scene.zones = Object.entries(world.zones).map(([id, zone]) => zoneBody(id, zone))
+        const around = mergeBounds(bodies.list.map(body => body.bounds))
+        scene.zones = Object.entries(world.zones).map(([id, zone]) => zoneBody(id, drawnOf(zone, around)))
         scene.spawns = Object.entries(world.spawns).map(([id, spawn]) => ({ id, spawn }))
         scene.lights = world.lights.flatMap((light, i): PlacedLight[] =>
           light.type === 'ambient' ? [] : [{ id: String(i), light }])

@@ -2,8 +2,8 @@
 // the state and how long it lasts, the trial and those before it, the zones, the speed and the last
 // events, worked out from the session as plain values and words. The interface asks for a reading some
 // ten times a second and shows it; nothing here changes the walk.
-import type { CompiledTask, CompiledTransition } from '../../compiler/ir.ts'
-import type { Id, Scalar, Setting } from '../../experiment/types.ts'
+import type { CompiledSetting, CompiledTask, CompiledTransition } from '../../compiler/ir.ts'
+import type { Id, Scalar } from '../../experiment/types.ts'
 import type { RewardAmount } from '../../task/engine.ts'
 import { formatNumber } from '../../ui/numbers.ts'
 import { plural } from '../core/words.ts'
@@ -50,6 +50,8 @@ export interface Reading {
   events: readonly WalkEvent[]
   /** Of the task. */
   variables: Readonly<Record<Id, Scalar>>
+  /** What the operator has set some of them to that counts from the next trial on. */
+  waits: Readonly<Record<Id, Scalar>>
   ended: string | null
   fault: string | null
   frozen: boolean
@@ -59,7 +61,7 @@ export interface Reading {
 
 /** What the experiment lets its operator change and press while a session runs, in the order of the file. */
 export interface Offers {
-  settings: ReadonlyArray<{ id: Id } & Required<Setting>>
+  settings: ReadonlyArray<{ id: Id } & CompiledSetting>
   buttons: ReadonlyArray<{ id: Id, label: string }>
 }
 
@@ -119,7 +121,7 @@ export function readWalk(session: WalkSession, { every = false }: { every?: bool
     heading: headingDegrees(session.place.yaw),
     speeds: session.speeds,
     events: session.events.filter(event => every || !event.minor).slice(-LINES),
-    variables: engine?.variables ?? {},
+    variables: engine?.variables ?? {}, waits: engine?.waits ?? {},
     ended: session.ended ? endText(session.ended, session.trials.length) : null,
     fault: session.fault,
     frozen: session.frozen,

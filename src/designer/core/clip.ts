@@ -13,6 +13,7 @@ import { LENGTH_UNITS, NODE_TYPES } from '../../experiment/types.ts'
 import { densityFromCm, densityToCm, fromCm, toCm } from '../../compiler/units.ts'
 import { addLight, addSpawn, addZone, namer, renameNodeTree } from './commands.ts'
 import { isRecord } from '../../experiment/mend.ts'
+import { followSettings, heldAt } from './edges.ts'
 import { changeFrame, groupFrame, moveBy, moveNode, WORLD_FRAME } from './geometry.ts'
 import { tidy } from '../../ui/numbers.ts'
 import { idsOf, ref } from './refs.ts'
@@ -99,7 +100,15 @@ export function convertLengths(target: Omit<Clip, 'format' | 'units'> & Pick<Par
   }
   for (const { node } of walkNodes(target.objects ?? [])) each(node, ['position', 'size', 'radius', 'height', 'from', 'to', 'thickness', 'base'])
   // A wall without a thickness is 1 cm thick in every unit, so nothing is written for it
-  for (const zone of Object.values(target.zones ?? {})) each(zone, ['position', 'size'])
+  for (const zone of Object.values(target.zones ?? {})) {
+    each(zone, ['position', 'size'])
+    // A side stands at a number of the task times this: the task keeps its unit
+    for (const place of Object.values(zone.edges ?? {})) {
+      const times = length(place.times ?? 1)
+      if (times === 1) delete place.times
+      else place.times = times
+    }
+  }
   for (const spawn of Object.values(target.spawns ?? {})) each(spawn, ['position'])
   for (const light of target.lights ?? []) each(light, ['position', 'target', 'distance'])
   for (const texture of Object.values(target.textures ?? {})) each(texture, ['period'])
@@ -147,7 +156,9 @@ export function paste(draft: Scope, clip: Clip, offset: Readonly<Vec3> = [0, 0, 
     made.push(ref('object', node.id))
   }
   const shift = (p: Vec3) => p.map((v, i) => tidy(v + fromCm(offset[i]!, unit))) as Vec3
-  for (const [id, zone] of Object.entries(parts.zones ?? {})) made.push(...addZone(draft, { ...zone, position: shift(zone.position) }, id))
+  for (const [id, zone] of Object.entries(parts.zones ?? {})) made.push(...addZone(draft, { ...zone, position: heldAt(zone, shift(zone.position)) }, id))
+  // The setting of this experiment may start elsewhere than that of the one it comes from
+  followSettings(draft.file)
   for (const [id, spawn] of Object.entries(parts.spawns ?? {})) {
     made.push(...addSpawn(draft, { ...spawn, position: shift(spawn.position) }, id === 'start' && world.spawns.start ? 'spawn' : id))
   }

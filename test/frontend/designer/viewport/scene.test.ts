@@ -66,6 +66,20 @@ describe('the scene', () => {
     expect(scene.bounds!.max[2]).toBeLessThan(before.max[2])
   })
 
+  it('has of a zone that reaches far beyond all shapes only what is near them', () => {
+    const file = fixture(), { zones } = file.worlds.maze!
+    const { scene: before } = setUp()
+    zones!.below = { position: [0, -4000, 0], size: [60, 8000, 120] }
+    const { scene, model } = setUp(file), drawn = (id: string) => scene.zones.find(zone => zone.id === id)!.bounds
+    expect(drawn('below')).toEqual({ min: [-30, before.bounds!.min[1] - 30, -60], max: [30, 0, 60] })
+    expect(drawn('goalLeft')).toEqual(before.zones.find(zone => zone.id === 'goalLeft')!.bounds)
+    expect(scene.bounds!.min[1]).toBe(before.bounds!.min[1] - 30)
+    // One that lies all out there is where it is
+    model.doc.edit('Lower it', ({ world }) => { world.zones!.below!.position = [0, -5000, 0] })
+    scene.sync(false)
+    expect(drawn('below').max[1]).toBe(-1000)
+  })
+
   it('keeps the last good state while the file has errors', () => {
     const { model, scene } = setUp()
     const list = scene.bodies.list.map(b => b.id)

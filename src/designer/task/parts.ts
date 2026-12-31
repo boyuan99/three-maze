@@ -10,6 +10,8 @@ import type {
   Action, Compare, Comparison, Factor, Guard, GuardRef, Id, Operand, Scalar, Setting, State, Task, Transition, TrialCount, World,
   WorldTransition,
 } from '../../experiment/types.ts'
+import { lengthOf } from '../../experiment/timers.ts'
+import type { TimerLength } from '../../experiment/timers.ts'
 import { COMPARISONS } from '../../experiment/types.ts'
 
 /**
@@ -216,7 +218,7 @@ export const timerOf = (action: Action): Id | null =>
 /** The operands an action reads when it is carried out. */
 function operandsOf(action: Action): Operand[] {
   if ('reward' in action) return Object.values(action.reward) as Operand[]
-  if ('timer' in action) return 'start' in action.timer ? [action.timer.duration] : []
+  if ('timer' in action) return 'start' in action.timer ? [lengthOf(action.timer).value] : []
   if ('set' in action) return Object.values(action.set).map(value => assignment(value).operand)
   const to = switchOf(action)
   return to ? [to.world] : []
@@ -331,7 +333,7 @@ export function usesOf(task: Task, kind: PartKind, id: Id): Use[] {
 export interface TimerPart {
   id: Id
   /** How long it is started for, once for each place that starts it. */
-  durations: Operand[]
+  lengths: TimerLength[]
   waits: number
 }
 
@@ -340,13 +342,13 @@ export function timersOf(task: Task): TimerPart[] {
   const timers = new Map<Id, TimerPart>()
   const timer = (id: Id) => {
     let there = timers.get(id)
-    if (!there) timers.set(id, there = { id, durations: [], waits: 0 })
+    if (!there) timers.set(id, there = { id, lengths: [], waits: 0 })
     return there
   }
   for (const { actions } of actionLists(task)) {
     for (const action of actions) {
       if (!('timer' in action)) continue
-      if ('start' in action.timer) timer(action.timer.start).durations.push(action.timer.duration)
+      if ('start' in action.timer) timer(action.timer.start).lengths.push(lengthOf(action.timer))
       else timer(action.timer.cancel)
     }
   }

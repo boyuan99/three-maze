@@ -1,6 +1,7 @@
 // The contents list of the Task workspace as an array of lines: its sections, what is in them and the
 // one figure that says most about each (how many transitions leave a state, how long a timer runs,
 // what a variable starts with). TaskContents.vue draws it.
+import { TIMER_UNITS } from '../../../experiment/timers.ts'
 import type { Scalar, Task } from '../../../experiment/types.ts'
 import { eventTable, factorValues, flowsOf, parametersOf, parseEvent, rangeOf, timersOf, usesOf } from '../../task/parts.ts'
 import type { PartKind, Tasked } from '../../task/parts.ts'
@@ -9,6 +10,7 @@ import {
   amountsText, amountWords, EVENT_ICONS, eventWords, factorText, spanText, textOf, valueText,
 } from '../../task/words.ts'
 import type { Phrase } from '../../task/words.ts'
+import { followedBy } from '../../core/edges.ts'
 import { pickKey } from './store.ts'
 import type { Pick } from './store.ts'
 
@@ -65,16 +67,17 @@ export function sectionLines(file: Tasked, section: SectionId): TaskLine[] {
       icon: EVENT_ICONS[parseEvent(event).kind], name: textOf(eventWords(event)), words: eventWords(event),
       figure: String(flows.length),
     }))
-    case 'timers': return timersOf(task).map(({ id, durations, waits }) => {
+    case 'timers': return timersOf(task).map(({ id, lengths, waits }) => {
+      const [first] = lengths, unit = first ? TIMER_UNITS[first.key].unit : ''
       // One that is started in several places, for different times, says all of them
-      const all = amountsText(file, durations)
-      const one = durations.length ? textOf(amountWords(file, durations[0]!, 's')) : 'never started'
+      const all = lengths.every(({ key }) => key === first!.key) ? amountsText(file, lengths.map(({ value }) => value)) : null
+      const one = first ? textOf(amountWords(file, first.value, unit)) : 'never started'
       return line({ kind: 'timer', id }, {
-        icon: 'timer', figure: all === null ? one : `${all} s`, idle: !durations.length || !waits,
+        icon: 'timer', figure: all === null ? one : `${all} ${unit}`, idle: !first || !waits,
       })
     })
     case 'variables': return Object.entries(task.variables ?? {}).map(([id, variable]) => line({ kind: 'variable', id }, {
-      icon: 'equals', idle: !uses('variable', id),
+      icon: 'equals', idle: !uses('variable', id) && !followedBy(file, id).length,
       ...'countOf' in variable ? { figure: `last ${variable.inLast}` } : {
         figure: `${valueText(variable.initial)}${variable.setting?.unit ? ` ${variable.setting.unit}` : ''}`,
         note: variable.setting ? 'setting' : variable.resetEachTrial ? 'per trial' : '',

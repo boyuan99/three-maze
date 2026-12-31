@@ -5,6 +5,7 @@
 import { computed } from 'vue'
 import { MOST_IN_LAST } from '../../../../experiment/types.ts'
 import type { Id, PlainVariable, Scalar, Setting, TrialCount } from '../../../../experiment/types.ts'
+import { followedBy, placeText } from '../../../core/edges.ts'
 import type { Scope } from '../../../core/tree.ts'
 import { renameValue, setCount, setVariable } from '../../../task/edit.ts'
 import { outcomesOf, settingOf, trialCount, typeOfValue } from '../../../task/parts.ts'
@@ -98,9 +99,16 @@ const offer = (isOffered: boolean) => edit.apply(
 )
 /** Writes one part of the setting; a unit of no letters is left out. */
 const setPart = (draft: Scope, part: Partial<Setting>) => {
-  const { label, unit, min, max } = { ...settingOf(draft.file.task!, props.id)!, ...part }
-  setVariable(draft, props.id, { setting: { label, ...unit ? { unit } : {}, min, max } })
+  const { label, unit, min, max, applies } = { ...settingOf(draft.file.task!, props.id)!, ...part }
+  setVariable(draft, props.id, { setting: { label, ...unit ? { unit } : {}, min, max, ...applies === 'nextTrial' ? { applies } : {} } })
 }
+/** From when on a change counts that is made while a session runs. */
+const APPLIES = [
+  { value: 'atOnce', label: 'At once' }, { value: 'nextTrial', label: 'Next trial', tip: 'From the next trial on, so that no trial has two values of it' },
+] as const
+const setApplies = (applies: Setting['applies']) => edit.apply(`Change when a new ${props.id} counts`, draft => setPart(draft, { applies }))
+/** The sides of zones that stand where it says. */
+const sides = computed(() => followedBy(store.file.value, props.id))
 const setText = (part: 'label' | 'unit', text: string) =>
   edit.apply(`Change the ${part} of ${props.id}`, draft => setPart(draft, { [part]: text.trim() }))
 const lowest = edit.field<number>('Change the lowest value', (draft, min) => setPart(draft, { min }))
@@ -193,14 +201,23 @@ const highest = edit.field<number>('Change the highest value', (draft, max) => s
           v-on="highest"
         />
       </Row>
+      <Row label="A change counts" tip="One that the operator makes while a session runs">
+        <Words :value="setting.applies ?? 'atOnce'" :options="APPLIES" label="When a change counts" @change="setApplies" />
+      </Row>
     </template>
   </Section>
-  <Uses kind="variable" :id="id" none="Nothing sets it or asks for it yet." />
+  <Section v-if="sides.length" title="Moves" :aside="sides.length > 1 ? `${sides.length} sides of zones` : 'one side of a zone'">
+    <Row v-for="{ world, zone, side, place } in sides" :key="`${world} ${zone} ${side}`" :label="zone" :tip="sides.some(one => one.world !== world) ? `In world ${world}` : undefined">
+      <span class="side">{{ side[1] }} = {{ placeText(place) }}</span>
+    </Row>
+  </Section>
+  <Uses kind="variable" :id="id" :none="sides.length ? 'Nothing in the task sets it or asks for it.' : 'Nothing sets it or asks for it yet.'" />
 </template>
 
 <style scoped>
 .says { padding: 5px 0; border-bottom: 1px solid var(--rule); font-size: var(--text-label); line-height: 18px; color: var(--ink-3); }
 /* A label is long: the word before it takes no more room than it needs */
 .called :deep(.row__label) { width: auto; margin-right: 8px; }
+.side { font: var(--regular) var(--text-figure)/20px var(--mono); }
 .outcomes { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 4px; min-width: 0; padding: 2px 0; }
 </style>

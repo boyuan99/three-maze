@@ -54,7 +54,7 @@ const THEMES = [
 
 <template>
   <aside class="side">
-    <header class="side__head">three-maze</header>
+    <header class="side__head"><img src="../../../ui/three-maze.svg" alt="" width="24" height="24" draggable="false">three-maze</header>
     <div class="side__scroll scroll">
       <ul class="actions">
         <li><button type="button" class="action" @click="emit('empty')"><Icon name="file-plus" />Empty world</button></li>
@@ -119,6 +119,7 @@ const THEMES = [
   background: var(--page); --edge: 24px;
 }
 .side__head {
+  display: flex; align-items: flex-start; gap: 8px;
   flex: none; height: 56px; padding: 18px var(--edge) 0; font-size: var(--text-world); font-weight: var(--semibold);
   line-height: 24px; letter-spacing: -0.01em; color: var(--ink); -webkit-app-region: drag;
 }

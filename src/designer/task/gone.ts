@@ -27,6 +27,7 @@ export function goneText(kind: Named, ids: readonly Id[], gone: Gone): string | 
     parts.push(`${gone.spelledOut === 1 ? 'The place that used it says' : `The ${gone.spelledOut} places that used it say`} it in full now`)
   }
   if (gone.bare) parts.push(`${gone.bare === 1 ? 'One transition has' : `${gone.bare} transitions have`} no condition any more`)
+  if (gone.sides) parts.push(`${gone.sides === 1 ? 'One side of a zone that followed it stands' : `${gone.sides} sides of zones that followed it stand`} still now`)
   if (gone.initial !== undefined) parts.push(`Sessions start in ${gone.initial} now`)
   return along.length || parts.length > 1 ? parts.join('. ') : null
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // The data sheet of a timer: where it is started and for how long, and what happens when it runs out.
 import { computed } from 'vue'
+import { lengthOf, startFor, TIMER_UNITS } from '../../../../experiment/timers.ts'
+import type { LengthKey } from '../../../../experiment/timers.ts'
 import type { Id, NumberOperand, Operand } from '../../../../experiment/types.ts'
 import type { Scope } from '../../../core/tree.ts'
 import { setAction } from '../../../task/edit.ts'
@@ -19,10 +21,10 @@ const store = useTask()
 const { goToPick } = useGoTo()
 const starts = computed(() => [...actionLists(store.task.value!)].flatMap(({ at, actions }) => actions.flatMap((action, index) =>
   'timer' in action && 'start' in action.timer && action.timer.start === props.id
-    ? [{ at, index, duration: action.timer.duration }]
+    ? [{ at, index, ...lengthOf(action.timer) }]
     : [])))
-const writer = (at: ListAt, index: number) => (draft: Scope, duration: Operand) =>
-  setAction(draft, at, index, { timer: { start: props.id, duration: duration as NumberOperand } })
+const writer = (at: ListAt, index: number, key: LengthKey) => (draft: Scope, value: Operand) =>
+  setAction(draft, at, index, { timer: startFor(props.id, { key, value: value as NumberOperand }) })
 </script>
 
 <template>
@@ -32,8 +34,9 @@ const writer = (at: ListAt, index: number) => (draft: Scope, duration: Operand) 
       <button v-whole type="button" class="start__where clip" @click="goToPick(pickAt(start.at))">
         {{ placeTitle(store.task.value!, start.at) }}</button>
       <OperandField
-        :value="start.duration" :write="writer(start.at, start.index)" label="Time" step="Change the time" type="number" unit="s"
-        :min="0" :by="0.5" :wanted="`${id}Time`" :plain="2"
+        :value="start.value" :write="writer(start.at, start.index, start.key)" label="Time" step="Change the time" type="number"
+        :unit="TIMER_UNITS[start.key].unit" :min="0" :by="start.key === 'duration' ? 0.5 : 5" :wanted="`${id}Time`"
+        :plain="start.key === 'duration' ? 2 : 70"
       />
     </div>
     <p v-if="!starts.length" class="none">Nothing starts it, so it never runs out.</p>

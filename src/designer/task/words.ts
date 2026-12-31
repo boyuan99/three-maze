@@ -5,6 +5,7 @@
 import type {
   Action, Comparison, Factor, GuardRef, Id, Operand, Scalar, TrialCount, WorldTransition,
 } from '../../experiment/types.ts'
+import { lengthOf, TIMER_UNITS } from '../../experiment/timers.ts'
 import { enumerated } from '../../experiment/words.ts'
 import { numberText, parseNumber } from '../../ui/numbers.ts'
 import {
@@ -246,9 +247,9 @@ export function actionWords(file: Tasked, action: Action): ActionWords {
   }
   if ('timer' in action) {
     const { timer } = action
-    return 'start' in timer
-      ? { icon: 'timer', words: say('timer', word(timer.start, 'timer')), figure: amountWords(file, timer.duration, 's') }
-      : { icon: 'x-circle', words: say('stop timer'), figure: [word(timer.cancel, 'timer')] }
+    if (!('start' in timer)) return { icon: 'x-circle', words: say('stop timer'), figure: [word(timer.cancel, 'timer')] }
+    const { key, value } = lengthOf(timer)
+    return { icon: 'timer', words: say('timer', word(timer.start, 'timer')), figure: amountWords(file, value, TIMER_UNITS[key].unit) }
   }
   if ('trial' in action) {
     return action.trial === 'start' ? { icon: 'flag', words: say('start a trial'), figure: [] }

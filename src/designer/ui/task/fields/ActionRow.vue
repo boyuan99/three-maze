@@ -3,7 +3,8 @@
 // the left, in the margin, the grip that moves it, on the right the cross that takes it away; both
 // come with the pointer or the keyboard.
 import { computed } from 'vue'
-import type { Action, Id, Operand } from '../../../../experiment/types.ts'
+import { lengthOf, startFor, TIMER_UNITS } from '../../../../experiment/timers.ts'
+import type { Action, Id, NumberOperand, Operand, TimerStart } from '../../../../experiment/types.ts'
 import type { Scope } from '../../../core/tree.ts'
 import { removeAction, setAction } from '../../../task/edit.ts'
 import { outcomesOf, placeKey, timersOf } from '../../../task/parts.ts'
@@ -62,7 +63,11 @@ function useTimer(name: Id): void {
   const now = timer.value!
   put('Use another timer', { timer: 'start' in now ? { ...now, start: name } : { cancel: name } })
 }
-const writeTime = (draft: Scope, duration: Operand) => write(draft, { timer: { ...timer.value, duration } } as Action)
+const length = computed(() => timer.value && 'start' in timer.value ? lengthOf(timer.value) : null)
+const writeTime = (draft: Scope, value: Operand) => {
+  const { start } = timer.value as TimerStart
+  write(draft, { timer: startFor(start, { key: length.value!.key, value: value as NumberOperand }) })
+}
 const outcomes = computed(() => outcomesOf(store.task.value!))
 </script>
 
@@ -121,8 +126,9 @@ const outcomes = computed(() => outcomesOf(store.task.value!))
         @change="useTimer"
       />
       <OperandField
-        v-if="'start' in timer" :value="timer.duration" :write="writeTime" label="Time" step="Change the time" type="number"
-        unit="s" :min="0" :by="0.5" :wanted="`${timer.start}Time`" :plain="2"
+        v-if="length && 'start' in timer" :value="length.value" :write="writeTime" label="Time" step="Change the time" type="number"
+        :unit="TIMER_UNITS[length.key].unit" :min="0" :by="length.key === 'duration' ? 0.5 : 5" :wanted="`${timer.start}Time`"
+        :plain="length.key === 'duration' ? 2 : 70"
       />
     </template>
     <template v-else-if="'trial' in action">

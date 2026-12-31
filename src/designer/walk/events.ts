@@ -161,7 +161,7 @@ export function createEventList(
           // One that the operator has changed is told as they read it
           const setting = record.source && set.length === 1 ? compiled!.variables[id]!.setting : null
           if (setting) {
-            const after = `to ${formatNumber(Number(value), 4)} ${setting.unit}`.trimEnd()
+            const after = `to ${formatNumber(Number(value), 4)} ${setting.unit}`.trimEnd() + (record.waits ? ' from the next trial on' : '')
             cause = add(at, { before: 'Set', name: setting.label, after })
           } else add(at, { before: 'Notes', name: set.map(([id, value]) => `${id} = ${String(value)}`).join(', '), minor: true })
         }

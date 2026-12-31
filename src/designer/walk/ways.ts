@@ -15,7 +15,7 @@
 // The net has one height per place, the highest floor the agent gets to: there are no ways under a bridge
 // that can itself be walked on. The search can be done in slices of a few milliseconds, so that it never
 // holds up a frame.
-import type { CompiledWorld, Vec2 } from '../../compiler/ir.ts'
+import type { CompiledWorld, CompiledZone, Vec2 } from '../../compiler/ir.ts'
 import type { Id } from '../../experiment/types.ts'
 import { boundsOf, distanceTo } from '../analysis/outline.ts'
 import type { Rect } from '../analysis/outline.ts'
@@ -51,7 +51,8 @@ export interface Way {
 
 export interface Ways {
   readonly map: WalkableMap
-  to(goal: Goal): Way
+  /** `zones`: those of the world as they stand now, if a setting of the task has moved the side of one. */
+  to(goal: Goal, zones?: CompiledWorld['zones']): Way
   /**
    * The nearest point at which the agent can stand, or null if there is none. `free`: a little farther
    * if that is off the walls, as one would put an animal down.
@@ -131,8 +132,7 @@ export function createWays(world: CompiledWorld, map: WalkableMap, rig: RigFacts
   }
 
   /** The places of a zone, or those round it for the way out. */
-  function placesOf({ zone: id, outside = false }: Extract<Goal, { zone: Id }>): number[] {
-    const zone = world.zones[id]
+  function placesOf({ outside = false }: Extract<Goal, { zone: Id }>, zone: CompiledZone | undefined): number[] {
     if (!zone) return []
     const shape = zoneShape(zone), { x0, z0, x1, z1 } = boundsOf(shape.outline)
     const round = outside ? INSIDE + 3 * map.cell : 0
@@ -171,7 +171,8 @@ export function createWays(world: CompiledWorld, map: WalkableMap, rig: RigFacts
     return true
   }
 
-  function search(goal: Goal): Way {
+  /** `there`: the zone that the goal names. */
+  function search(goal: Goal, there?: CompiledZone): Way {
     // What the way costs with the weights, by which it is found, how long it is, and where it goes on to
     let cost = new Float32Array(count).fill(Infinity)
     const rest = new Float32Array(count).fill(Infinity), onward = new Int32Array(count).fill(-1)
@@ -179,7 +180,7 @@ export function createWays(world: CompiledWorld, map: WalkableMap, rig: RigFacts
     let heap: ReturnType<typeof createHeap> | null = null
     let done = false
     /** The zone it leads into, if it does. */
-    const zone = 'zone' in goal && !goal.outside ? world.zones[goal.zone] : undefined
+    const zone = 'zone' in goal && !goal.outside ? there : undefined
     const shape = zone && zoneShape(zone)
     const inside = shape ? Math.min(INSIDE, shape.outline.hu, shape.outline.hv) : 0
 
@@ -188,7 +189,7 @@ export function createWays(world: CompiledWorld, map: WalkableMap, rig: RigFacts
       const until = performance.now() + budgetMs
       if (!heap) {
         heap = createHeap()
-        for (const n of 'x' in goal ? [net.nearest(goal.x, goal.z)] : placesOf(goal)) {
+        for (const n of 'x' in goal ? [net.nearest(goal.x, goal.z)] : placesOf(goal, there)) {
           if (n < 0) continue
           cost[n] = 0
           rest[n] = 0
@@ -318,12 +319,13 @@ export function createWays(world: CompiledWorld, map: WalkableMap, rig: RigFacts
 
   return {
     map,
-    to(goal) {
+    to(goal, zones = world.zones) {
       // Points are asked for once; the zones again and again
       if ('x' in goal) return search(goal)
-      const key = `${goal.outside ? 'out of' : 'into'} ${goal.zone}`
+      const zone = zones[goal.zone], isMoved = zone !== world.zones[goal.zone]
+      const key = `${goal.outside ? 'out of' : 'into'} ${goal.zone}${isMoved ? ` ${zone!.position} ${zone!.size}` : ''}`
       let way = known.get(key)
-      if (!way) known.set(key, way = search(goal))
+      if (!way) known.set(key, way = search(goal, zone))
       return way
     },
     nearest(x, z, { free = false } = {}) {

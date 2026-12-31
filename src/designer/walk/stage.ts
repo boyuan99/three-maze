@@ -11,7 +11,7 @@
 // The host's time cannot run backwards, but a walk that is begun again numbers its samples and epochs from 0:
 // so the stage counts on.
 import { sceneOf } from '../../compiler/ir.ts'
-import type { CompiledExperiment, Vec3 } from '../../compiler/ir.ts'
+import type { CompiledExperiment, CompiledWorld, Vec3 } from '../../compiler/ir.ts'
 import type { Id } from '../../experiment/types.ts'
 import { capital } from '../../experiment/words.ts'
 import { createAssetLoaders, createRenderHost, disposeContent, loadSceneContent } from '../../render/index.ts'
@@ -85,6 +85,8 @@ export interface Stage {
   resize(width: number, height: number, pixelRatio: number): void
   /** The zones as fine lines in the picture, for the author; off, the picture is the stimulus and nothing else. */
   setZones(ink: ZoneInk | null): void
+  /** All worlds as they are now, if a setting may have moved the side of a zone; those that have not changed are the same objects. */
+  moveZones(worlds: Readonly<Record<Id, CompiledWorld>>): void
   /**
    * Where the names of a world's zones go in the last frame, in a picture of so many CSS pixels, if the zones
    * are shown; `sees` says whether nothing solid stands between two points.
@@ -120,9 +122,11 @@ export function createStage(options: StageOptions): Stage {
   let disposed = false
   const zones = createZoneLayer(host.camera)
   let zoneInk: ZoneInk | null = null
+  /** The worlds with their zones as they stand now. */
+  let now: Readonly<Record<Id, CompiledWorld>> = experiment.worlds
 
   const showZones = () =>
-    zones.show([...contents].map(([id, { scene }]) => ({ scene, world: experiment.worlds[id]! })), zoneInk)
+    zones.show([...contents].map(([id, { scene }]) => ({ scene, world: now[id]! })), zoneInk)
 
   /** Loads a world's images and builds its scene; what could not be read is listed in its assets. */
   async function load(world: Id): Promise<RenderContent> {
@@ -208,7 +212,12 @@ export function createStage(options: StageOptions): Stage {
       zoneInk = ink
       showZones()
     },
-    zoneLabels: (id, width, height, sees) => (zoneInk ? zones.labels(experiment.worlds[id]!, width, height, sees) : []),
+    moveZones(worlds) {
+      if (Object.keys(now).every(id => worlds[id] === now[id])) return
+      now = worlds
+      showZones()
+    },
+    zoneLabels: (id, width, height, sees) => (zoneInk ? zones.labels(now[id]!, width, height, sees) : []),
     dispose() {
       if (disposed) return
       disposed = true

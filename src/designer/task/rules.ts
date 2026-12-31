@@ -444,7 +444,7 @@ function clockOf(file: ExperimentFile): Clock | null {
   if (!task) return null
   const given = new Set(Object.values(file.worlds).flatMap(world => Object.keys(world.taskParams ?? {})))
   const started = [...actionLists(task)].flatMap(({ actions }) => actions).flatMap((action) => {
-    const source = 'timer' in action && 'start' in action.timer ? sourceOf(action.timer.duration) : null
+    const source = 'timer' in action && 'duration' in action.timer ? sourceOf(action.timer.duration) : null
     return source?.kind === 'param' && given.has(source.id) ? [{ timer: timerOf(action)!, stay: source.id }] : []
   })
   // Written, but not started yet: nothing leads to its world so far

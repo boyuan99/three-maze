@@ -93,7 +93,7 @@ function firstValue(node: SchemaNode, target: SchemaNode, key: string, unit: Len
     case 'boolean': return true
     case 'string': return target.pattern ? undefined : ''
     case 'array': return target.minItems ? undefined : []
-    case 'object': return target.required?.length ? undefined : {}
+    case 'object': return target.required?.length || target.minProperties ? undefined : {}
   }
   return undefined
 }
@@ -162,6 +162,7 @@ export function referenceAt(file: unknown, at: string, world: string): Reference
     if (key === 'material') return found('material', value, 'worlds', keys[1], 'materials')
     if (key === 'texture' && keys[2] === 'materials') return found('texture', value, 'worlds', keys[1], 'textures')
     if (keys[2] === 'taskParams') return found('world', value, 'worlds')
+    if (keys[2] === 'zones' && key === 'var') return found('variable', value, 'task', 'variables')
     return null
   }
   if (at === '/initialWorld') return found('world', value, 'worlds')

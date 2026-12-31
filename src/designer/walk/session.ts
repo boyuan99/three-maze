@@ -229,8 +229,10 @@ export function createWalkSession(options: SessionOptions): WalkSession {
       })
     } else if (chooses && record.type === 'action' && record.source && 'set' in record.action) {
       // What an operator has chosen is not lost with a trial (src/task/engine.ts), nor taken back with it
-      for (const [id, value] of Object.entries(record.action.set)) {
-        if (task!.variables[id]!.setting && beginning?.snapshot) beginning.snapshot.variables[id] = value
+      const snapshot = beginning?.snapshot
+      for (const [id, value] of snapshot ? Object.entries(record.action.set) : []) {
+        if (record.waits) snapshot!.waits = { ...snapshot!.waits, [id]: value }
+        else if (task!.variables[id]!.setting) snapshot!.variables[id] = value
       }
     }
     list.task(record)

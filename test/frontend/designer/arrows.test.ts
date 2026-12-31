@@ -151,7 +151,7 @@ describe('one compiler', () => {
   })
 })
 
-it('the program runs without the designer: only its route leads there, and the map of an experiment takes its drawing from it', () => {
+it('the program runs without the designer: only its route leads there; the map of an experiment takes its drawing from it, and a rehearsal its walker', () => {
   const others = readdirSync(SRC, { withFileTypes: true }).filter(entry => entry.name !== 'designer')
     .flatMap(entry => entry.isDirectory() ? filesIn(entry.name) : /\.(?:ts|js|vue)$/.test(entry.name) ? [path.join(SRC, entry.name)] : [])
   expect(others.length).toBeGreaterThan(50)
@@ -160,6 +160,10 @@ it('the program runs without the designer: only its route leads there, and the m
     'src/console/designMap.ts: src/designer/analysis/outline.ts', 'src/console/designMap.ts: src/designer/analysis/plan.ts',
     'src/console/designMap.ts: src/designer/analysis/rig.ts',
     'src/console/water.ts: src/designer/task/parts.ts', 'src/console/water.ts: src/designer/task/situation.ts',
+    'src/rehearsal/port.ts: src/designer/walk/prospects.ts', 'src/rehearsal/port.ts: src/designer/walk/walker.ts',
+    'src/rehearsal/walkerSide.ts: src/designer/analysis/rig.ts', 'src/rehearsal/walkerSide.ts: src/designer/analysis/walkable.ts',
+    'src/rehearsal/walkerSide.ts: src/designer/walk/prospects.ts', 'src/rehearsal/walkerSide.ts: src/designer/walk/walker.ts',
+    'src/rehearsal/walkerSide.ts: src/designer/walk/ways.ts', 'src/rehearsal/witness.ts: src/designer/walk/prospects.ts',
     'src/scenes/index.js: @/designer/DesignerApp.vue'
   ])
 })

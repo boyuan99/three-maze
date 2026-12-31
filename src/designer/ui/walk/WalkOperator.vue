@@ -22,7 +22,7 @@ const isOver = computed(() => reading.value!.ended !== null)
 
 /** A number that is being dragged: the task gets it when the mouse lets go. */
 const held = ref<{ id: Id, value: number } | null>(null)
-const valueOf = (id: Id) => (held.value?.id === id ? held.value.value : Number(reading.value!.variables[id]))
+const valueOf = (id: Id) => (held.value?.id === id ? held.value.value : Number(reading.value!.waits[id] ?? reading.value!.variables[id]))
 const set = (id: Id, value: number) => perform({ set: { [id]: value } })
 const field = (id: Id) => ({
   change: (value: number) => set(id, value),
@@ -43,13 +43,16 @@ const field = (id: Id) => ({
   <Popover v-if="open" :anchor="opener!.$el" side="top" label="For the operator" @close="open = false">
     <div class="offers">
       <p class="offers__title">What the operator can do in a session</p>
-      <Row v-for="{ id, label, unit, min, max } in offers.settings" :key="id">
-        <template #label><span v-whole class="offers__label clip">{{ label }}</span></template>
-        <NumberInput
-          :value="valueOf(id)" :label="label" :unit="unit" :min="min" :max="max" :disabled="isOver"
-          :step="stepOf({ label, min, max }, valueOf(id))" v-on="field(id)"
-        />
-      </Row>
+      <template v-for="{ id, label, unit, min, max } in offers.settings" :key="id">
+        <Row>
+          <template #label><span v-whole class="offers__label clip">{{ label }}</span></template>
+          <NumberInput
+            :value="valueOf(id)" :label="label" :unit="unit" :min="min" :max="max" :disabled="isOver"
+            :step="stepOf({ label, min, max }, valueOf(id))" v-on="field(id)"
+          />
+        </Row>
+        <p v-if="reading!.waits[id] !== undefined" class="offers__waits">From the next trial on, now {{ reading!.variables[id] }} {{ unit }}</p>
+      </template>
       <div v-if="offers.buttons.length" class="offers__buttons">
         <Button v-for="{ id, label } in offers.buttons" :key="id" kind="line" :disabled="isOver" @click="perform({ press: id })">
           <span v-whole class="clip">{{ label }}</span>
@@ -66,6 +69,7 @@ const field = (id: Id) => ({
 .offers :deep(.row__label) { flex: 1; width: auto; min-width: 0; color: var(--ink-2); }
 .offers :deep(.row__value) { flex: none; }
 .offers__label { display: block; }
+.offers__waits { font-size: var(--text-label); line-height: 20px; text-align: right; color: var(--ink-3); }
 .offers__buttons { display: grid; gap: 6px; margin-top: 10px; }
 .offers__buttons :deep(.button) { min-width: 0; }
 </style>

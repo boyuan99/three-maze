@@ -11,9 +11,11 @@ import type {
   Action, Block, Button, End, ExperimentFile, Factor, Guard, GuardRef, Id, Operand, PlainVariable, Scalar, State, Task,
   Transition, TrialCount, Variable,
 } from '../../experiment/types.ts'
+import { lengthOf, startFor } from '../../experiment/timers.ts'
 import { needsSeed } from '../../compiler/trials.ts'
 import { ref } from '../core/refs.ts'
 import { rename as renameThing } from '../core/commands.ts'
+import { followSettings, letGo, renameFollowed } from '../core/edges.ts'
 import { rekey } from '../core/mentions.ts'
 import { freeId, idProblem } from '../core/tree.ts'
 import type { Scope } from '../core/tree.ts'
@@ -47,6 +49,8 @@ export interface Gone {
   initial?: Id
   /** Buttons that would have done nothing any more. */
   buttons?: number
+  /** Sides of zones that stood where it said, and now stand still. */
+  sides?: number
 }
 const nothingGone = (): Gone => ({ transitions: 0, actions: 0, conditions: 0, replaced: 0 })
 
@@ -139,6 +143,7 @@ export function rename(draft: Scope, kind: Named, from: Id, to: Id): ReturnType<
     case 'variable':
       rekey(task.variables!, from, to)
       for (const { action } of actionsOf(task)) if ('set' in action) rekey(action.set, from, to)
+      renameFollowed(draft.file, from, to)
       return renameSource(task, { kind: 'var', id: from }, to)
     case 'button': return rekey(task.buttons!, from, to)
     case 'parameter':
@@ -560,6 +565,7 @@ export function setVariable(draft: Draft, id: Id, change: Partial<PlainVariable>
     initial: kept && !values ? Math.max(kept.min, Math.min(kept.max, start as number)) : start,
     ...resetEachTrial && !kept ? { resetEachTrial } : {}, ...kept ? { setting: kept } : {},
   }
+  followSettings(draft.file)
 }
 
 /** Lets a variable count over the last trials: what it counts is among the trials that count. */
@@ -576,6 +582,7 @@ export function renameValue(draft: Draft, id: Id, from: Scalar, to: Scalar): voi
   const variable = task.variables![id] as PlainVariable
   if (variable.enum) variable.enum = variable.enum.map(value => value === from ? to : value)
   if (variable.initial === from) variable.initial = to
+  followSettings(draft.file)
   for (const { action } of actionsOf(task)) if ('set' in action && action.set[id] === from) action.set[id] = to
   for (const compare of allCompares(task)) {
     if (!('var' in compare) || compare.var !== id) continue
@@ -596,8 +603,10 @@ function removeSource(task: Task, source: Source, value: Scalar): Gone {
     if ('reward' in action) {
       const reward = action.reward as Record<string, Operand>
       for (const key of Object.keys(reward)) reward[key] = swap(reward[key]!)
-    } else if ('timer' in action && 'start' in action.timer) action.timer.duration = swap(action.timer.duration)
-    else if ('set' in action) {
+    } else if ('timer' in action && 'start' in action.timer) {
+      const { key, value: length } = lengthOf(action.timer)
+      action.timer = startFor(action.timer.start, { key, value: swap(length) })
+    } else if ('set' in action) {
       const set = action.set as Record<Id, unknown>
       for (const [id, entry] of Object.entries(set)) {
         if (typeof entry === 'object' && entry !== null && 'add' in entry) entry.add = swap(entry.add)
@@ -635,7 +644,11 @@ export function removeVariable(draft: Draft, id: Id): Gone {
     }))
   }
   delete task.variables![id]
-  return { ...removeSource(task, { kind: 'var', id }, 'countOf' in variable ? 0 : variable.initial), actions, ...idleGone(task, lists) }
+  const sides = letGo(draft.file, id)
+  return {
+    ...removeSource(task, { kind: 'var', id }, 'countOf' in variable ? 0 : variable.initial), actions, ...idleGone(task, lists),
+    ...sides ? { sides } : {},
+  }
 }
 
 // ---- buttons ----

@@ -101,6 +101,16 @@ describe('the plan of a scene', () => {
     expect([order.indexOf('wall') > order.lastIndexOf('block'), order.at(-1)]).toEqual([true, 'above'])
   })
 
+  it('has no panel that lies on the side of a floor, below its edge, but one that rises over the floor beside it', () => {
+    const drawing = plan({
+      primitives: [
+        floor('high', [-20, -30], [20, 30]), floor('low', [20, -30], [60, 30], -10),
+        plane('side', [60, 1], [-20.01, -0.5, 0], { yaw: -90 }), plane('poster', [6, 4], [20.01, -5, 0], { yaw: 90 }),
+      ],
+    })
+    expect(drawing.panels.map(({ id }) => id)).toEqual(['poster'])
+  })
+
   it('is cut over the floor the animal starts on', () => {
     const primitives = [
       floor('ground', [-30, -30], [30, 30]), box('tower', [20, 12, 20], [0, 6, 0]),

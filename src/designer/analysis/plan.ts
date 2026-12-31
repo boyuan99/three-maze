@@ -7,8 +7,8 @@
 // above it is only outlined. The cut runs at eye height over the floor the animal has there, so a wall
 // that hides the way for the animal is a wall in the plan, and whatever it can walk on is a floor, also
 // the path that winds up a hill high over the start. Shapes without a collider are cues; a cue panel,
-// which has no thickness, is a line on the side it faces. Of a floor only the part inside the walls is
-// drawn (./region.ts), and its edge only where it is open.
+// which has no thickness, is a line on the side it faces, if it rises over the floor. Of a floor only the
+// part inside the walls is drawn (./region.ts), and its edge only where it is open.
 //
 // No text and no pixel here, and nothing decided about colour: only what a material does to the look
 // of a floor is passed on, so that the blue ends of a track can be told from its middle.
@@ -159,12 +159,13 @@ export function planDrawing(ir: CompiledExperiment, options: PlanOptions = {}): 
   const maze = solids.length ? solids.map(solid => solid.bounds).reduce(unite) : null
   for (const primitive of world.primitives) {
     if (primitive.solid || materialOf(world, primitive).opacity === 0) continue
-    const panel = panelOf(primitive)
+    const panel = panelOf(primitive), solid = sceneryOf(primitive)
     if (panel) {
-      if (!maze || belongs(boundsOfPoints([panel.from, panel.to]), maze)) panels.push(panel)
+      // One on the side of a floor, below its edge, is not seen from above
+      const isBelow = solid !== null && solid.top <= groundBeside(solid) + 1e-3
+      if (!isBelow && (!maze || belongs(boundsOfPoints([panel.from, panel.to]), maze))) panels.push(panel)
       continue
     }
-    const solid = sceneryOf(primitive)
     if (!solid || (maze && !belongs(solid.bounds, maze))) continue
     const like = roleOf(solid, groundBeside(solid), rig), role = like === 'wall' || like === 'block' ? 'cue' : like
     const { id, outline, top } = solid

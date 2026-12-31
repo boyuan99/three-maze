@@ -50,8 +50,9 @@ describe('the parts of a task', () => {
     expect([...eventTable(task()).keys()])
       .toEqual(['timer:iti', 'enter:goalLeft', 'enter:goalRight', 'timer:timeout', 'timer:consume'])
     expect(timersOf(task())).toEqual([
-      { id: 'iti', durations: [{ factor: 'delay' }], waits: 1 }, { id: 'timeout', durations: [60], waits: 1 },
-      { id: 'consume', durations: [2], waits: 1 },
+      { id: 'iti', lengths: [{ key: 'duration', value: { factor: 'delay' } }], waits: 1 },
+      { id: 'timeout', lengths: [{ key: 'duration', value: 60 }], waits: 1 },
+      { id: 'consume', lengths: [{ key: 'duration', value: 2 }], waits: 1 },
     ])
     expect(outcomesOf(task())).toEqual(['timeout', 'correct', 'error'])
     expect(parametersOf(file())).toEqual(['rule'])

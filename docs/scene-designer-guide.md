@@ -38,7 +38,7 @@ Three things help from the first minute:
 
 The designs come in families. Their names stand in a row above them, or in a list where the window has no room for the row. Two families are special:
 
-- **From v0.3** has the four experiments that are written in Python, each in its own maze and with its task: **Hallway01**, **Hallway02**, **Hallway04** and **L corridor**. They do the same as before, sample by sample; [this page](v0-migration.md#the-experiments) names the few differences.
+- **From v0.3** has the four experiments that are written in Python, each in its own maze and with its task: **hallway01**, **hallway02**, **hallway04** and **l_corridor**. They do the same as before, sample by sample, and offer the operator the same settings; [this page](v0-migration.md#the-experiments) names the few differences.
 - **For the rig** has **Valve calibration**, which is not for an animal: 100 pulses of the valve into a cup, to be weighed. [Rig file v1](rig-file-v1.md#the-valve) says what to do with the result.
 
 ## Build a T-maze from your own numbers
@@ -129,10 +129,12 @@ A file from before this choice existed goes on with **This order** until you cha
 
 Whoever runs your experiment does not open the designer. What they can change or press during a session is a part of the experiment:
 
-- A *setting* is a number that the operator can change, such as the size of the reward or the longest trial. Press the small arrow beside the number on its data sheet and choose **A new setting**, then press its name in the list, under **Variables**. Or press a variable that is there and choose **Yes** beside **Can change it**. Say what it is **Called**, its **Unit**, and the **Lowest** and the **Highest** value. The operator cannot go beyond these; the task can. A change counts at once, not from the next trial on as in v0.3.
+- A *setting* is a number that the operator can change, such as the size of the reward or the longest trial. Press the small arrow beside the number on its data sheet and choose **A new setting**, then press its name in the list, under **Variables**. Or press a variable that is there and choose **Yes** beside **Can change it**. Say what it is **Called**, its **Unit**, and the **Lowest** and the **Highest** value. The operator cannot go beyond these; the task can. **A change counts** *At once*, or from the *Next trial* on, as in v0.3: then no trial has two values of it.
 - A *button* does what you give it to do: five trials without water, a reward by hand, back to the start. Press the plus beside **Buttons** in the list, choose the first thing it does, and write what it **Says**. It can do all that a state can do, whatever state the task is in. What cannot be done just then, such as ending a trial between two trials, is left out.
 
 Where a ready-made design gives an animal rewards of one size only, that size is the setting **Reward**, from 20 to 300 ms.
+
+In the four designs *From v0.3* the operator can also move the line at which a trial ends (**Trial ends at**), as in their Python files, and all changes count from the next trial on. There the side of a zone stands where the setting says: the data sheet of the zone tells it under **Moved by a setting**, that of the setting under **Moves**. Such a zone stays on its line when it is moved or stretched, and follows if the setting starts at another number. To give a zone of one's own such a side, write it in the **File** workspace, for example `"edges": {"+z": {"var": "trialEndCm", "times": -1}}`.
 
 In **Walk**, the button with the two sliders has the settings and the buttons, so that you can try them; an experiment without any has no such button. At the rig the control window asks for the settings before the start, below the animal, and has them under **Task** while a session runs. The buttons stand there among the steps, in the order of the file: the first two or three where there is room, all of them by Ctrl Shift 1 to 9 and in the menu. What the variable **Starts as** is what every session begins with if nobody types another value.
 
@@ -273,6 +275,8 @@ If the computer stops, only the last seconds are lost: the first page shows the 
 2. Press the experiment in that list. Beside **Ball** choose the rig file, which says what your rig is; once for all experiments. `rigs/sim.json` is a rig without hardware, to try things at a desk.
 3. Type which animal it is, or press **Without an animal**.
 4. Press **Run**, which is called **Try it** when there is no animal. The first trial begins some seconds later.
+
+**Rehearse**, beside it, does the same without the rig and before the first animal: a walker or your keys move it, water is only counted, and neither step 2 nor step 3 is needed ([how](running-v1-experiments.md#rehearsing)).
 
 The experiment runs as it is saved: the task, which also gives the water, and all worlds with the switching between them. The session ends when the task says so, when you press **End session**, or by itself when the picture of the animal has failed: its window is closed or hidden, its screen is gone, or the picture stands still. [Running an experiment of v1](running-v1-experiments.md) has all of it, also what the rig file needs and where the data are.
 

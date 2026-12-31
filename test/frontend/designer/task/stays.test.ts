@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { compileExperiment } from '../../../../src/compiler/compileExperiment.ts'
 import { DEFAULT_RIG } from '../../../../src/designer/analysis/index.ts'
 import { createChecks } from '../../../../src/designer/app/checks.ts'
+import { letGo } from '../../../../src/designer/core/edges.ts'
 import { lintStays } from '../../../../src/designer/task/stays.ts'
 import type { Action, ExperimentFile, SceneNode, State, World } from '../../../../src/experiment/types.ts'
 
@@ -95,8 +96,10 @@ it('no switch between a world and its copy is anything to talk about, in any of 
   const ids = readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name)
   expect(ids.length).toBeGreaterThan(20)
   for (const id of ids) {
-    const { worlds }: ExperimentFile = JSON.parse(readFileSync(new URL(`${id}/${id}.experiment.json`, folder), 'utf8'))
-    const [world] = Object.values(worlds)
+    const file: ExperimentFile = JSON.parse(readFileSync(new URL(`${id}/${id}.experiment.json`, folder), 'utf8'))
+    // The task here has none of its settings, so no side of a zone can follow one
+    for (const variable of Object.keys(file.task?.variables ?? {})) letGo(file, variable)
+    const [world] = Object.values(file.worlds)
     expect([id, said(experiment(anywhere(keeps('copy')), { world: world!, copy: structuredClone(world!) }))]).toEqual([id, []])
   }
 })

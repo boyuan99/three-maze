@@ -9,6 +9,7 @@
 import { fromCm, toCm } from '../../compiler/units.ts'
 import type { GroupNode, LengthUnit, Light, SceneNode, Spawn, Vec2, Vec3, WallNode, Zone } from '../../experiment/types.ts'
 import { tidy } from '../../ui/numbers.ts'
+import { freeSide, heldAt, mirroredEdges } from './edges.ts'
 
 /** A rotation matrix, row-major: column i is local axis i in the parent's frame. */
 export type Matrix3 = [number, number, number, number, number, number, number, number, number]
@@ -275,8 +276,10 @@ export function moveNode(node: SceneNode, frame: Frame, unit: LengthUnit, motion
 
 const yawOf = (m: Matrix3): number => Math.atan2(m[2], m[0]) / RAD
 
+/** A zone of which a setting holds a side slides along the other axes only (./edges.ts). One that is turned cannot be held: the checks say so. */
 export function moveZone(zone: Zone, unit: LengthUnit, motion: Motion): void {
-  zone.position = moved(zone.position, unit, motion)
+  const place = moved(zone.position, unit, motion)
+  zone.position = motion.matrix === IDENTITY ? heldAt(zone, place) : place
   setNumber(zone, 'yaw', wrapDegrees((zone.yaw ?? 0) + yawOf(motion.matrix)))
 }
 
@@ -321,6 +324,7 @@ export function mirrorNode(node: SceneNode, frame: Frame, unit: LengthUnit, axis
 export function mirrorZone(zone: Zone, unit: LengthUnit, axis: MirrorAxis): void {
   zone.position = moved(zone.position, unit, MIRRORS[axis])
   if (zone.yaw !== undefined) zone.yaw = wrapDegrees(-zone.yaw)
+  if (zone.edges) zone.edges = mirroredEdges(zone.edges, axis)
 }
 
 export function mirrorSpawn(spawn: Spawn, unit: LengthUnit, axis: MirrorAxis): void {
@@ -357,10 +361,12 @@ function stretchWall(wall: WallNode, unit: LengthUnit, axis: 0 | 1 | 2, side: -1
 /**
  * Stretches a shape or a zone along one of its own axes (0 x, 1 y, 2 z) to `extent` cm, keeping the
  * face opposite to `side` where it is; side 0 keeps the centre. Round shapes keep their centre on
- * the axes of their radius. False for something that has no such extent (a panel's depth).
+ * the axes of their radius. False for something that has no such extent (a panel's depth), and for the side of a zone
+ * that a setting holds; what the other side has is then all that changes.
  */
-export function stretch(target: SceneNode | Zone, unit: LengthUnit, axis: 0 | 1 | 2, side: -1 | 0 | 1, extent: number): boolean {
-  const wanted = Math.max(MIN_EXTENT, extent)
+export function stretch(target: SceneNode | Zone, unit: LengthUnit, axis: 0 | 1 | 2, asked: -1 | 0 | 1, extent: number): boolean {
+  const wanted = Math.max(MIN_EXTENT, extent), side = 'edges' in target ? freeSide(target, axis, asked) : asked
+  if (side === null) return false
   if ('from' in target) {
     stretchWall(target, unit, axis, side, wanted)
     return true

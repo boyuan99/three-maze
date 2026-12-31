@@ -59,6 +59,9 @@ const MOST = 160
 /** Timers waited for in a place. */
 const WAITS = 6
 
+/** What it asks of a running task: its engine, or what somebody has told of that (src/rehearsal/walkerSide.ts). */
+export type TaskView = Pick<TaskEngine, 'state' | 'world' | 'transition' | 'variables' | 'counts' | 'trial' | 'trials' | 'timers' | 'ended'>
+
 interface Situation {
   /** The task, with the time counted from now. */
   snapshot: TaskSnapshot
@@ -82,7 +85,7 @@ interface Result extends Situation {
  */
 export function createProspects(
   task: CompiledTask, zonesIn: (world: Id) => readonly Id[],
-): (engine: TaskEngine, inside: readonly Id[], nowUs: number) => Outlook {
+): (engine: TaskView, inside: readonly Id[], nowUs: number) => Outlook {
   let copy = noted(task, {})
 
   /** The crossings a state reacts to and the animal can make: into any zone of its world, out of one it is in. */
@@ -201,7 +204,7 @@ export function createProspects(
  * Where a running task stands at a time, as a snapshot that a copy goes on from with its clock at 0. `before`: what
  * the engine went on from, if it is a copy itself; the values of the trial are in that until another one starts.
  */
-function situationOf(engine: TaskEngine, nowUs: number, before: TaskSnapshot | null): TaskSnapshot {
+function situationOf(engine: TaskView, nowUs: number, before: TaskSnapshot | null): TaskSnapshot {
   const { trial, params, factors } = engine.trial ?? engine.trials.at(-1) ?? before ?? { trial: 0, params: {}, factors: {} }
   const { world, transition } = engine
   return {

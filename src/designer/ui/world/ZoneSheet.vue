@@ -4,7 +4,11 @@
 // often the animal is looked at.
 import { computed } from 'vue'
 import { toCm } from '../../../compiler/units.ts'
+import { axisOf, edgeAt, movedSides } from '../../../experiment/edges.ts'
+import { limitsOf } from '../../../experiment/limits.ts'
 import { formatNumber } from '../../../ui/numbers.ts'
+import { vWhole } from '../../../ui/whole.ts'
+import { placeText } from '../../core/edges.ts'
 import { lengthsIn } from '../../core/numbers.ts'
 import type { Ref } from '../../core/refs.ts'
 import Figure from '../../../ui/parts/Figure.vue'
@@ -41,6 +45,20 @@ const seenTip = computed(() => `The animal's place is read every ${formatNumber(
   + 'with less than one sample a fast run can go unnoticed')
 const missed = computed(() => remarks.value.some(({ problem }) => problem.code === 'TM412'))
 
+// ---- the sides that stand where a setting says ----
+const followed = computed(() => {
+  const { variables = {} } = ui.file.value.task ?? {}
+  return things.value.flatMap(({ zone }) => zone ? movedSides(zone) : []).map(([side, place]) => {
+    const variable = Object.hasOwn(variables, place.var) ? variables[place.var] : undefined
+    const setting = variable && 'initial' in variable ? variable.setting : undefined, start = variable && 'initial' in variable ? variable.initial : undefined
+    return {
+      side, axis: axisOf(side), label: setting?.label ?? place.var, at: typeof start === 'number' ? formatNumber(edgeAt(place, start)) : '\u2013',
+      tip: `It stands at ${side[1]} = ${placeText(place)}, and the operator can move it${setting ? `: ${limitsOf(setting)}` : ''}. The zone stays there when it is moved or stretched`,
+    }
+  })
+})
+const held = computed(() => followed.value.map(({ axis }) => axis))
+
 const step = computed(() => stepOf(unit.value, 0.5))
 const least = computed(() => leastExtent(unit.value))
 const reach = (side: 'base' | 'top') =>
@@ -64,8 +82,13 @@ const reach = (side: 'base' | 'top') =>
           :disabled="locked" v-on="reach('top')"
         />
       </PairRow>
-      <PlaceRow :sheet="sheet" />
+      <PlaceRow :sheet="sheet" :held="held" />
       <MeasureRow :sheet="sheet" measure="turned" label="Turned" />
+    </Section>
+    <Section v-if="followed.length" title="Moved by a setting">
+      <Row v-for="one in followed" :key="one.side" :label="`Side ${one.side}`" :tip="one.tip">
+        <span v-whole class="follows clip">{{ one.label }}</span><Figure :value="one.at" :unit="unit" />
+      </Row>
     </Section>
     <Section title="Crossing it" :aside="`at ${formatNumber(rig.maxSpeed, 0)} cm/s, top speed`">
       <Row label="Takes">
@@ -78,3 +101,7 @@ const reach = (side: 'base' | 'top') =>
     <UsedBy :target="target" />
   </template>
 </template>
+
+<style scoped>
+.follows { margin-right: 10px; color: var(--ink-3); }
+</style>
