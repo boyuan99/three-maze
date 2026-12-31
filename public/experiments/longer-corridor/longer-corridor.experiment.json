@@ -1,0 +1,352 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "A corridor that grows",
+    "description": "The mouse runs to the blue wall for its reward; after five rewards in a row the way there gets longer. Shaping for the first days on the ball: each animal goes on to 120 and 240 cm at its own pace, with nobody at the keyboard."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "corridor60": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-8ea3b4-dde3e4.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "dots25mm": { "image": "assets/dots-2.5cm-35pct-every-20cm-seed-5-ece9e2-2f5f8f.png", "period": [20, 20] },
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-3-8a877f-a5a198-76736c-97938a.png", "period": [30, 30] }
+      },
+      "materials": {
+        "last": { "shading": "lambert", "texture": "dots25mm" },
+        "startWall": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rewardWall": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "gates": { "shading": "lambert", "color": "#d6d2c8" },
+        "floor": { "shading": "lambert", "texture": "floor" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [16, 1, 62], "position": [0, -0.5, 30], "material": "floor" },
+        {
+          "type": "group", "id": "last",
+          "children": [
+            { "type": "wall", "id": "lastLeft", "from": [-7.5, 60], "to": [-7.5, -1], "height": 8, "material": "last" },
+            { "type": "wall", "id": "lastRight", "from": [7.5, 0], "to": [7.5, 61], "height": 8, "material": "last" }
+          ]
+        },
+        {
+          "type": "wall", "id": "startWall", "from": [7, 60.5], "to": [-8, 60.5], "height": 8,
+          "material": "startWall"
+        },
+        {
+          "type": "wall", "id": "rewardWall", "from": [-7, -0.5], "to": [8, -0.5], "height": 8,
+          "material": "rewardWall"
+        },
+        {
+          "type": "group", "id": "gates",
+          "children": [
+            { "type": "box", "id": "gate1Left", "size": [2, 14, 2], "position": [-9, 6, 15], "material": "gates" },
+            { "type": "box", "id": "gate1Right", "size": [2, 14, 2], "position": [9, 6, 15], "material": "gates" },
+            {
+              "type": "box", "id": "gate1Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 15],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate2Left", "size": [2, 14, 2], "position": [-9, 6, 45], "material": "gates" },
+            { "type": "box", "id": "gate2Right", "size": [2, 14, 2], "position": [9, 6, 45], "material": "gates" },
+            {
+              "type": "box", "id": "gate2Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 45],
+              "material": "gates"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 54], "heading": 0 } },
+      "zones": { "reward": { "position": [0, 4, 6], "size": [14, 8, 12] } },
+      "taskParams": { "next": "corridor120", "longest": false, "limit": 30, "rewardMs": 40 }
+    },
+    "corridor120": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-8ea3b4-dde3e4.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "dots25mm": { "image": "assets/dots-2.5cm-35pct-every-20cm-seed-5-ece9e2-2f5f8f.png", "period": [20, 20] },
+        "verticalGrating6cm": { "image": "assets/grating-v-6cm-ece9e2-615f5a.png", "period": [6, 6] },
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-3-8a877f-a5a198-76736c-97938a.png", "period": [30, 30] }
+      },
+      "materials": {
+        "last": { "shading": "lambert", "texture": "dots25mm" },
+        "middle": { "shading": "lambert", "texture": "verticalGrating6cm" },
+        "startWall": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rewardWall": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "gates": { "shading": "lambert", "color": "#d6d2c8" },
+        "floor": { "shading": "lambert", "texture": "floor" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [16, 1, 122], "position": [0, -0.5, 60], "material": "floor" },
+        {
+          "type": "group", "id": "last",
+          "children": [
+            { "type": "wall", "id": "lastLeft", "from": [-7.5, 60], "to": [-7.5, -1], "height": 8, "material": "last" },
+            { "type": "wall", "id": "lastRight", "from": [7.5, 0], "to": [7.5, 60], "height": 8, "material": "last" }
+          ]
+        },
+        {
+          "type": "group", "id": "middle",
+          "children": [
+            {
+              "type": "wall", "id": "middleLeft", "from": [-7.5, 120], "to": [-7.5, 60],
+              "height": 8, "material": "middle"
+            },
+            {
+              "type": "wall", "id": "middleRight", "from": [7.5, 60], "to": [7.5, 121], "height": 8,
+              "material": "middle"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "startWall", "from": [7, 120.5], "to": [-8, 120.5], "height": 8,
+          "material": "startWall"
+        },
+        {
+          "type": "wall", "id": "rewardWall", "from": [-7, -0.5], "to": [8, -0.5], "height": 8,
+          "material": "rewardWall"
+        },
+        {
+          "type": "group", "id": "gates",
+          "children": [
+            { "type": "box", "id": "gate1Left", "size": [2, 14, 2], "position": [-9, 6, 15], "material": "gates" },
+            { "type": "box", "id": "gate1Right", "size": [2, 14, 2], "position": [9, 6, 15], "material": "gates" },
+            {
+              "type": "box", "id": "gate1Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 15],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate2Left", "size": [2, 14, 2], "position": [-9, 6, 45], "material": "gates" },
+            { "type": "box", "id": "gate2Right", "size": [2, 14, 2], "position": [9, 6, 45], "material": "gates" },
+            {
+              "type": "box", "id": "gate2Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 45],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate3Left", "size": [2, 14, 2], "position": [-9, 6, 75], "material": "gates" },
+            { "type": "box", "id": "gate3Right", "size": [2, 14, 2], "position": [9, 6, 75], "material": "gates" },
+            {
+              "type": "box", "id": "gate3Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 75],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate4Left", "size": [2, 14, 2], "position": [-9, 6, 105], "material": "gates" },
+            { "type": "box", "id": "gate4Right", "size": [2, 14, 2], "position": [9, 6, 105], "material": "gates" },
+            {
+              "type": "box", "id": "gate4Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 105],
+              "material": "gates"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 114], "heading": 0 } },
+      "zones": { "reward": { "position": [0, 4, 6], "size": [14, 8, 12] } },
+      "taskParams": { "next": "corridor240", "longest": false, "limit": 45, "rewardMs": 55 }
+    },
+    "corridor240": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-8ea3b4-dde3e4.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "dots25mm": { "image": "assets/dots-2.5cm-35pct-every-20cm-seed-5-ece9e2-2f5f8f.png", "period": [20, 20] },
+        "verticalGrating6cm": { "image": "assets/grating-v-6cm-ece9e2-615f5a.png", "period": [6, 6] },
+        "slantedGrating42_426mm": {
+          "image": "assets/grating-45deg-4.2426cm-ece9e2-8f8c84.png", "period": [5.9999, 5.9999]
+        },
+        "shade": { "image": "assets/shade.png" },
+        "floor": { "image": "assets/terrazzo-30cm-seed-3-8a877f-a5a198-76736c-97938a.png", "period": [30, 30] }
+      },
+      "materials": {
+        "last": { "shading": "lambert", "texture": "dots25mm" },
+        "middle": { "shading": "lambert", "texture": "verticalGrating6cm" },
+        "first": { "shading": "lambert", "texture": "slantedGrating42_426mm" },
+        "startWall": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rewardWall": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" },
+        "gates": { "shading": "lambert", "color": "#d6d2c8" },
+        "floor": { "shading": "lambert", "texture": "floor" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [16, 1, 242], "position": [0, -0.5, 120], "material": "floor" },
+        {
+          "type": "group", "id": "last",
+          "children": [
+            { "type": "wall", "id": "lastLeft", "from": [-7.5, 60], "to": [-7.5, -1], "height": 8, "material": "last" },
+            { "type": "wall", "id": "lastRight", "from": [7.5, 0], "to": [7.5, 60], "height": 8, "material": "last" }
+          ]
+        },
+        {
+          "type": "group", "id": "middle",
+          "children": [
+            {
+              "type": "wall", "id": "middleLeft", "from": [-7.5, 120], "to": [-7.5, 60],
+              "height": 8, "material": "middle"
+            },
+            {
+              "type": "wall", "id": "middleRight", "from": [7.5, 60], "to": [7.5, 120], "height": 8,
+              "material": "middle"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "first",
+          "children": [
+            {
+              "type": "wall", "id": "firstLeft", "from": [-7.5, 240], "to": [-7.5, 120],
+              "height": 8, "material": "first"
+            },
+            {
+              "type": "wall", "id": "firstRight", "from": [7.5, 120], "to": [7.5, 241], "height": 8,
+              "material": "first"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "startWall", "from": [7, 240.5], "to": [-8, 240.5], "height": 8,
+          "material": "startWall"
+        },
+        {
+          "type": "wall", "id": "rewardWall", "from": [-7, -0.5], "to": [8, -0.5], "height": 8,
+          "material": "rewardWall"
+        },
+        {
+          "type": "group", "id": "gates",
+          "children": [
+            { "type": "box", "id": "gate1Left", "size": [2, 14, 2], "position": [-9, 6, 15], "material": "gates" },
+            { "type": "box", "id": "gate1Right", "size": [2, 14, 2], "position": [9, 6, 15], "material": "gates" },
+            {
+              "type": "box", "id": "gate1Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 15],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate2Left", "size": [2, 14, 2], "position": [-9, 6, 45], "material": "gates" },
+            { "type": "box", "id": "gate2Right", "size": [2, 14, 2], "position": [9, 6, 45], "material": "gates" },
+            {
+              "type": "box", "id": "gate2Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 45],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate3Left", "size": [2, 14, 2], "position": [-9, 6, 75], "material": "gates" },
+            { "type": "box", "id": "gate3Right", "size": [2, 14, 2], "position": [9, 6, 75], "material": "gates" },
+            {
+              "type": "box", "id": "gate3Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 75],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate4Left", "size": [2, 14, 2], "position": [-9, 6, 105], "material": "gates" },
+            { "type": "box", "id": "gate4Right", "size": [2, 14, 2], "position": [9, 6, 105], "material": "gates" },
+            {
+              "type": "box", "id": "gate4Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 105],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate5Left", "size": [2, 14, 2], "position": [-9, 6, 135], "material": "gates" },
+            { "type": "box", "id": "gate5Right", "size": [2, 14, 2], "position": [9, 6, 135], "material": "gates" },
+            {
+              "type": "box", "id": "gate5Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 135],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate6Left", "size": [2, 14, 2], "position": [-9, 6, 165], "material": "gates" },
+            { "type": "box", "id": "gate6Right", "size": [2, 14, 2], "position": [9, 6, 165], "material": "gates" },
+            {
+              "type": "box", "id": "gate6Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 165],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate7Left", "size": [2, 14, 2], "position": [-9, 6, 195], "material": "gates" },
+            { "type": "box", "id": "gate7Right", "size": [2, 14, 2], "position": [9, 6, 195], "material": "gates" },
+            {
+              "type": "box", "id": "gate7Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 195],
+              "material": "gates"
+            },
+            { "type": "box", "id": "gate8Left", "size": [2, 14, 2], "position": [-9, 6, 225], "material": "gates" },
+            { "type": "box", "id": "gate8Right", "size": [2, 14, 2], "position": [9, 6, 225], "material": "gates" },
+            {
+              "type": "box", "id": "gate8Beam", "size": [22, 1.6, 2.4], "position": [0, 13.8, 225],
+              "material": "gates"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 234], "heading": 0 } },
+      "zones": { "reward": { "position": [0, 4, 6], "size": [14, 8, 12] } },
+      "taskParams": { "next": "corridor240", "longest": true, "limit": 60, "rewardMs": 70 }
+    }
+  },
+  "initialWorld": "corridor60",
+  "task": {
+    "variables": { "inARow": { "initial": 0 } },
+    "guards": {
+      "worldDone": { "all": [{ "var": "inARow", "ge": 5 }, { "param": "longest", "eq": false }] }
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [
+            { "display": "on" },
+            { "freeze": false },
+            { "trial": "start" },
+            { "timer": { "start": "limit", "duration": { "param": "limit" } } }
+          ],
+          "on": {
+            "enter:reward": [
+              {
+                "do": [
+                  { "timer": { "cancel": "limit" } },
+                  { "reward": { "durationMs": { "param": "rewardMs" } } },
+                  { "set": { "inARow": { "add": 1 } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "timer:limit": [
+              {
+                "do": [{ "set": { "inARow": 0 } }, { "trial": { "end": "tooLate" } }],
+                "goto": "interval"
+              }
+            ]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": 2 } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "if": "worldDone", "goto": "changeWorld" },
+              { "goto": "run" }
+            ]
+          }
+        },
+        "changeWorld": {
+          "entry": [
+            { "set": { "inARow": 0 } },
+            { "switchWorld": { "world": { "param": "next" } } }
+          ],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        }
+      }
+    },
+    "end": { "maxTrials": 150, "maxDuration": 2700 },
+    "record": { "perTrial": ["inARow"] }
+  }
+}

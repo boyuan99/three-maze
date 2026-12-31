@@ -6,6 +6,8 @@
 // Lengths are scene units (1 unit = 1 cm), +Y is up, rotations are unit quaternions [x, y, z, w].
 // Every collider is a parentless fixed collider: its pose is baked in and nothing moves it.
 // This file has types and the validator only, so that the compiler can use it without Rapier.
+// The validator checks the format, not ADR-0001 R5's size limits: a cuboid over 40 units may be a
+// walkable floor (R5.1), and the compiler applies the limits (src/compiler/physics/partition.ts).
 
 export const MANIFEST_FORMAT = 'three-maze-collider-manifest'
 export const MANIFEST_VERSION = 1
@@ -18,6 +20,24 @@ export type Quat = [number, number, number, number]
 export interface CuboidShape {
   kind: 'cuboid'
   halfExtents: Vec3
+}
+
+/**
+ * Ball of the given radius about the collider's position (ADR-0001 R5.2; owner decision DEC-052).
+ */
+export interface BallShape {
+  kind: 'ball'
+  radius: number
+}
+
+/**
+ * Cylinder along its local +Y axis, as Rapier builds one: half height and radius (ADR-0001 R5.2;
+ * owner decision DEC-052). Turn it with the collider's rotation, for example to lie on its side.
+ */
+export interface CylinderShape {
+  kind: 'cylinder'
+  halfHeight: number
+  radius: number
 }
 
 /**
@@ -41,7 +61,7 @@ export interface ConvexHullShape {
   points: number[]
 }
 
-export type SolidShape = CuboidShape | TrimeshShape | ConvexHullShape
+export type SolidShape = CuboidShape | BallShape | CylinderShape | TrimeshShape | ConvexHullShape
 /** A zone must enclose a volume for the point query of ADR-0001 R1, so it cannot be a trimesh. */
 export type ZoneShape = CuboidShape | ConvexHullShape
 
@@ -81,6 +101,31 @@ export interface ManifestZone extends Placed {
   zone: string
   tags: string[]
   shape: ZoneShape
+  /** Of a cuboid that is not turned: sides that move with variables of the task. Translation and shape are those at the start. */
+  edges?: ZoneEdges
+}
+
+/** Where a side of a zone stands on its axis: at a place, or at the value of a variable of the task times a number. */
+export type ZoneSide = number | { var: string, times: number }
+/** The two sides, the lower one first, along each axis on which one of them moves. */
+export type ZoneEdges = Partial<Record<(typeof ZONE_AXES)[number], [ZoneSide, ZoneSide]>>
+export const ZONE_AXES = ['x', 'y', 'z'] as const
+
+/**
+ * Where a zone with moving sides stands for some values: along each axis that is concerned (0 x, 1 y, 2 z) its middle
+ * and its whole extent. The compiler asks it for the start of a session, and the zone sensor (./zones.ts) for every
+ * value after it, so that a side that is chosen before a session stands where one does that is moved there.
+ */
+export function movedZone(
+  edges: ZoneEdges, valueOf: (variable: string) => number,
+): Array<{ axis: 0 | 1 | 2, middle: number, extent: number }> {
+  const placeOf = (side: ZoneSide) => (typeof side === 'number' ? side : side.times * valueOf(side.var))
+  return ([0, 1, 2] as const).flatMap((axis) => {
+    const sides = edges[ZONE_AXES[axis]]
+    if (!sides) return []
+    const [low, high] = sides.map(placeOf) as [number, number]
+    return [{ axis, middle: (low + high) / 2, extent: high - low }]
+  })
 }
 
 /** What happens where the agent's ground ray finds no floor (ADR-0001 R4). */
@@ -160,6 +205,12 @@ function strings(value: unknown, path: string, minLength = 0): string[] {
   return value as string[]
 }
 
+function positive(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) fail(path, 'must be a finite number')
+  if (value <= 0) fail(path, 'must be greater than 0')
+  return value
+}
+
 function numbers(value: unknown, path: string, length?: number): number[] {
   if (!Array.isArray(value) || (length !== undefined && value.length !== length)) {
     fail(path, `must be an array of ${length === undefined ? '' : `${length} `}numbers`)
@@ -230,6 +281,13 @@ function shape(value: unknown, path: string, kinds: readonly string[]): void {
     numbers(s.halfExtents, `${path}.halfExtents`, 3).forEach((h, i) => {
       if (h <= 0) fail(`${path}.halfExtents[${i}]`, 'must be greater than 0')
     })
+  } else if (kind === 'ball') {
+    const s = object(value, path, ['kind', 'radius'])
+    positive(s.radius, `${path}.radius`)
+  } else if (kind === 'cylinder') {
+    const s = object(value, path, ['kind', 'halfHeight', 'radius'])
+    positive(s.halfHeight, `${path}.halfHeight`)
+    positive(s.radius, `${path}.radius`)
   } else if (kind === 'trimesh') {
     const s = object(value, path, ['kind', 'vertices', 'indices', 'flags'])
     const vertices = triples(s.vertices, `${path}.vertices`, 3, 'vertices')
@@ -272,13 +330,35 @@ function placed(entry: Json, path: string, ids: Set<string>): void {
   strings(entry.sources, `${path}.sources`, 1)
 }
 
+function zoneEdges(zone: Json, path: string): void {
+  const { edges } = zone, { kind } = zone.shape as ZoneShape
+  if (kind !== 'cuboid') fail(path, 'only a cuboid has sides that move')
+  if ((zone.rotation as Quat).some((part, i) => part !== (i === 3 ? 1 : 0))) {
+    fail(path, 'only a zone that is not turned has sides that move')
+  }
+  for (const [axis, sides] of Object.entries(object(edges, path, [], [...ZONE_AXES]))) {
+    const at = `${path}.${axis}`
+    if (!Array.isArray(sides) || sides.length !== 2) fail(at, 'must be two sides, the lower one first')
+    sides.forEach((side: unknown, i: number) => {
+      if (typeof side === 'number') return numbers([side], at)
+      const { var: variable, times } = object(side, `${at}[${i}]`, ['var', 'times'])
+      string(variable, `${at}[${i}].var`)
+      return numbers([times], `${at}[${i}].times`)
+    })
+  }
+}
+
 const PLACED = ['id', 'translation', 'rotation', 'enabled', 'sources']
+const SOLID_KINDS: Array<SolidShape['kind']> =
+  ['cuboid', 'ball', 'cylinder', 'trimesh', 'convexHull']
+const ZONE_KINDS: Array<ZoneShape['kind']> = ['cuboid', 'convexHull']
 
 /**
  * Checks that `value` (for example parsed JSON) is a collider manifest and returns it typed.
  * Throws a ManifestError naming the first problem: a missing or unknown field, an unknown shape,
- * flag, layer or fall mode, a body other than 'fixed', a non-finite number, a rotation that is not
- * a unit quaternion, an id used twice, gravity that is not negative.
+ * flag, layer or fall mode, a body other than 'fixed', a non-finite number, a size (half extent,
+ * radius, half height) not greater than 0, degenerate geometry, a rotation that is not a unit
+ * quaternion, an id used twice, gravity that is not negative.
  */
 export function validateManifest(value: unknown): ColliderManifest {
   const m = object(value, 'manifest', ['format', 'version', 'colliders', 'zones'],
@@ -302,13 +382,13 @@ export function validateManifest(value: unknown): ColliderManifest {
     const path = `manifest.colliders[${i}]`
     const c = object(item, path, [...PLACED, 'body', 'layer', 'shape'], ['why', 'piece', 'notes'])
     placed(c, path, ids)
-    // TODO(D11): v1.0 rejects dynamic and kinematic bodies, as owner decision D11 (v) recommends
-    // (pending): moving colliders were never validated (ADR-0001 Caveats).
+    // v1.0 rejects dynamic and kinematic bodies: moving colliders were never tested (ADR-0001,
+    // amendment on the phase-1 clarifications, item 5)
     if (c.body !== 'fixed') {
       fail(`${path}.body`, `'${String(c.body)}' is not supported: v1.0 builds only fixed colliders`)
     }
     oneOf(c.layer, `${path}.layer`, SOLID_LAYERS, 'layer')
-    shape(c.shape, `${path}.shape`, ['cuboid', 'trimesh', 'convexHull'])
+    shape(c.shape, `${path}.shape`, SOLID_KINDS)
     if (c.why !== undefined) string(c.why, `${path}.why`)
     if (c.notes !== undefined) strings(c.notes, `${path}.notes`)
     if (c.piece !== undefined) {
@@ -320,11 +400,12 @@ export function validateManifest(value: unknown): ColliderManifest {
   })
   m.zones.forEach((item: unknown, i: number) => {
     const path = `manifest.zones[${i}]`
-    const z = object(item, path, [...PLACED, 'zone', 'tags', 'shape'])
+    const z = object(item, path, [...PLACED, 'zone', 'tags', 'shape'], ['edges'])
     placed(z, path, ids)
     string(z.zone, `${path}.zone`)
     strings(z.tags, `${path}.tags`)
-    shape(z.shape, `${path}.shape`, ['cuboid', 'convexHull'])
+    shape(z.shape, `${path}.shape`, ZONE_KINDS)
+    if (z.edges !== undefined) zoneEdges(z, `${path}.edges`)
   })
   return value as ColliderManifest
 }

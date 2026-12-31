@@ -5,7 +5,7 @@
   never after the gate sessions have been recorded.
 - Version: `gate-analysis 1`, the `SPEC_VERSION` of the code that implements it.
 - Implements: [ADR-0003](../adr/0003-render-worker-priority.md) Decision 2 (lines 52-55) and
-  Validation 4 (line 79); plan item REN-13.
+  Validation 4; plan item REN-13.
 - Code: `tools/timing/gateCounting.ts` (the rules and statistics, the only implementation, used
   for the per-session QC summaries too), `tools/timing/gate.ts` (the command line),
   `test/frontend/gateCounting.test.ts` (fixtures with hand-computed answers).
@@ -18,8 +18,11 @@ other choice the analysis needs, before the data are seen. Section 9 lists what 
 ## 1. Usage
 
 ```sh
-npm run timing:gate -- <session folder> [<session folder> ...] [--out gate-report.json]
+npm.cmd run timing:gate -- <session folder> [<session folder> ...] [--out gate-report.json]
 ```
+
+It is `npm.cmd` because in PowerShell plain `npm` keeps `--out` for itself, and the report's name is
+then taken for a session folder.
 
 It prints one summary line per session (the QC summary), the pooled estimates and the verdict, and
 writes everything as JSON with `--out`. Exit code 0 means the analysis ran, whatever the verdict;
@@ -52,7 +55,7 @@ For each session:
    turn lost records into missed frames). Such a session is not valid for the gate (section 6).
 2. **Period.** P is the median of the session's rAF-timestamp intervals (excluded intervals left
    out). The same P is used for both estimates. (The prototype behind ADR-0003 Evidence 1,
-   `proto/rendering/bench.mjs:21-28` in the separate three-maze-notes repository, took each
+   `proto/rendering/bench.mjs:21-28` in the design-review workspace, took each
    series' own median; both were 17.7 ms in `results/worker-high-100.json`. One P per session
    keeps the two estimates on the same frame clock.)
 3. **Late and missed.** An interval longer than 1.5 P is late and counts round(interval / P) - 1
@@ -91,8 +94,7 @@ GPU-process and frame-clock intervals.
   the others are reported as outside the session.
 - `long-animation-frame` entries are listed by type but do not count for G2: they measure frames,
   which G1 counts, and a long task inside one is also reported as a `longtask` entry (the probe on
-  Electron 44.7.0 recorded under REN-12 in `plan/breakdown_render.md` of the three-maze-notes
-  repository: a 60 ms busy task gave a 60 ms entry of each type, a 49 ms task neither).
+  Electron 44.7.0 recorded under plan item REN-12: a 60 ms busy task gave a 60 ms entry of each type, a 49 ms task neither).
 - rAF callbacks longer than P are listed per session as render-callback overruns.
 - **Timed handlers (proposed).** The app logs its own main-thread handlers (REN-12) from **3 ms**:
   half a frame, the extra delay that can make an interval late, is 8.3 ms at 60 Hz and 3.5 ms at
@@ -155,10 +157,10 @@ asks for the decision and its reasons to be recorded from the traces.
 **Single-session re-checks (D18 a).** REN-22b (the gate re-check with the v1.0-rc workload) and
 REN-25 (the v1.0-rc rendering check) each run one 30-minute session, which cannot bound a rate
 near 1 per 1,000. Their rule: any G2 task, or a primary G1 low estimate of 1 per 1,000 or more,
-triggers D21; otherwise the check passes, with the CI reported. A session that is not valid
-(section 6), for example one with a compile after ready, is not checked at all: the rule reports
-"not checked" with the reasons, and the session is repeated once the cause is fixed. The tool prints
-this rule's result on every run.
+triggers D21, because a render worker is then needed; otherwise the check passes, with the CI
+reported. A session that is not valid (section 6), for example one with a compile after ready, is not
+checked at all: the rule reports "not checked" with the reasons, and the session is repeated once the
+cause is fixed. The tool prints this rule's result on every run.
 
 ## 9. For the owner's approval (D18)
 

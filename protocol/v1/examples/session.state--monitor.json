@@ -1,0 +1,135 @@
+{
+  "type": "session.state",
+  "t": 520410118,
+  "data": {
+    "state": "running",
+    "session": "2026-10-23T14-03-11Z_m12",
+    "experiment": "linear_track",
+    "device": {
+      "profile": "v1",
+      "completeness": "counted",
+      "integrity": "crc8",
+      "seq_source": "device",
+      "time_source": "device",
+      "period_us": 4000,
+      "n_axes": 4,
+      "device_id": "ball-01"
+    },
+    "telemetry": {
+      "samples": 2029,
+      "sample_rate_hz": 250.0,
+      "sample_age_us": 1870,
+      "seq_gaps": 1,
+      "samples_lost": 2,
+      "crc_errors": 0,
+      "parse_errors": 0,
+      "device_state": "streaming",
+      "bytes_on_disk": 1048576,
+      "trials": 1,
+      "falls": 0,
+      "distance_cm": 214.7,
+      "rewards_commanded": 3,
+      "rewards_acknowledged": 2,
+      "frames": 487,
+      "late_frames": 0,
+      "clock_check": "pass",
+      "frame_rate_hz": 60.02,
+      "pose": { "seq": 2028, "world": "hallway", "x": -0.42, "feet_y": 0, "z": -96.1, "yaw": 0.07 },
+      "pose_age_us": 12100,
+      "task": {
+        "world": "hallway",
+        "state": "run",
+        "trial": 2,
+        "block": "training",
+        "trial_since_us": 519400020,
+        "spawn": "start",
+        "variables": { "laps": 1, "side": "left", "trialEndCm": 70 },
+        "waits": { "trialEndCm": 50 },
+        "reward": { "duration_ms": 70 }
+      },
+      "valve": { "available": true, "open": false, "may_be_open": false },
+      "water": { "open_us": 110400, "volume_ul": 4.9, "rewards": 1, "manual": 1, "refused": 1 },
+      "water_limits": { "longest_us": 300000, "gap_us": 250000, "most_us": 60000000, "left_us": 59889600, "volumes_ul": [0.9, 13.2] }
+    },
+    "states": [
+      { "state": "configured", "t_us": 510002230 },
+      { "state": "armed", "t_us": 510914700 },
+      { "state": "running", "t_us": 518020110 }
+    ],
+    "scene": "ready",
+    "port": "COM3",
+    "simulated": ["reward"],
+    "positions": [
+      { "t_us": 520350410, "world": "hallway", "trial": 2, "x": -0.4, "feet_y": 0, "z": -94.9, "yaw": 0.07 },
+      { "t_us": 520400390, "world": "hallway", "trial": 2, "x": -0.42, "feet_y": 0, "z": -96.1, "yaw": 0.07 }
+    ],
+    "events": [
+      {
+        "n": 14,
+        "t_us": 519380110,
+        "trial": 1,
+        "lasted_us": 1356000,
+        "event": {
+          "kind": "trial_end",
+          "seq": 1712,
+          "epoch": 0,
+          "t_dev_us": 7848000,
+          "world": "hallway",
+          "trial": 1,
+          "block": "training",
+          "outcome": "rewarded",
+          "values": { "laps": 1 }
+        }
+      },
+      {
+        "n": 15,
+        "t_us": 519451200,
+        "trial": 1,
+        "event": {
+          "kind": "output",
+          "seq": 1712,
+          "epoch": 0,
+          "t_dev_us": 7848000,
+          "world": "hallway",
+          "source": "task",
+          "trial": 1,
+          "cmd_id": 1,
+          "action": "reward",
+          "outcome": "done",
+          "width_us": 70210,
+          "commanded_us": 70000,
+          "volume_ul": 3.1
+        }
+      },
+      {
+        "n": 16,
+        "t_us": 520101330,
+        "trial": 2,
+        "request": {
+          "client": "monitor-1",
+          "id": "s7",
+          "action": { "reward": { "durationMs": 40 } },
+          "outcome": "done",
+          "seq": 1951
+        }
+      },
+      {
+        "n": 17,
+        "t_us": 520300700,
+        "trial": 2,
+        "warning": { "device": "ball", "code": "surface", "message": "sensor 1 sees no surface" }
+      },
+      {
+        "n": 18,
+        "t_us": 520399100,
+        "trial": 2,
+        "alarm": {
+          "source": "recorder",
+          "code": "file_lost",
+          "reason": "frames.tsv can no longer be written, its lines from now on are lost: OSError: [Errno 28] No space left on device",
+          "about": "frames.tsv"
+        }
+      }
+    ]
+  }
+}

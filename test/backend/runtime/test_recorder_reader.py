@@ -15,6 +15,7 @@ costs no other sample its row. Nothing here opens a real serial port.
 """
 import asyncio
 import dataclasses
+import hashlib
 import json
 import math
 import sys
@@ -33,7 +34,7 @@ from threemaze.core.records import DeviceSample, StopReport
 from threemaze.link import LinkServer
 from threemaze.record import read_log, read_table
 from threemaze.record.formats import EVENTS, SAMPLES
-from threemaze.runtime import Session, TaskSource
+from threemaze.runtime import Session, TaskSource, session as session_module
 from threemaze_sim import conformance
 
 REPO = Path(__file__).resolve().parents[3]
@@ -55,6 +56,12 @@ def as_row(sample):
             "dt_us": sample["dt_us"], "gap": sample["gap"], "flags": sample["flags"],
             **{f"raw_{j}_counts": count for j, count in enumerate(sample["raw"])},
             "d_fwd_cm": d[0], "d_left_cm": d[1], "d_yaw_rad": d[2]}
+
+
+def written(path, rows):
+    """What session.json says of a table of which every row is on the disk: with the hash that any
+    program gives for the file."""
+    return {"rows": rows, "dropped": 0, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
 def valid(record):
@@ -98,7 +105,7 @@ def check_recording(folder, received, faults, period):
                                                                             None)
     assert [s["state"] for s in record["states"]] == ["configured", *STATES]
     recording = record["recording"]
-    assert recording["files"][SAMPLES] == {"rows": len(rows), "dropped": 0}
+    assert recording["files"][SAMPLES] == written(folder / SAMPLES, len(rows))
     assert (recording["late"], recording["seq_mismatches"], recording["errors"]) == (0, 0, [])
     assert (ball["profile"], ball["completeness"], ball["integrity"], ball["seq_source"]) == (
         "v1", "counted", "crc8", "device")
@@ -161,12 +168,15 @@ def test_every_sample_the_reader_hands_over_gets_one_row(sim_rig_data, write_rig
     assert produced >= 0.8 * RUN_S[rate] * 1e6 / period
 
 
-def test_samples_waiting_on_a_busy_loop_when_the_session_ends_are_recorded(sim_rig_data,
-                                                                           write_rig, tmp_path):
+@pytest.mark.parametrize("end_wait_s", [9.0, 0.0], ids=["quick-devices", "slow-devices"])
+def test_samples_waiting_on_a_busy_loop_when_the_session_ends_are_recorded(
+        sim_rig_data, write_rig, tmp_path, monkeypatch, end_wait_s):
     """The session ends on another thread while its event loop is busy (here for 0.5 s), so the
     reader's last batches, the stop report's among them, still wait on the loop when the devices
-    have closed. The session waits for the loop before it closes its recorder, and every one of
-    those samples gets its row."""
+    have closed. The session waits for the loop before it closes its recorder, also when its
+    devices were so slow that no time is left for the rest of the end, and every one of those
+    samples gets its row."""
+    monkeypatch.setattr(session_module, "END_WAIT_S", end_wait_s)
     sim_rig_data["devices"]["ball"]["periodUs"] = 1000
     rig = write_rig(sim_rig_data)
     calls = []
@@ -205,13 +215,14 @@ def test_samples_waiting_on_a_busy_loop_when_the_session_ends_are_recorded(sim_r
     rows = read_table(session.dir / SAMPLES).rows
     assert rows == [as_row(s) for s in received] and rows[-1]["seq"] == held[-1].seq
     assert session.recording["late"] == 0
-    assert session.recording["files"][SAMPLES] == {"rows": len(rows), "dropped": 0}
+    assert session.recording["files"][SAMPLES] == written(session.dir / SAMPLES, len(rows))
 
 
 def test_a_sample_the_recorder_refuses_costs_no_other_row(sim_rig_path, tmp_path):
     """A sample the recorder cannot record (here one whose displacement is not a finite number)
-    gets no row: the session logs it and names it in a warning event, the samples after it in the
-    same batch get their rows, the listeners get the whole batch, and the gap is counted."""
+    gets no row: the session logs it, names it in a warning event and raises one alarm, the samples
+    after it in the same batch get their rows, the listeners get the whole batch, and the gap is
+    counted."""
     listener = Samples()
     session = Session()
     session.add_listener(listener)
@@ -219,17 +230,20 @@ def test_a_sample_the_recorder_refuses_costs_no_other_row(sim_rig_path, tmp_path
     session.set_task(TaskSource("declarative", "linear_track"))
     folder = session.arm()
     batch = [DeviceSample(k, 50_000 * (k + 1), 50_000, (0, 16, 0), (0.5584, 0.0, 0.0), 0, 0, k)
-             for k in range(3)]
-    batch[1] = dataclasses.replace(batch[1], d=(math.inf, 0.0, 0.0))
+             for k in range(4)]
+    for k in (1, 3):
+        batch[k] = dataclasses.replace(batch[k], d=(math.inf, 0.0, 0.0))
     session.devices["ball"].ctx.on_batch("ball", batch)   # as the ball's reader hands one over
     session.abort("test over")
     assert [row["seq"] for row in read_table(folder / SAMPLES).rows] == [0, 2]
     assert listener.got == batch
     warnings = [e["data"] for e in read_log(folder / EVENTS).records if e["kind"] == "warning"]
-    assert [(w["code"], w["seq"]) for w in warnings] == [("sample_not_recorded", 1),
-                                                         ("sample_seq", 2)]
+    assert [(w["code"], w["seq"]) for w in warnings] == [
+        ("sample_not_recorded", 1), ("sample_seq", 2), ("sample_not_recorded", 3)]
     assert "not a finite number" in warnings[0]["message"]
-    assert session.unrecorded_samples == 1 and session.recording["seq_mismatches"] == 1
+    [alarm] = session.alarms
+    assert (alarm["source"], alarm["code"], alarm["seq"]) == ("recorder", "not_recorded", 1)
+    assert session.unrecorded_samples == 2 and session.recording["seq_mismatches"] == 1
 
 
 def hello(session_id):
@@ -298,7 +312,7 @@ def test_a_motion_worker_that_takes_no_sample_holds_up_no_row(sim_rig_data, writ
     assert stats["undelivered"] == len(rows) and session.alarms
     record = valid(json.loads((session.dir / "session.json").read_text(encoding="utf-8")))
     assert record["status"] == "complete" and record["recording"]["late"] == 0
-    assert record["recording"]["files"][SAMPLES] == {"rows": len(rows), "dropped": 0}
+    assert record["recording"]["files"][SAMPLES] == written(session.dir / SAMPLES, len(rows))
 
 
 # --- the end-to-end bench's simulated serial port, without an event loop --------------------------

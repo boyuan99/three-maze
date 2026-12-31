@@ -2,8 +2,11 @@
 // checks that they are up to date. The rules and the generated text are in vocabulary.ts.
 //
 //   npm run vocabulary              write schema/generated/vocabulary.schema.json,
-//                                   src/task/vocabulary.generated.ts, threemaze/core/vocabulary.py
-//   npm run vocabulary -- --check   write nothing; exit 1 if a file is missing or stale
+//                                   src/experiment/vocabulary.generated.ts,
+//                                   threemaze/core/vocabulary.py
+//   npm.cmd run vocabulary -- --check
+//                                   write nothing; exit 1 if a file is missing or stale (npm.cmd,
+//                                   because in PowerShell plain npm keeps --check for itself)
 //   ... --vocabulary <file>         read another vocabulary file (with --check only: tests)
 //   (= node --experimental-strip-types tools/vocabulary/generate.ts ...; Node 22.6 or newer)
 //

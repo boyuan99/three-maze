@@ -1,0 +1,12 @@
+{
+  "type": "event",
+  "t": 9310418,
+  "data": {
+    "kind": "variables",
+    "seq": 2028,
+    "epoch": 3,
+    "t_dev_us": 9112000,
+    "world": "hallway",
+    "values": { "laps/total": 1, "lastChoice": "left" }
+  }
+}

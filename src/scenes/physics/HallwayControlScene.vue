@@ -13,6 +13,9 @@ defineOptions({
   name: 'HallwayControlScene'
 })
 
+// preview: mounted off screen, only for generatePreview
+const props = defineProps({ preview: Boolean })
+
 const showInfo = ref(true)
 const isPointerLocked = ref(false)
 
@@ -29,18 +32,11 @@ const canvas = ref(null)
 const isActive = ref(true)
 
 // Scene state
-const state = shallowRef({
-  scene: null,
-  camera: null,
-  renderer: null,
-  world: null,
-  playerBody: null,
-  fixedCam: null,
-  keyboard: null,
-  debugRenderer: null,
-})
+const state = shallowRef({})
+const listeners = new AbortController() // aborted when the page closes: its signal ends every listener
+let initialized = null // the promise of init()
 
-// Preview generator (exported for use in index.js)
+// Preview generator (used by src/scenes/kinds.js)
 const generatePreview = async (width = 300, height = 200) => {
   const tempCanvas = document.createElement('canvas')
   tempCanvas.width = width
@@ -48,8 +44,12 @@ const generatePreview = async (width = 300, height = 200) => {
   canvas.value = tempCanvas
 
   await init()
-  const { scene, camera, renderer, world } = state.value
-  
+  const { scene, camera, renderer } = state.value
+
+  // As after two frames of the page: the colliders are outlined and the camera is at its height
+  update()
+  update()
+
   // Adjust camera for preview
   camera.position.set(50, 30, 50)
   camera.lookAt(0, 0, 0)
@@ -61,39 +61,7 @@ const generatePreview = async (width = 300, height = 200) => {
   
   const preview = tempCanvas.toDataURL('image/png')
   
-  // Cleanup
-  if (scene) {
-    scene.traverse(object => {
-      if (object.geometry) object.geometry.dispose()
-      if (object.material) {
-        if (Array.isArray(object.material)) {
-          object.material.forEach(mat => mat.dispose())
-        } else {
-          object.material.dispose()
-        }
-      }
-    })
-  }
-
-  if (renderer) {
-    renderer.dispose()
-  }
-
-  if (world) {
-    world.free()
-  }
-  
-  // Reset state and canvas
-  state.value = {
-    scene: null,
-    camera: null,
-    renderer: null,
-    world: null,
-    playerBody: null,
-    fixedCam: null,
-    keyboard: null,
-    debugRenderer: null,
-  }
+  release()
   canvas.value = null
 
   return preview
@@ -101,6 +69,22 @@ const generatePreview = async (width = 300, height = 200) => {
 
 // Make generatePreview available for external use
 defineExpose({ generatePreview })
+
+// Frees the maze and releases its WebGL context now, not when it is collected
+function release() {
+  const { scene, renderer, world } = state.value
+  state.value = {}
+
+  scene?.traverse(object => {
+    object.geometry?.dispose()
+    for (const material of [object.material ?? []].flat()) material.dispose()
+  })
+  if (renderer) {
+    renderer.dispose()
+    renderer.forceContextLoss()
+  }
+  world?.free()
+}
 
 async function createHallwaySegment(position, rotation = 0) {
   const { scene, world } = state.value
@@ -276,8 +260,9 @@ async function init() {
   )
 
   // Set up controls
-  const fixedCam = new FixedCam(scene, camera, renderer)
-  const keyboard = new KeyboardController(renderer)
+  const { signal } = listeners
+  const fixedCam = new FixedCam(scene, camera, renderer, { signal })
+  const keyboard = new KeyboardController(renderer, { signal })
   const debugRenderer = new RapierDebugRenderer(scene, world)
 
   // Update state
@@ -296,24 +281,22 @@ async function init() {
   await createHallwaySegment(new THREE.Vector3(0, 0, 0))
   await createHallwaySegment(new THREE.Vector3(HALLWAY_LENGTH, 0, 0))
 
-  window.addEventListener('resize', onWindowResize)
+  window.addEventListener('resize', onWindowResize, { signal })
 }
 
 function animate() {
   if (!isActive.value) return
 
-  const {
-    scene,
-    camera,
-    renderer,
-    world,
-    playerBody,
-    fixedCam,
-    keyboard,
-    debugRenderer
-  } = state.value
-
   requestAnimationFrame(animate)
+
+  update()
+  const { scene, camera, renderer } = state.value
+  renderer.render(scene, camera)
+}
+
+// Moves the player by the keys, and the camera with it
+function update() {
+  const { world, playerBody, fixedCam, keyboard, debugRenderer } = state.value
 
   const moveDirection = new THREE.Vector3(0, 0, 0)
   const speed = 35 // Adjust this value to control movement speed
@@ -348,8 +331,6 @@ function animate() {
       playerPosition.z
     )
   })
-
-  renderer.render(scene, camera)
 }
 
 function onWindowResize() {
@@ -360,48 +341,22 @@ function onWindowResize() {
 }
 
 onMounted(async () => {
-  await init()
+  if (props.preview) return
+  initialized = init()
+  await initialized
   animate()
 
   // Add pointer lock change listener
   document.addEventListener('pointerlockchange', () => {
     isPointerLocked.value = document.pointerLockElement === canvas.value
-  })
+  }, { signal: listeners.signal })
 })
 
-onUnmounted(() => {
+onUnmounted(async () => {
   isActive.value = false
-  window.removeEventListener('resize', onWindowResize)
-
-  const currentState = state.value
-  if (!currentState) return
-
-  const { scene, renderer, world } = currentState
-
-  if (scene) {
-    scene.traverse(object => {
-      if (object.geometry) object.geometry.dispose()
-      if (object.material) {
-        if (Array.isArray(object.material)) {
-          object.material.forEach(mat => mat.dispose())
-        } else {
-          object.material.dispose()
-        }
-      }
-    })
-  }
-
-  if (renderer) {
-    renderer.dispose()
-  }
-
-  if (world) {
-    world.free()
-  }
-
-  document.removeEventListener('pointerlockchange', () => {
-    isPointerLocked.value = document.pointerLockElement === canvas.value
-  })
+  listeners.abort()
+  await initialized
+  release()
 })
 </script>
 

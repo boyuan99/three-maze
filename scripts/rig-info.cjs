@@ -1,7 +1,7 @@
 // Rig and display information probe (plan item REN-1):
 //
-//   npm run rig:info                 writes out/rig-info/rig-info-<computer>-<date>-<time>.json
-//   npm run rig:info -- --out FILE   writes FILE
+//   npm run rig:info                     writes out/rig-info/rig-info-<computer>-<date>-<time>.json
+//   npm.cmd run rig:info -- --out FILE   writes FILE (in PowerShell plain npm keeps --out for itself)
 //
 // One JSON file with every display (id, label, bounds, scale factor, refresh rate; the primary
 // display named by screen.getPrimaryDisplay().id), the GPUs (app.getGPUInfo('basic'), GPU feature
@@ -21,6 +21,7 @@ const { spawn, execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { system, versions } = require('../electron/rigInfo.cjs')
 
 const REPO = path.resolve(__dirname, '..')
 const TIMEOUT_MS = 60000
@@ -137,7 +138,7 @@ function probe () {
     } finally {
       win.destroy()
     }
-    const { formatRigInfo, describeRigInfo } = await import('./rig-info-format.mjs')
+    const { formatRigInfo, describeRigInfo } = await import('../electron/rigInfoFormat.mjs')
     const info = formatRigInfo({
       takenAt: takenAt.toISOString(),
       host: os.hostname(),
@@ -147,21 +148,12 @@ function probe () {
       gpuFeatureStatus,
       webgl,
       versions: {
-        electron: process.versions.electron,
-        chromium: process.versions.chrome,
+        ...versions(),
         node: process.env[NODE_ENV] || null, // the system Node (npm run, the timing tools)
-        node_in_electron: process.versions.node,
-        v8: process.versions.v8,
         three: packageVersion('three'),
         rapier: packageVersion('@dimforge/rapier3d-compat')
       },
-      system: {
-        os: os.version(),
-        release: os.release(),
-        system_version: process.getSystemVersion(),
-        arch: os.arch(),
-        session: process.env.SESSIONNAME ?? null
-      },
+      system: system(),
       repo: {
         commit: git(['rev-parse', 'HEAD']),
         describe: git(['describe', '--tags', '--always', '--dirty']),

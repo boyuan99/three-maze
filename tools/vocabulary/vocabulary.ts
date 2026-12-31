@@ -14,12 +14,17 @@
  */
 export const BUDGET = { actions: 12, eventCategories: 6 } as const
 
-/** 1: accepted by format 1.0; 2: the name is reserved and rejected until a later version. */
+/**
+ * 1: the format has the name, from version 1.0 on or from the one that `since` gives; 2: the name is
+ * reserved and rejected until a later version.
+ */
 export type Phase = 1 | 2
 
 export interface Action {
   name: string
   phase: Phase
+  /** The first version of the format that has a phase-1 name, if that is not 1.0. */
+  since?: string
   summary: string
   /** Operations of a merged action, e.g. timer start|cancel (ADR-0005 F5). */
   operations?: string[]
@@ -34,7 +39,9 @@ export interface Action {
 export interface EventCategory {
   name: string
   phase: Phase
-  /** How an event of this category is written, e.g. `enter:<zone>`. */
+  /** As for an action. */
+  since?: string
+  /** How an event is written: `enter:<zone>` with a name in the place of <zone>, `world:switched` as it is. */
   form: string
   summary: string
   formerNames?: string[]
@@ -52,7 +59,7 @@ export const VOCABULARY_PATH = 'schema/vocabulary.json'
 /** Paths of the generated files, relative to the repository root. */
 export const OUTPUT_PATHS = {
   schema: 'schema/generated/vocabulary.schema.json',
-  typescript: 'src/task/vocabulary.generated.ts',
+  typescript: 'src/experiment/vocabulary.generated.ts',
   python: 'threemaze/core/vocabulary.py'
 } as const
 
@@ -65,6 +72,10 @@ const CAMEL_CASE = /^[a-z][A-Za-z0-9]*$/
 const LOWER_WORD = /^[a-z][a-z0-9]*$/
 // Former names become property names in the generated TypeScript and Python
 const FORMER_NAME = /^[A-Za-z][A-Za-z0-9_]*$/
+// What follows the colon of an event: a name the author chooses, or a word of the format's own
+const EVENT_NAME = /^(?:<[a-z]+>|[a-z][A-Za-z0-9]*)$/
+/** The version that every phase-1 name without `since` is from. */
+const FIRST_VERSION = '1.0'
 
 // Python's keywords (Python 3.12, keyword.kwlist): no Python name may be one of them
 const PYTHON_KEYWORDS = new Set([
@@ -75,9 +86,9 @@ const PYTHON_KEYWORDS = new Set([
 
 const TOP_KEYS = new Set(['$comment', 'identifier', 'actions', 'eventCategories'])
 const ACTION_KEYS = new Set([
-  'name', 'phase', 'summary', 'operations', 'examples', 'formerNames', 'pending'
+  'name', 'phase', 'since', 'summary', 'operations', 'examples', 'formerNames', 'pending'
 ])
-const CATEGORY_KEYS = new Set(['name', 'phase', 'form', 'summary', 'formerNames', 'pending'])
+const CATEGORY_KEYS = new Set(['name', 'phase', 'since', 'form', 'summary', 'formerNames', 'pending'])
 
 /** The Python name of a JSON name: camelCase to snake_case (`endSession` -> `end_session`). */
 export function pythonName(name: string): string {
@@ -137,6 +148,13 @@ export function checkVocabulary(value: unknown): string[] {
   }
   const checkCommon = (pointer: string, entry: Record<string, unknown>) => {
     if (entry.phase !== 1 && entry.phase !== 2) add(`${pointer}/phase`, 'must be 1 or 2')
+    if (entry.since !== undefined) {
+      if (typeof entry.since !== 'string' || !/^\d+\.\d+$/.test(entry.since) || entry.since === FIRST_VERSION) {
+        add(`${pointer}/since`, `must be a version after ${FIRST_VERSION}, such as "1.1"`)
+      } else if (entry.phase !== 1) {
+        add(`${pointer}/since`, 'only a name that the format has can say since when')
+      }
+    }
     if (typeof entry.summary !== 'string' || entry.summary.trim() === '') {
       add(`${pointer}/summary`, 'must be a non-empty string')
     }
@@ -204,8 +222,10 @@ export function checkVocabulary(value: unknown): string[] {
       }
       claim(`${p}/name`, name, 'category')
       const form = entry.form
-      if (typeof form !== 'string' || !form.startsWith(`${name}:`) || form.length <= name.length + 1) {
+      if (typeof form !== 'string' || !form.startsWith(`${name}:`)) {
         add(`${p}/form`, `must start with "${name}:" and name what follows the colon`)
+      } else if (!EVENT_NAME.test(form.slice(name.length + 1))) {
+        add(`${p}/form`, `after "${name}:" must come a name in angle brackets or a word`)
       }
     })
   }
@@ -248,7 +268,7 @@ function exampleProblem(name: string, operations: string[] | undefined, example:
 }
 
 /**
- * Why `action` is not an action of format 1.0 as ADR-0005 F5 writes it, or null if it is one.
+ * Why `action` is not an action of the format as ADR-0005 F5 writes it, or null if it is one.
  * Checks the name and, for a merged action, the operation; the arguments are the schema's.
  */
 export function actionFormProblem(v: Vocabulary, action: unknown): string | null {
@@ -279,9 +299,21 @@ const names = (list: { name: string, phase: Phase }[], phase?: Phase) =>
 const formerNames = (list: { name: string, formerNames?: string[] }[]) =>
   list.flatMap(e => (e.formerNames ?? []).map((f): [string, string] => [f, e.name]))
 
-/** `^(?:enter|exit|timer):<identifier>$` for the categories given. */
-const eventPattern = (v: Vocabulary, categories: string[]) =>
-  `^(?:${categories.join('|')}):${patternBody(v.identifier)}$`
+/**
+ * The events of the format: a category with a name the author chooses, or an event that is written as
+ * it is: `^(?:(?:enter|exit|timer):<identifier>|world:switched)$`.
+ */
+function eventPattern(v: Vocabulary): string {
+  const entries = v.eventCategories.filter(({ phase }) => phase === 1)
+  const isNamed = ({ form }: EventCategory) => form.includes('<')
+  const named = `(?:${entries.filter(isNamed).map(({ name }) => name).join('|')}):${patternBody(v.identifier)}`
+  const whole = entries.filter(entry => !isNamed(entry)).map(({ form }) => form)
+  return whole.length ? `^(?:${[named, ...whole].join('|')})$` : `^${named}$`
+}
+
+/** "; switchWorld from version 1.1", for a description of the names that the format has. */
+const later = (list: { name: string, since?: string }[]) =>
+  list.flatMap(({ name, since }) => since === undefined ? [] : [`; ${name} from version ${since}`]).join('')
 
 /** Text of every generated file, keyed by its path relative to the repository root. */
 export function renderOutputs(value: unknown): Map<string, string> {
@@ -301,7 +333,7 @@ function renderSchema(v: Vocabulary): string {
       pattern: v.identifier
     },
     action: {
-      description: 'Actions an experiment file of format 1.0 may use.',
+      description: `Actions an experiment file may use${later(v.actions)}.`,
       enum: names(v.actions, 1)
     }
   }
@@ -320,9 +352,9 @@ function renderSchema(v: Vocabulary): string {
     }
   }
   defs.event = {
-    description: 'A task event of format 1.0: <category>:<id>.',
+    description: `A task event, <category>:<id>${later(v.eventCategories)}.`,
     type: 'string',
-    pattern: eventPattern(v, names(v.eventCategories, 1))
+    pattern: eventPattern(v)
   }
   const reservedCategories = names(v.eventCategories, 2)
   if (reservedCategories.length) {
@@ -334,7 +366,7 @@ function renderSchema(v: Vocabulary): string {
   }
   const schema = {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
-    $comment: `${GENERATED_BY}; do not edit. The experiment schema refers to these definitions.`,
+    $comment: `${GENERATED_BY}; do not edit. The experiment schema has the same names; a test compares them.`,
     $defs: defs
   }
   return `${JSON.stringify(schema, null, 2)}\n`
@@ -359,6 +391,10 @@ const pyConst = (name: string, list: string[]) => list.length === 1
   ? [`${name} = (${py(list[0]!)},)`]
   : wrapped(`${name} = `, list.map(py), '', '    ', '(', ')')
 
+/** The first version that has a name, as a literal; null for a reserved one. */
+const since = (entry: { phase: Phase, since?: string }) =>
+  entry.phase === 1 ? ts(entry.since ?? FIRST_VERSION) : 'null'
+
 function renderTypeScript(v: Vocabulary): string {
   return [
     `// ${GENERATED_BY}.`,
@@ -369,13 +405,17 @@ function renderTypeScript(v: Vocabulary): string {
     '/** Pattern of every name an author chooses (ADR-0005 F4). */',
     `export const IDENTIFIER_PATTERN = ${ts(v.identifier)}`,
     '',
-    '/** Every declarative action, phase 2 included, with its Python name and phase. */',
+    '/**',
+    ' * Every declarative action, phase 2 included, with its Python name, its phase and the first version of',
+    ' * the format that has it (null: reserved for a later one).',
+    ' */',
     'export const ACTIONS = {',
-    ...v.actions.map(a => `  ${a.name}: { python: ${ts(pythonName(a.name))}, phase: ${a.phase} },`),
+    ...v.actions.map(a =>
+      `  ${a.name}: { python: ${ts(pythonName(a.name))}, phase: ${a.phase}, since: ${since(a)} },`),
     '} as const',
     'export type ActionName = keyof typeof ACTIONS',
     '',
-    '/** Actions an experiment file of format 1.0 may use. */',
+    '/** Actions an experiment file may use; ACTIONS says which of them need a later version than 1.0. */',
     ...tsConst('PHASE1_ACTIONS', names(v.actions, 1)),
     'export type Phase1ActionName = (typeof PHASE1_ACTIONS)[number]',
     '',
@@ -391,14 +431,20 @@ function renderTypeScript(v: Vocabulary): string {
     ...tsConst('EVENT_CATEGORIES', names(v.eventCategories)),
     'export type EventCategory = (typeof EVENT_CATEGORIES)[number]',
     '',
-    '/** Task-event categories of format 1.0. */',
+    '/** Task-event categories an experiment file may use. */',
     ...tsConst('PHASE1_EVENT_CATEGORIES', names(v.eventCategories, 1)),
+    '',
+    '/** The same with how their events are written and the first version of the format that has them. */',
+    'export const EVENT_FORMS = {',
+    ...v.eventCategories.filter(c => c.phase === 1).map(c =>
+      `  ${c.name}: { form: ${ts(c.form)}, since: ${since(c)} },`),
+    '} as const',
     '',
     '/** Task-event categories reserved for later versions. */',
     ...tsConst('RESERVED_EVENT_CATEGORIES', names(v.eventCategories, 2)),
     '',
-    '/** Pattern of a task event of format 1.0. */',
-    `export const PHASE1_EVENT_PATTERN = ${ts(eventPattern(v, names(v.eventCategories, 1)))}`,
+    '/** Pattern of a task event. */',
+    `export const PHASE1_EVENT_PATTERN = ${ts(eventPattern(v))}`,
     '',
     '/** Earlier action names (v0.3, designs, prototypes) and their replacements, for did-you-mean. */',
     'export const FORMER_ACTION_NAMES = {',
@@ -434,11 +480,17 @@ function renderPython(v: Vocabulary): string {
     ...v.actions.map(a => `    ${py(a.name)}: ${py(pythonName(a.name))},`),
     '}',
     '',
-    '#: Actions an experiment file of format 1.0 may use (JSON names)',
+    '#: Actions an experiment file may use (JSON names)',
     ...pyConst('PHASE1_ACTIONS', names(v.actions, 1)),
     '',
     '#: Actions reserved for later versions (JSON names)',
     ...pyConst('RESERVED_ACTIONS', names(v.actions, 2)),
+    '',
+    '#: The actions and event categories that need a later version of the format than 1.0',
+    'SINCE = {',
+    ...[...v.actions, ...v.eventCategories].flatMap(e =>
+      e.since === undefined ? [] : [`    ${py(e.name)}: ${py(e.since)},`]),
+    '}',
     '',
     '#: Operations of the merged actions',
     'ACTION_OPERATIONS = {',
@@ -448,7 +500,7 @@ function renderPython(v: Vocabulary): string {
     '#: Task-event categories, phase 2 included; an event is "<category>:<name>"',
     ...pyConst('EVENT_CATEGORIES', names(v.eventCategories)),
     '',
-    '#: Task-event categories of format 1.0',
+    '#: Task-event categories an experiment file may use',
     ...pyConst('PHASE1_EVENT_CATEGORIES', names(v.eventCategories, 1)),
     '',
     '#: Task-event categories reserved for later versions',

@@ -1,0 +1,9 @@
+{
+  "type": "session.state",
+  "t": 520410118,
+  "data": {
+    "state": "running",
+    "session": "2026-10-23T14-03-11Z_m12",
+    "positions": [{ "t_us": 520350410, "x": -0.4, "feet_y": 0, "z": -94.9, "yaw": 0.07 }]
+  }
+}

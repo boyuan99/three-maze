@@ -1,0 +1,179 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Corridor by night",
+    "description": "The mouse runs from one pool of lamplight to the next, through stretches of darkness, to a reward under the last lamp. For place coding between light and dark, after the recordings in which the room light goes out: how long a place map holds with next to nothing to see, and what a single lamp is worth as a landmark."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "corridor": {
+      "fall": "none",
+      "environment": {
+        "background": "#0b0e15",
+        "fog": { "type": "linear", "color": "#434b54", "near": 10, "far": 42 },
+        "skybox": { "image": "assets/night-moon.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "color": "#5a6f96", "intensity": 0.35 },
+        { "type": "directional", "color": "#9fb6dc", "intensity": 0.35, "position": [0, 40, -120] },
+        { "type": "point", "color": "#ffae5e", "intensity": 95, "position": [-3.8, 4.4, 96], "distance": 44 },
+        { "type": "point", "color": "#ffae5e", "intensity": 95, "position": [3.8, 4.4, 58], "distance": 44 },
+        { "type": "point", "color": "#ffae5e", "intensity": 95, "position": [-3.8, 4.4, -18], "distance": 44 },
+        { "type": "point", "color": "#ffae5e", "intensity": 95, "position": [3.8, 4.4, -84], "distance": 44 }
+      ],
+      "textures": {
+        "noise14mm": { "image": "assets/noise-1.4cm-every-20cm-seed-8-8d939c-c3c6c9.png", "period": [20, 20] },
+        "checker8cm": { "image": "assets/checker-8cm-74797f-8b8f93.png", "period": [8, 8] }
+      },
+      "materials": {
+        "walls": { "shading": "lambert", "texture": "noise14mm" },
+        "floor": { "shading": "standard", "texture": "checker8cm", "roughness": 0.55 },
+        "posts": { "shading": "lambert", "color": "#2b2e33" },
+        "bulbs": { "color": "#ffdca8" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [14, 1, 252], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "leftWall", "from": [-6.5, 125], "to": [-6.5, -126],
+              "height": 8, "material": "walls"
+            },
+            {
+              "type": "wall", "id": "rightWall", "from": [6.5, -125], "to": [6.5, 126], "height": 8,
+              "material": "walls"
+            },
+            {
+              "type": "wall", "id": "farWall", "from": [-6, -125.5], "to": [7, -125.5], "height": 8,
+              "material": "walls"
+            },
+            {
+              "type": "wall", "id": "nearWall", "from": [6, 125.5], "to": [-7, 125.5], "height": 8,
+              "material": "walls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "lamp1",
+          "children": [
+            {
+              "type": "box", "id": "post1", "size": [0.4, 6.7, 0.4], "position": [-5.75, 3.35, 96],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "box", "id": "arm1", "size": [1.2, 0.3, 0.4], "position": [-5.15, 6.6, 96],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "sphere", "id": "bulb1", "radius": 1, "position": [-4.7, 5.5, 96],
+              "material": "bulbs", "collider": "none"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "lamp2",
+          "children": [
+            {
+              "type": "box", "id": "post2", "size": [0.4, 6.7, 0.4], "position": [5.75, 3.35, 58],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "box", "id": "arm2", "size": [1.2, 0.3, 0.4], "position": [5.15, 6.6, 58],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "sphere", "id": "bulb2", "radius": 1, "position": [4.7, 5.5, 58],
+              "material": "bulbs", "collider": "none"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "lamp3",
+          "children": [
+            {
+              "type": "box", "id": "post3", "size": [0.4, 6.7, 0.4], "position": [-5.75, 3.35, -18],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "box", "id": "arm3", "size": [1.2, 0.3, 0.4], "position": [-5.15, 6.6, -18],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "sphere", "id": "bulb3", "radius": 1, "position": [-4.7, 5.5, -18],
+              "material": "bulbs", "collider": "none"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "lamp4",
+          "children": [
+            {
+              "type": "box", "id": "post4", "size": [0.4, 6.7, 0.4], "position": [5.75, 3.35, -84],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "box", "id": "arm4", "size": [1.2, 0.3, 0.4], "position": [5.15, 6.6, -84],
+              "material": "posts", "collider": "none"
+            },
+            {
+              "type": "sphere", "id": "bulb4", "radius": 1, "position": [4.7, 5.5, -84],
+              "material": "bulbs", "collider": "none"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 119], "heading": 0 } },
+      "zones": { "lastLamp": { "position": [0, 4, -84], "size": [12, 8, 18] } }
+    }
+  },
+  "initialWorld": "corridor",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 60,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "trials": {
+      "seed": 3, "seedPerSession": true,
+      "factors": { "interval": { "uniform": [2, 4] } },
+      "blocks": [{ "id": "laps", "trials": 120 }]
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }, { "timer": { "start": "lapTime", "duration": 90 } }],
+          "on": {
+            "enter:lastLamp": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "timer:lapTime": [{ "do": [{ "trial": { "end": "tooSlow" } }], "goto": "interval" }]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": { "factor": "interval" } } }
+          ],
+          "on": {
+            "timer:interval": [{ "do": [{ "display": "on" }, { "freeze": false }], "goto": "run" }]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["interval"] }
+  }
+}

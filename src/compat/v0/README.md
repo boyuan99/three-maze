@@ -10,11 +10,11 @@ a v0 maze JSON (`public/mazes/*`), quirks included:
 - the physics world as plain data: one world-space solid per collider v0.3 creates, the gravity and
   the player body.
 
-Plan item TS-28. Its users: the DOM-free render host's first content (REN-9,
+Plan item TS-28. Its users: the stimulus window of v0.3 itself and whatever shows its mazes in the
+control window (`src/console`); the DOM-free render host's first content (REN-9,
 `src/render/v0Content.ts`); the gate's fallback scene input if `compileScene` (TS-04, TS-07, TS-10)
 is not merged in time; the solids for the collider partitioner (MOT-08); and the reference for the
-migrator's visual and physics equivalence tests (TS-10). Once those items land it is a reference
-only, not a path for paper data.
+migrator's visual and physics equivalence tests (TS-10).
 
 Line numbers below refer to `src/scenes/serial/PythonCustomScene.vue` at b96ad72 unless a file is
 named.
@@ -38,12 +38,13 @@ const physics = v0Physics(config)
 | `describeScene(scene, camera)` | (test support) a plain-data description of a scene graph | see `describe.ts` |
 
 `config` is the parsed JSON plus `_basePath`, the folder asset paths are relative to (for example
-`mazes/Hallway04/`), as v0.3's scene store sets it (`src/stores/scenes.js:274`): the maze's folder
-relative to the served root (`electron/main.js:676-682`), else the JSON's own `basePath` key, else
-an empty string. Asset URLs are resolved with v0.3's own `src/utils/resolveAssetPath.js`.
+`mazes/Hallway04/`), as `src/console/mazes.ts` sets it when a maze is read: the
+maze's folder relative to the served root (`electron/main.js`, the handler of `select-maze-file`), else
+the JSON's own `basePath` key, else an empty string. Asset URLs are resolved with v0.3's own
+`src/utils/resolveAssetPath.js`.
 
-The caller supplies the asset loaders (`options.loaders.texture` and `.skybox`, each returning a
-promise of a new `Texture`), because three's `TextureLoader` creates an `<img>` element
+The caller supplies the asset loaders (`options.loaders.texture`, returning a promise of a new
+`Texture`, and `.skybox`, returning a promise of a `Texture`), because three's `TextureLoader` creates an `<img>` element
 (`node_modules/three/src/loaders/ImageLoader.js:39`); v0.3 used `TextureLoader` and `EXRLoader`.
 
 Each solid has `position` (the body's translation), `colliderRotation` (always none, as v0.3 builds
@@ -54,7 +55,8 @@ solids into the collider partitioner's boxes).
 ## Quirks reproduced
 
 1. **Colliders drop the rotation.** The body gets only the translation (:464-468); the mesh is
-   rotated (:435-439). No shipped maze rotates an object.
+   rotated (:435-439). No shipped maze rotates an object. A session does not follow v0.3 in this:
+   `src/console/body.ts` turns each solid as its mesh.
 2. **`||` defaults turn 0 into the default.** Geometry sizes 0 become 1 (:364-366, :371-372,
    :377-379, :477-479, :483, :487-488), roughness 0 becomes 1 (:391), friction 0 becomes 0.5 (:497),
    fov 0 becomes 75 (:568).
@@ -119,17 +121,13 @@ label the scene in the UI.
 
 `test/frontend/v0Reference.test.ts`, with its helpers in `test/frontend/v0Reference/`:
 
-- **Golden snapshots of v0.3's own loader.** `extractV03.ts` takes `createSceneFromConfig`,
-  `createPhysicsFromConfig`, `PLAYER_RADIUS` and the setup steps of `onMounted` (from
-  `await RAPIER.init()` to the resize listener) out of the real `.vue` file through its syntax tree
-  and runs them unchanged in Node. Their record for each of the six shipped mazes is
-  `test/frontend/v0Reference/golden/<maze>.json`: the scene graph (every node's type, transform and
-  world matrix; geometry parameters and world-space box; material parameters; textures; lights with
-  their shadow settings; the camera and its world pose), the renderer settings, and the Rapier world
-  read back after setup (bodies, collider shapes, poses, friction, restitution, density). The test
-  fails if v0.3's loader no longer builds the golden record, and if the port's record differs from
-  v0.3's.
-- **Quirk fixtures** run through both loaders and must give equal records; the test also checks
+- **Golden records of v0.3's own loader**, `test/frontend/v0Reference/golden/<maze>.json`, one for
+  each shipped maze: the scene graph (every node's type, transform and world matrix; geometry
+  parameters and world-space box; material parameters; textures; lights with their shadow settings;
+  the camera and its world pose), the renderer settings, and the Rapier world read back after setup
+  (bodies, collider shapes, poses, friction, restitution, density). The test fails if what this
+  folder builds differs from them.
+- **Quirk fixtures** have golden records too (`quirks.json`, `sizes.json`); the test also checks
   quirks 1 to 14 directly, since the shipped mazes exercise only some of them (no shipped maze
   rotates an object, gives a size 0 or a texture without `repeat`). It also checks that each solid
   carries its mesh's position and rotation, on the mazes and on a fixture with a rotated box.
@@ -153,18 +151,16 @@ Also not compared: anything after setup (frames, resizes, the physics simulation
 version counters, and v0.3's console output. Rapier stores 32-bit floats, so the port's solids are
 rounded with `Math.fround` before they are compared with the Rapier read-back.
 
-The golden files were generated at b96ad72 (three 0.169.0, Rapier 0.14.0, Node 22.16.0). They are
-only ever written from v0.3's output: after a deliberate change to v0.3's loader, regenerate them
-with `npx vitest run test/frontend/v0Reference.test.ts -u` and review the diff. When v0.3's scene
-component is rewritten or retired (REN-5, DPR-19), the extraction will stop finding its functions;
-keep the golden files as the record of v0.3 and replace the extraction test by a check against them.
+The golden files were written by the loader that v0.3 had in its stimulus window, taken out of the
+`.vue` file and run in Node (three 0.169.0, Rapier 0.14.0, Node 22.16.0). That loader is gone: they
+are the record of it, and nothing writes them anew. What a GPU makes of a maze is compared with
+pictures from the same time (`test/render/README.md`).
 
 ## Running in Node
 
 The files import only `three` and `src/utils/resolveAssetPath.js`, with relative `.ts` imports and
 erasable TypeScript only, so Node runs them by stripping types (on Node 22.16, the version used here,
-with `node --experimental-strip-types`; the "Plain Node" test above checks it). How the project's
-Node scripts run TypeScript is owner decision D4; nothing here depends on its outcome.
+with `node --experimental-strip-types`, decision D4; the "Plain Node" test above checks it).
 
 three 0.169.0 ships no TypeScript declarations. Its types come from `@types/three` 0.169.0, a
 development dependency pinned to the same release (plan decision D3, option a;
@@ -172,3 +168,36 @@ development dependency pinned to the same release (plan decision D3, option a;
 declared every name `any`. `describe.ts` reads three's `is*` flags and the subclass parameters by
 name rather than through the declared classes, so it records whatever a builder puts in the scene
 graph.
+
+## From a v0 maze to an experiment file, and back
+
+`migrate.ts` turns a v0 maze into an experiment file of format 1.0 (ADR-0005; plan item TS-10), and
+`exportV0.ts` a compiled experiment into a v0 maze for the scenes of v0.3. `standing.ts` finds the
+nearest place where the agent of a migrated maze can stand; it takes the agent's measures from
+`src/motion/agent.ts`. Besides that and the imports named above these three files use the experiment
+format's types (`src/experiment`), the compiled form and the compiler's rotations and units
+(`src/compiler/ir.ts`, `rotation.ts`, `units.ts`); they need no DOM either, and run in plain Node.
+
+```ts
+import { exportV0, migrateV0 } from './index.ts'
+
+const { file, notes } = migrateV0(config, { units: 'cm' })   // file: ExperimentFile | null
+const { config, notes } = exportV0(ir)                       // ir: compileExperiment(file, ...).ir
+const novel = exportV0(ir, { world: 'novel' })               // one of several worlds, each a maze of its own
+```
+
+- **The reference is what this folder reproduces,** not what the v0 file says: the migrator writes the
+  values v0.3 drew and collided, so each quirk above comes out as a plain value (colour 0 as
+  `#ffffff`, a point light with range 50, a size of 0 as 1). Quirk 1 is the exception: a collider now
+  stands where its object is drawn. `docs/v0-migration.md` has the whole mapping.
+- **Nothing is lost silently.** Every assumption, every value v0.3 replaced and every key that is left
+  out, known or not, gives a note `{ severity, pointer, message, related? }`: `pointer` is a JSON
+  Pointer into the v0 file (for the exporter, into the maze it writes), and `related` holds the other
+  places the same sentence is about. With an `error` note there is no file.
+- **The exporter writes against the quirks:** black as 1 (quirk 3), roughness 0 as 0.01 (quirk 2), and
+  a box turned by a quarter turn unrotated with its sizes swapped, so that v0.3 collides it where it
+  draws it (quirk 1).
+
+`tools/migrate-v0/migrate.ts` is the migrator's command line. Tests: `test/frontend/compat`, on the
+shipped mazes against this folder's loader and against v0.3's own, value by value on made-up mazes, and
+on broken input.

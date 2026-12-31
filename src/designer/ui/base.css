@@ -1,0 +1,6 @@
+/* The scene designer's page: the ground rules of the program (src/ui/base.css) in a window it fills. */
+@import '../../ui/base.css';
+@import './tokens.css';
+
+.designer { position: fixed; inset: 0; overflow: hidden; }
+.designer .palette { -webkit-app-region: no-drag; }

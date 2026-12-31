@@ -114,10 +114,10 @@ export function sha256(bytes: Uint8Array): Uint8Array {
   return digest
 }
 
-/** SHA-256 of the UTF-8 encoding of `text`, as 64 lower-case hexadecimal digits. */
-export function sha256Hex(text: string): string {
+/** SHA-256 of bytes, or of the UTF-8 encoding of a text, as 64 lower-case hexadecimal digits. */
+export function sha256Hex(data: Uint8Array | string): string {
   let hex = ''
-  for (const byte of sha256(new TextEncoder().encode(text))) {
+  for (const byte of sha256(typeof data === 'string' ? new TextEncoder().encode(data) : data)) {
     hex += byte.toString(16).padStart(2, '0')
   }
   return hex

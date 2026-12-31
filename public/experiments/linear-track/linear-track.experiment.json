@@ -1,0 +1,200 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Linear track",
+    "description": "The mouse runs back and forth between the two ends of a track 200 cm long, in an open landscape. The standard track for place cells and theta sequences: many runs past the same places in both directions. Only the end it did not visit last is rewarded, and a run lasts from leaving one end to reaching the other."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "track": {
+      "fall": "none",
+      "environment": { "background": "#6f8fb0", "skybox": { "image": "assets/alps-meadow.exr" } },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-918d84-aaa69c.png", "period": [20, 20] },
+        "dots7mm2": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-2f5f8f-4b7cae.png", "period": [20, 20] },
+        "dots24mm": { "image": "assets/dots-2.4cm-30pct-every-12cm-seed-2-2f5f8f-d5dfe8.png", "period": [12, 12] },
+        "levelGrating5cm": { "image": "assets/grating-h-5cm-ece9e2-3c3b38.png", "period": [5, 5] }
+      },
+      "materials": {
+        "track": { "texture": "dots7mm" },
+        "rims": { "color": "#d6d2c8" },
+        "site": { "texture": "dots7mm2" },
+        "endBoards": { "texture": "dots24mm" },
+        "stripedTower": { "texture": "levelGrating5cm" },
+        "ball": { "color": "#cdb38b" },
+        "pole": { "color": "#3c3b38" },
+        "columns": { "color": "#b4b0a6" },
+        "cairn": { "color": "#ece9e2" },
+        "cairnMiddle": { "color": "#c08c36" },
+        "gate": { "color": "#7ea6a2" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "track",
+          "children": [
+            {
+              "type": "box", "id": "trackFloor", "size": [11.6, 1, 176], "position": [0, -0.5, 0],
+              "material": "track"
+            },
+            { "type": "box", "id": "rimLeft", "size": [0.8, 2.4, 200], "position": [-5.4, 1.2, 0], "material": "rims" },
+            { "type": "box", "id": "rimRight", "size": [0.8, 2.4, 200], "position": [5.4, 1.2, 0], "material": "rims" },
+            { "type": "box", "id": "trackFoot", "size": [10, 4, 200], "position": [0, -3, 0], "material": "rims" }
+          ]
+        },
+        {
+          "type": "group", "id": "farSite",
+          "children": [
+            {
+              "type": "box", "id": "farSiteFloor", "size": [11.6, 1, 13],
+              "position": [0, -0.5, -94.5], "material": "site"
+            },
+            {
+              "type": "box", "id": "farBoard", "size": [11.6, 8, 1], "position": [0, 4, -100.5],
+              "material": "endBoards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "nearSite",
+          "children": [
+            {
+              "type": "box", "id": "nearSiteFloor", "size": [11.6, 1, 13],
+              "position": [0, -0.5, 94.5], "material": "site"
+            },
+            {
+              "type": "box", "id": "nearBoard", "size": [11.6, 8, 1], "position": [0, 4, 100.5],
+              "material": "endBoards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "landmarks",
+          "children": [
+            {
+              "type": "box", "id": "stripedTower", "size": [5, 25, 5], "position": [-11, 7.5, 52],
+              "material": "stripedTower"
+            },
+            {
+              "type": "group", "id": "ballOnPole",
+              "children": [
+                {
+                  "type": "cylinder", "id": "pole", "radius": 0.6, "height": 13,
+                  "position": [11, 1.5, 28], "material": "pole"
+                },
+                {
+                  "type": "sphere", "id": "ball", "radius": 4,
+                  "position": [11, 11.399999999999999, 28], "material": "ball"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "columns",
+              "children": [
+                {
+                  "type": "cylinder", "id": "columnLow", "radius": 1.2, "height": 11,
+                  "position": [-10.5, 0.5, -17], "material": "columns"
+                },
+                {
+                  "type": "cylinder", "id": "columnMiddle", "radius": 1.2, "height": 16,
+                  "position": [-10.5, 3, -21], "material": "columns"
+                },
+                {
+                  "type": "cylinder", "id": "columnHigh", "radius": 1.2, "height": 21,
+                  "position": [-10.5, 5.5, -25], "material": "columns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "cairn", "label": "Three stones, one on another",
+              "children": [
+                {
+                  "type": "box", "id": "cairnFoot", "size": [7, 9, 7],
+                  "position": [10.3, -0.5, -52], "material": "cairn"
+                },
+                {
+                  "type": "box", "id": "cairnMiddle", "size": [5, 5, 5],
+                  "position": [10.3, 6.5, -52], "material": "cairnMiddle"
+                },
+                {
+                  "type": "box", "id": "cairnTop", "size": [2.8, 5, 2.8],
+                  "position": [10.3, 11.5, -52], "material": "cairn"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "gate",
+              "children": [
+                {
+                  "type": "box", "id": "gateNear", "size": [2.2, 17, 2.2],
+                  "position": [-10.5, 3.5, -70], "material": "gate"
+                },
+                {
+                  "type": "box", "id": "gateFar", "size": [2.2, 17, 2.2],
+                  "position": [-10.5, 3.5, -80], "material": "gate"
+                },
+                {
+                  "type": "box", "id": "gateLintel", "size": [2.2, 2.2, 12.2],
+                  "position": [-10.5, 13.1, -75], "material": "gate"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 82], "heading": 0 } },
+      "zones": {
+        "farEnd": { "position": [0, 3, -94], "size": [10, 6, 12] },
+        "nearEnd": { "position": [0, 3, 94], "size": [10, 6, 12] }
+      }
+    }
+  },
+  "initialWorld": "track",
+  "task": {
+    "variables": {
+      "direction": { "enum": ["out", "back"], "initial": "out" },
+      "rewardMs": {
+        "initial": 60,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "stateMachine": {
+      "initial": "runOut",
+      "states": {
+        "runOut": {
+          "entry": [{ "trial": "start" }, { "set": { "direction": "out" } }],
+          "on": {
+            "enter:farEnd": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "atFarEnd"
+              }
+            ]
+          }
+        },
+        "atFarEnd": { "on": { "exit:farEnd": [{ "goto": "runBack" }] } },
+        "runBack": {
+          "entry": [{ "trial": "start" }, { "set": { "direction": "back" } }],
+          "on": {
+            "enter:nearEnd": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "atNearEnd"
+              }
+            ]
+          }
+        },
+        "atNearEnd": { "on": { "exit:nearEnd": [{ "goto": "runOut" }] } }
+      }
+    },
+    "end": { "maxTrials": 120, "maxDuration": 2700 },
+    "record": { "perTrial": ["direction"] }
+  }
+}

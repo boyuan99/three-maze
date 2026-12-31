@@ -1,5 +1,5 @@
 # Runtime dependencies of the Python backend (backend/, experiments/), pinned exactly.
-# Needs Python >= 3.11 (numpy 2.3); developed and tested with Python 3.12.
+# Needs Python 3.11 to 3.14 (numpy 2.3 comes built for no other); developed and tested with Python 3.12.
 #
 # `npm install` puts these into .venv (setup/setup-python.js). For the tests, install
 # requirements-dev.txt instead.

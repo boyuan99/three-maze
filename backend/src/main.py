@@ -4,15 +4,16 @@ Entry point for the three-maze backend system
 
 Handles:
 - WebSocket communication with frontend
-- Serial port management
-- Hardware control (water delivery, etc.)
-- Data logging
+- The port of the serial monitor, a page of the control window (monitor_port.py)
 - Experiment protocol execution
-- Data replay mode for testing (--replay flag)
+- What the control window sees of a session and does in it (operator_console.py)
+
+Comments and documents that cite lines of this file mean the file at commit 4310070.
 """
 
 import argparse
 import asyncio
+import functools
 import inspect
 import json
 import logging
@@ -20,10 +21,14 @@ import sys
 import time
 from typing import Dict, Any, Optional, Set
 import websockets
-from datetime import datetime
+from websockets.exceptions import ConnectionClosed
 import os
 import socket
 import threading
+
+from backend.src import description, rehearsal, rig_choice
+from backend.src.monitor_port import MonitorPort
+from backend.src.operator_console import NO_PICTURE, OTHER_SETTINGS, OperatorConsole, Refused, give_to_class
 
 # Configure basic logging
 logging.basicConfig(
@@ -64,33 +69,33 @@ def find_available_port(start_port: int = 8765, max_attempts: int = 10) -> Optio
 class BackendServer:
     """Main WebSocket server for frontend communication"""
 
-    def __init__(self, host: str = "localhost", port: int = 8765, replay_mode: bool = False):
+    def __init__(self, host: str = "localhost", port: int = 8765):
         self.host = host
         self.port = port
-        self.replay_mode = replay_mode
         self.active_clients: Set[Any] = set()
         self.message_handlers: Dict[str, Any] = {}
-        self.hardware_manager = None
-        self.data_logger = None
-        self.replayer = None  # DataReplayer instance if in replay mode
+        self.monitor_ports: Dict[Any, MonitorPort] = {}  # The connection of a serial monitor -> its port
         self.active_experiment = None  # Active Python experiment instance
+        self._experiment_window = None  # The window that asked for it, whose leaving ends it
         self._shutting_down = False  # Set once Electron asks the backend to shut down
+        self._sent_seq = 0  # Number (seq) of the newest sample that went to a window
+        self._late_samples = ()  # Numbers of those whose positions are from before the last reset
         self._release_lock = asyncio.Lock()  # Serializes cleanup between disconnect and shutdown
+        self._lost_pictures: Dict[Any, float] = {}  # Window that has lost its picture -> since when
         self._last_renderer_kinds = None  # Renderer warning kinds last written to the log
         self._failed_sidecar = None  # Renderer sidecar that could not be written (reported once)
 
         # Event-driven serial data queue (one queue per client)
         self.client_queues: Dict[Any, asyncio.Queue] = {}
 
-        # NEW: Use ExperimentLoader for dynamic loading
+        # Electron gives the token to the backend and to the control window, new at every start: any web page
+        # on this PC can connect, and an observer can open the valve
+        self.console = OperatorConsole(os.environ.get("THREEMAZE_OPERATOR_TOKEN"),
+                                       to_windows=lambda *event: self._push(self.client_queues, *event),
+                                       end_session=lambda: self._release_session("the operator", "operator"))
+
         from backend.src.experiment_loader import ExperimentLoader
         self.experiment_loader = ExperimentLoader()
-
-        # Initialize replayer if in replay mode
-        if self.replay_mode:
-            from backend.src.data_replayer import DataReplayer
-            self.replayer = DataReplayer()
-            logger.info("Replay mode enabled")
 
         # Register message handlers
         self._register_handlers()
@@ -103,31 +108,27 @@ class BackendServer:
             "connect": self._handle_connect,
             "disconnect": self._handle_disconnect,
             "serial_init": self._handle_serial_init,
+            "serial_write": self._handle_serial_write,
             "serial_close": self._handle_serial_close,
-            "water_deliver": self._handle_water_deliver,
-            "logging_start": self._handle_logging_start,
-            "logging_write": self._handle_logging_write,
-            "logging_stop": self._handle_logging_stop,
             "experiment_start": self._handle_experiment_start,
             "experiment_stop": self._handle_experiment_stop,
-            "status_request": self._handle_status_request,
-            # Replay mode handlers
-            "replay_load": self._handle_replay_load,
-            "replay_play": self._handle_replay_play,
-            "replay_pause": self._handle_replay_pause,
-            "replay_stop": self._handle_replay_stop,
-            "replay_seek": self._handle_replay_seek,
-            "replay_set_speed": self._handle_replay_set_speed,
-            "replay_toggle_loop": self._handle_replay_toggle_loop,
-            "replay_status": self._handle_replay_status,
             # Python experiment handlers
             "experiment_register": self._handle_experiment_register,
-            "experiment_list": self._handle_experiment_list,
             "experiment_unregister": self._handle_experiment_unregister,
             "position_update": self._handle_position_update,
-            # Renderer health reports (frame-clock checks)
+            # How the ball of a rehearsal rolls (rehearsal.py)
+            "drive": self._handle_drive,
+            "walker": self._handle_walker,
+            # What the stimulus window reports of itself (frame-clock checks, a lost picture)
             "renderer_status": self._handle_renderer_status,
+            # The control window (operator_console.py)
+            "observe": self._handle_observe,
+            "operator": self._handle_operator,
+            "describe": self._handle_describe,
         }
+
+    # A window that observes is no stimulus window: it can do nothing else to a session than the steps
+    OBSERVER_MESSAGES = ("observe", "operator", "describe", "drive", "walker", "ping", "connect", "disconnect")
 
     async def _handle_ping(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Handle ping message"""
@@ -140,17 +141,12 @@ class BackendServer:
         """Handle client connection"""
         logger.info(f"Client connected: {data.get('clientId', 'unknown')}")
 
-        # Initialize hardware manager on first connection
-        if self.hardware_manager is None:
-            from backend.src.hardware.hardware_base import HardwareManager
-            self.hardware_manager = HardwareManager()
-
         return {
             "type": "connected",
             "data": {
                 "serverId": "python-backend",
                 "version": "1.0.0",
-                "capabilities": ["serial", "water-delivery", "data-logging"],
+                "blank": self.console.is_blank,  # as in the message 'display'
                 "timestamp": time.time() * 1000
             }
         }
@@ -163,182 +159,48 @@ class BackendServer:
             "data": {"acknowledged": True}
         }
 
-    async def _handle_serial_init(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle serial port initialization"""
+    # A port of the serial monitor belongs to the connection that opens it, so these three also get that
+    async def _handle_serial_init(self, window: Any, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Open a port for a window, in place of the one it may have open"""
+        await self._close_monitor_port(window)
         try:
-            # If in replay mode, fake serial initialization
-            if self.replay_mode:
-                logger.info("Replay mode: Simulating serial initialization")
-                return {
-                    "type": "serial_initialized",
-                    "data": {
-                        "port": "REPLAY_MODE",
-                        "status": "simulated",
-                        "handle": "replay_serial_001"
-                    }
-                }
-
-            # Normal serial initialization
-            if self.hardware_manager is None:
-                from backend.src.hardware.hardware_base import HardwareManager
-                self.hardware_manager = HardwareManager()
-
-            port = data.get("port", "COM5")
-            baudrate = data.get("baudRate", 115200)
-
-            # Set up event-driven callback for serial data
-            result = await self.hardware_manager.initialize_serial(
-                port,
-                baudrate,
-                data_callback=self._on_serial_data_received
-            )
-
-            if result.get("success"):
-                return {
-                    "type": "serial_initialized",
-                    "data": {
-                        "port": port,
-                        "status": "open",
-                        "handle": result.get("handle", "serial_001")
-                    }
-                }
-            else:
-                return {
-                    "type": "serial_error",
-                    "data": {
-                        "error": result.get("error", "Unknown error"),
-                        "code": "SERIAL_INIT_FAILED"
-                    }
-                }
+            self.monitor_ports[window] = await MonitorPort.open(
+                data["port"], data["baudRate"], functools.partial(self._push, [window]))
         except Exception as e:
-            logger.error(f"Serial init error: {e}")
-            return {
-                "type": "serial_error",
-                "data": {
-                    "error": str(e),
-                    "code": "SERIAL_INIT_EXCEPTION"
-                }
-            }
+            logger.error(f"Cannot open a serial port: {e}")
+            return {"type": "serial_error", "data": {"error": self._name_port_holder(str(e))}}
+        return {"type": "serial_initialized", "data": {"port": data["port"]}}
 
-    async def _handle_serial_close(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle serial port close"""
+    async def _handle_serial_write(self, window: Any, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Send a line to the device on the window's port"""
+        port = self.monitor_ports.get(window)
         try:
-            if self.hardware_manager:
-                await self.hardware_manager.close_serial()
-
-            return {
-                "type": "serial_closed",
-                "data": {"status": "closed"}
-            }
+            if port is None or not port.is_open:
+                raise RuntimeError("No serial port is open")
+            await port.write(data["line"])
         except Exception as e:
-            logger.error(f"Serial close error: {e}")
-            return {
-                "type": "error",
-                "data": {"error": str(e), "code": "SERIAL_CLOSE_FAILED"}
-            }
+            return {"type": "serial_error", "data": {"error": str(e)}}
+        return {"type": "serial_written", "data": {}}
 
-    async def _handle_water_deliver(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle water delivery"""
-        if self._shutting_down:
-            return {
-                "type": "water_error",
-                "data": {"error": "Backend is shutting down"}
-            }
-        try:
-            if self.hardware_manager is None:
-                return {
-                    "type": "water_error",
-                    "data": {"error": "Hardware manager not initialized"}
-                }
+    async def _handle_serial_close(self, window: Any, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Close the window's port"""
+        await self._close_monitor_port(window)
+        return {"type": "serial_closed", "data": {}}
 
-            amount = data.get("amount", 1)
-            duration = data.get("duration", 25)
+    async def _close_monitor_port(self, window: Any):
+        port = self.monitor_ports.pop(window, None)
+        if port:
+            await port.close()
 
-            result = await self.hardware_manager.deliver_water(amount, duration)
-
-            if result.get("success"):
-                return {
-                    "type": "water_delivered",
-                    "data": result
-                }
-            else:
-                return {
-                    "type": "water_error",
-                    "data": result
-                }
-        except Exception as e:
-            logger.error(f"Water delivery error: {e}")
-            return {
-                "type": "water_error",
-                "data": {"error": str(e), "code": "WATER_DELIVERY_FAILED"}
-            }
-
-    async def _handle_logging_start(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle logging start"""
-        try:
-            if self.data_logger is None:
-                from backend.src.utils.data_logger import DataLogger
-                self.data_logger = DataLogger()
-
-            filename = data.get("filename", f"experiment_{int(time.time())}.tsv")
-            format_type = data.get("format", "tsv")
-
-            result = await self.data_logger.start_logging(filename, format_type)
-
-            return {
-                "type": "logging_started" if result.get("success") else "logging_error",
-                "data": result
-            }
-        except Exception as e:
-            logger.error(f"Logging start error: {e}")
-            return {
-                "type": "logging_error",
-                "data": {"error": str(e)}
-            }
-
-    async def _handle_logging_write(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle log entry write"""
-        try:
-            if self.data_logger and self.data_logger.is_active:
-                entry = data.get("entry", {})
-                await self.data_logger.log_entry(entry)
-
-                return {
-                    "type": "logging_written",
-                    "data": {"success": True}
-                }
-            else:
-                return {
-                    "type": "logging_error",
-                    "data": {"error": "Logger not active"}
-                }
-        except Exception as e:
-            logger.error(f"Logging write error: {e}")
-            return {
-                "type": "logging_error",
-                "data": {"error": str(e)}
-            }
-
-    async def _handle_logging_stop(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle logging stop"""
-        try:
-            if self.data_logger:
-                result = await self.data_logger.stop_logging()
-                return {
-                    "type": "logging_stopped",
-                    "data": result
-                }
-            else:
-                return {
-                    "type": "logging_error",
-                    "data": {"error": "No active logger"}
-                }
-        except Exception as e:
-            logger.error(f"Logging stop error: {e}")
-            return {
-                "type": "logging_error",
-                "data": {"error": str(e)}
-            }
+    def _name_port_holder(self, error: str) -> str:
+        """Add to an error who has the serial port open that it names, if it is three-maze itself"""
+        experiment_port = getattr(getattr(self.active_experiment, "serial_port", None), "port", None)
+        if experiment_port and f"'{experiment_port}'".lower() in error.lower():
+            return f"{error}. The running experiment has this port open"
+        for port in self.monitor_ports.values():
+            if port.is_open and f"'{port.name}'".lower() in error.lower():
+                return f"{error}. A Serial Monitor window has this port open: close it there first"
+        return error
 
     async def _handle_experiment_start(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Handle experiment start"""
@@ -364,7 +226,7 @@ class BackendServer:
         experiment, self.active_experiment = self.active_experiment, None
         if experiment:
             try:
-                summary = await experiment.terminate()
+                summary = await self._terminate(experiment)
                 logger.info(f"Python experiment terminated: {summary}")
             except Exception as e:
                 logger.error(f"Error terminating Python experiment: {e}")
@@ -377,26 +239,49 @@ class BackendServer:
             }
         }
 
-    async def _handle_experiment_register(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """
-        Handle Python experiment registration with dynamic loading.
-
-        Experiments are loaded dynamically from experiments/ folder.
-
-        Supports two hardware management modes:
-        1. MANAGED: Backend provides shared hardware_manager, event-driven
-        2. STANDALONE: Experiment manages its own hardware, event-driven
-        """
+    async def _terminate(self, experiment: Any, ended_by: str = "window") -> Dict[str, Any]:
+        """Terminate an experiment that has been taken out of active_experiment. ended_by is for the operator:
+        'window', its stimulus window has left; or 'operator'"""
+        self.console.ending(experiment, None if self._shutting_down else ended_by)
         try:
-            # NEW: Accept either experimentId (old) or filename (new)
-            experiment_id = data.get("experimentId")
-            filename = data.get("filename")  # NEW: filename from UI
+            summary = await experiment.terminate()
+        except Exception as e:
+            self._warn_of_changes()
+            await self.console.ended(experiment, error=str(e))
+            raise
+        self._warn_of_changes()
+        await self.console.ended(experiment, summary)
+        return summary
+
+    def _warn_of_changes(self):
+        """Tell the operator if the experiment changes what all experiments share"""
+        if words := self.experiment_loader.changes():
+            logger.warning(words)
+            self.console.warning(words)
+
+    def _registration_failed(self, session: Any, error: str, **more) -> Dict[str, Any]:
+        self.console.failed(session, error)
+        return {"type": "experiment_error", "data": {"error": error, **more}}
+
+    async def _handle_experiment_register(self, data: Dict[str, Any], window: Any = None) -> Dict[str, Any]:
+        """
+        Load an experiment from the experiments/ folder and start it. It opens its hardware itself and
+        sends its data to the windows through event_callback. With rehearsal: true it gets stand-ins for the
+        hardware instead (rehearsal.py). config: {settings: {name: value}} has other values than its file for those
+        of its OPERATOR_SETTINGS with which the operator wants to begin, {rig: {name: value}} what is chosen for this PC
+        in the place of its port, its folder and the output of its valve (rig_choice.py), and {animal: {id, ...}} which
+        animal it is, by the fields of schema/subject-v1.schema.json. That is for the operator's console, and the
+        experiment gets nothing of it. Without it the session is that of nobody in particular.
+        """
+        session = experiment = None  # of this registration
+        try:
+            filename = data.get("filename")
             config = data.get("config", {})
 
-            if not experiment_id and not filename:
+            if not filename:
                 return {
                     "type": "experiment_error",
-                    "data": {"error": "No experiment ID or filename provided"}
+                    "data": {"error": "No experiment filename provided"}
                 }
 
             if self._shutting_down:
@@ -405,138 +290,115 @@ class BackendServer:
                     "data": {"error": "Backend is shutting down"}
                 }
 
+            # Nothing is guessed: a session that was taken for a rehearsal would give the mouse no water
+            is_rehearsal = data.get("rehearsal", False)
+            if not isinstance(is_rehearsal, bool):
+                return {
+                    "type": "experiment_error",
+                    "data": {"error": f"rehearsal must be true or false, not {is_rehearsal!r}"}
+                }
+
             # Check if another experiment is already active
             if self.active_experiment is not None:
                 return {
                     "type": "experiment_error",
                     "data": {
-                        "error": "Another experiment is already active",
+                        "error": "A rehearsal is still running: close its window first"
+                                 if isinstance(self.active_experiment, rehearsal.Rehearsal)
+                                 else "Another experiment is already active",
                         "activeExperiment": getattr(self.active_experiment, 'experiment_id', 'unknown')
                     }
                 }
 
-            # NEW: If filename provided, use dynamic loading
-            if filename:
-                logger.info(f"Loading experiment from file: {filename}")
+            session = self.console.begin(filename, window, has_picture=window not in self._lost_pictures)
+            self._late_samples = ()  # Every experiment numbers its samples from 1
+            rig = rig_choice.checked(config.get("rig") if isinstance(config, dict) else None)
 
+            if isinstance(config, dict) and config.get("animal") is not None:
+                config = dict(config)
+                self.console.is_with(self._check_animal(config.pop("animal"), is_rehearsal))
+
+            # Loading the DAQ library takes about 0.2 s. An experiment opens the DAQ after it has started its
+            # device, whose samples would be lost in such a pause
+            if not is_rehearsal:
                 try:
-                    # Determine hardware mode from config or default to managed
-                    requested_mode = config.get('hardwareMode', 'managed')
+                    import nidaqmx.constants  # noqa: F401
+                except Exception:
+                    pass  # the experiment says that there is no DAQ
 
-                    # Load experiment class dynamically
-                    ExperimentClass = self.experiment_loader.load_experiment(filename, requested_mode)
+            logger.info(f"Loading experiment from file: {filename}")
+            if rig:
+                logger.info(f"Chosen for this PC in the place of what it says: {rig}")
+            rehearsal.running = is_rehearsal
 
-                    # Use filename (without .py) as experiment_id
-                    experiment_id = filename.replace('.py', '')
+            try:
+                if is_rehearsal:
+                    ExperimentClass = rehearsal.load(self.experiment_loader, filename, rig)
+                else:
+                    ExperimentClass = self.experiment_loader.load_experiment(filename)
+                    passed_by = rig_choice.hold(ExperimentClass, rig)
+            except Exception as e:
+                available = self.experiment_loader.get_available_experiments()
+                if filename in available:
+                    return self._registration_failed(session, self.experiment_loader.words_of(e))
+                return self._registration_failed(session, f"Experiment file not found: {filename}",
+                                                 available=available)
 
-                except FileNotFoundError:
-                    available = self.experiment_loader.get_available_experiments()
-                    return {
-                        "type": "experiment_error",
-                        "data": {
-                            "error": f"Experiment file not found: {filename}",
-                            "available": available
-                        }
-                    }
-                except Exception as e:
-                    return {
-                        "type": "experiment_error",
-                        "data": {"error": f"Failed to load experiment: {str(e)}"}
-                    }
+            settings = config.get("settings") if isinstance(config, dict) else None
+            if settings:
+                if not hasattr(ExperimentClass, "operator_begin_with"):  # it may open something as it is made
+                    raise Refused(OTHER_SETTINGS.format(f"{filename} offers none: it does not build on "
+                                                        "backend/src/hallway_base.py"))
+                give_to_class(ExperimentClass, settings)
 
-            # OLD: Backward compatibility - experiment_id for pre-registered experiments
-            else:
-                logger.warning(f"Using deprecated experiment_id: {experiment_id}")
-                # For backward compatibility, map old IDs to filenames
-                id_to_file = {
-                    "hallway02": "hallway_experiment.py",
-                    "hallway_python": "hallway_experiment.py"
-                }
+            # Use filename (without .py) as experiment_id
+            experiment_id = filename.replace('.py', '')
+            logger.info(f"Registering experiment: {experiment_id}")
 
-                filename = id_to_file.get(experiment_id)
-                if not filename:
-                    return {
-                        "type": "experiment_error",
-                        "data": {"error": f"Unknown experiment ID: {experiment_id}"}
-                    }
+            async def event_callback(event_type: str, data: dict):
+                """Send an event of the experiment to every window"""
+                if self.active_experiment is not experiment:
+                    return  # It has ended. If a part of it goes on, that must not move the next one's animal
+                if 'timestamp' not in data:
+                    data['timestamp'] = time.time() * 1000
+                self._push(self.client_queues, event_type, data)
+                if event_type == 'serial_data':
+                    self.console.sample(data)
 
-                ExperimentClass = self.experiment_loader.load_experiment(filename, 'managed')
-
-            # Get hardware mode from class
-            hardware_mode = getattr(ExperimentClass, 'HARDWARE_MODE', 'managed')
-
-            logger.info(f"Registering experiment: {experiment_id} (mode: {hardware_mode})")
-
-            # === MANAGED MODE ===
-            if hardware_mode == 'managed':
-                # Initialize hardware manager if needed
-                if self.hardware_manager is None:
-                    from backend.src.hardware.hardware_base import HardwareManager
-                    self.hardware_manager = HardwareManager()
-                    logger.info("Initialized shared hardware manager")
-
-                # Create experiment with hardware_manager
-                self.active_experiment = ExperimentClass(
-                    experiment_id=experiment_id,
-                    config=config,
-                    hardware_manager=self.hardware_manager
-                )
-
-                logger.info(f"Created managed experiment: {experiment_id}")
-
-            # === STANDALONE MODE (Event-Driven) ===
-            elif hardware_mode == 'standalone':
-                # Create event callback for standalone experiments
-                async def standalone_event_callback(event_type: str, data: dict):
-                    """
-                    Event callback for standalone experiments.
-                    Allows experiments to push data events directly to clients.
-                    """
-                    if 'timestamp' not in data:
-                        data['timestamp'] = time.time() * 1000
-
-                    message_data = {
-                        "type": event_type,
-                        "data": data,
-                        "timestamp": time.time() * 1000
-                    }
-
-                    # Push to all client queues
-                    for queue in self.client_queues.values():
-                        try:
-                            queue.put_nowait(message_data)
-                        except asyncio.QueueFull:
-                            logger.warning(f"Client queue full, dropping {event_type} event")
-
-                # Create experiment with event_callback
-                self.active_experiment = ExperimentClass(
-                    experiment_id=experiment_id,
-                    config=config,
-                    hardware_manager=None,
-                    event_callback=standalone_event_callback
-                )
-
-                logger.info(f"Created standalone experiment with event callback: {experiment_id}")
-
-            else:
-                return {
-                    "type": "experiment_error",
-                    "data": {"error": f"Unknown hardware mode: {hardware_mode}"}
-                }
+            self.active_experiment = ExperimentClass(
+                experiment_id=experiment_id,
+                config=config,
+                hardware_manager=None,  # self-contained experiments have this parameter
+                event_callback=event_callback
+            )
+            self._experiment_window = window
 
             # Initialize experiment
             experiment = self.active_experiment
-            initial_state = await experiment.initialize(config)
+            self.console.loaded(experiment)
+            if settings:
+                self.console.begin_with(settings)
+            leaving = window and asyncio.create_task(self._break_off(window, asyncio.current_task()))
+            has_left = False
+            try:
+                await self.console.opening()
+                if self.active_experiment is experiment:  # the operator may have ended it by now
+                    initial_state = await experiment.initialize(config)
+            except asyncio.CancelledError:
+                has_left = True
+            finally:
+                if leaving:
+                    leaving.cancel()  # from here on handle_client sees to it
 
-            # A shutdown or stop may have released the experiment while it was initializing.
-            # Terminate it (again): initialize() may have opened the DAQ task or the data file after
-            # the first terminate() ran
-            if self._shutting_down or self.active_experiment is not experiment:
+            # Its window may have left, or a shutdown or stop may have released the experiment while it was
+            # initializing. Terminate it (again): initialize() may have opened the DAQ task or the data file
+            # after the first terminate() ran
+            if has_left or self._shutting_down or self.active_experiment is not experiment:
                 logger.warning(f"Experiment {experiment_id} was released while initializing; terminating it")
                 if self.active_experiment is experiment:
                     self.active_experiment = None
                 try:
-                    await experiment.terminate()
+                    await self._terminate(experiment)
                 except Exception as e:
                     logger.error(f"Error terminating released experiment: {e}", exc_info=True)
                 return {
@@ -545,44 +407,53 @@ class BackendServer:
                 }
 
             logger.info(f"Experiment initialized successfully: {experiment_id}")
-
-            # STANDALONE mode is purely event-driven, no polling loop needed
-            # Data is pushed via event_callback when serial data arrives
+            if settings:
+                experiment.operator_begin_with(settings)  # it may have set them itself as it began
+            self.console.running()
+            self._warn_of_changes()
+            for words in rig_choice.not_held(experiment, rig, passed_by) if not is_rehearsal else ():
+                logger.warning(words)
+                self.console.warning(words)
+            if window in self._lost_pictures:  # there was no file yet to keep it in
+                self._keep_picture("lost", self._lost_pictures[window])
 
             return {
                 "type": "experiment_registered",
                 "data": {
                     "experimentId": experiment_id,
                     "filename": filename,
-                    "hardwareMode": hardware_mode,
+                    "hardwareMode": "standalone",
                     "state": initial_state,
                     "timestamp": time.time() * 1000
                 }
             }
 
-        except Exception as e:
+        except (Exception, SystemExit) as e:  # a file can end the program as it runs
             logger.error(f"Error registering experiment: {e}", exc_info=True)
-            # Cleanup if initialization failed
-            experiment, self.active_experiment = self.active_experiment, None
-            if experiment is not None:
+            # Cleanup if initialization failed. If the experiment has been released meanwhile, the active one
+            # may be the next one already
+            if experiment is not None and experiment is self.active_experiment:
+                self.active_experiment = None
                 try:
                     await experiment.terminate()
                 except:
                     pass
-            return {
-                "type": "experiment_error",
-                "data": {"error": str(e)}
-            }
+            return self._registration_failed(session, self._name_port_holder(self.experiment_loader.words_of(e)))
 
-    async def _handle_experiment_list(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle request for available Python experiments"""
-        return {
-            "type": "experiment_list",
-            "data": {
-                "experiments": list(self.experiment_registry.keys()),
-                "active": self.active_experiment.experiment_id if self.active_experiment else None
-            }
-        }
+    @staticmethod
+    def _check_animal(animal: Any, is_rehearsal: bool) -> Dict[str, Any]:
+        """What was said of the animal, if it can be used. Raises in words that have nothing of it: they are logged"""
+        if is_rehearsal:
+            raise Refused("A rehearsal has no animal, so none can be named for it")
+        from threemaze.config.subject import check_subject  # by the library behind it that takes 0.2 s
+        return check_subject(animal)
+
+    @staticmethod
+    async def _break_off(window: Any, loading: asyncio.Task):
+        """Break off the loading of an experiment when its window leaves. handle_client waits for the loading and would
+        learn of that only afterwards: never, if the experiment waits for a device that does not answer."""
+        await window.wait_closed()
+        loading.cancel()
 
     async def _handle_experiment_unregister(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Handle Python experiment unregistration"""
@@ -590,7 +461,7 @@ class BackendServer:
         experiment, self.active_experiment = self.active_experiment, None
         if experiment:
             try:
-                summary = await experiment.terminate()
+                summary = await self._terminate(experiment)
                 experiment_id = experiment.experiment_id
 
                 logger.info(f"Python experiment unregistered: {experiment_id}")
@@ -614,36 +485,46 @@ class BackendServer:
                 "data": {"error": "No active Python experiment"}
             }
 
+    async def _handle_drive(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Roll the ball of a rehearsal as keys and mouse say. Only a refusal is answered"""
+        return rehearsal.drive(self.active_experiment, data)
+
+    async def _handle_walker(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Let the ball of a rehearsal roll by itself, or stop it"""
+        answer = rehearsal.walk(self.active_experiment, data)
+        self.console.has_changed()  # the status says who moves the animal
+        return answer
+
     async def _handle_position_update(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Handle position update from frontend physics engine.
 
-        Includes stale position filtering: after a reset (action='set'),
-        ignore position updates that are clearly from before the reset.
+        A position answers a sample and carries its number (seq). After a reset (action='set') the
+        window's late positions are ignored: those for samples that went out before the reset did.
+        They are from the old place and could end another trial. They get no reply either, because
+        the window would take it in place of the reset, which waits there for the next frame. An
+        experiment that does not number its samples gets every position.
         """
         if self.active_experiment and hasattr(self.active_experiment, 'process_position_update'):
-            # Check if we're waiting for reset confirmation
-            if getattr(self, '_awaiting_reset_confirm', False):
-                # Check if incoming position is near the reset position (confirming frontend received reset)
-                incoming_y = abs(data.get('z', 0))  # Frontend Z = game Y (forward/back)
-                reset_threshold = 10.0  # Must be within 10m of origin to confirm reset
-
-                if incoming_y < reset_threshold:
-                    # Position is near origin - reset confirmed, resume normal processing
-                    self._awaiting_reset_confirm = False
-                    logger.debug(f"Reset confirmed, position near origin (Y={incoming_y:.1f})")
-                else:
-                    # Stale position update from before reset - silently ignore it
-                    # Don't send response to avoid overwriting the pending action='set' on frontend
-                    logger.debug(f"Ignoring stale position update (Y={incoming_y:.1f}, awaiting reset)")
-                    return None
+            if data.get('seq') in self._late_samples:
+                self.console.position(data, is_late=True)
+                return None
+            self._late_samples = ()  # The window has applied the reset: no more of them will come
 
             # Pass position to experiment and get response position
-            response_position = await self.active_experiment.process_position_update(data)
+            self.console.position(data)
+            try:
+                response_position = await self.active_experiment.process_position_update(data)
+            except Exception:
+                if self.console.is_ended_by_operator:
+                    # The session ended while the trial's reward was given. Its window is still open and
+                    # would show the animal an error
+                    return None
+                raise
 
-            # Check if response is a reset command - track state for filtering
             if response_position.get('action') == 'set':
-                self._awaiting_reset_confirm = True
-                logger.debug("Reset command issued, will filter stale position updates")
+                # What went out after the sample that this position answers; without a number, nothing
+                self._late_samples = range(data.get('seq', self._sent_seq) + 1, self._sent_seq + 1)
+                self.console.was_reset()
 
             return {
                 "type": "position_confirm",
@@ -661,111 +542,32 @@ class BackendServer:
                 }
             }
 
-    async def _handle_status_request(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle status request"""
-        hardware_status = {}
-        if self.hardware_manager:
-            hardware_status = await self.hardware_manager.get_status()
-
-        return {
-            "type": "status_response",
-            "data": {
-                "system": {
-                    "uptime": time.time() * 1000,
-                    "clients": len(self.active_clients),
-                    "replay_mode": self.replay_mode
-                },
-                "hardware": hardware_status
-            }
-        }
-
-    # Replay mode handlers
-    async def _handle_replay_load(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay file load"""
-        if not self.replay_mode or not self.replayer:
-            return {"type": "error", "data": {"error": "Not in replay mode"}}
-
-        filepath = data.get("filepath")
-        if not filepath:
-            return {"type": "error", "data": {"error": "No filepath provided"}}
-
-        success = self.replayer.load_file(filepath)
-        return {
-            "type": "replay_loaded" if success else "replay_error",
-            "data": {"filepath": filepath, "success": success}
-        }
-
-    async def _handle_replay_play(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay play"""
-        if self.replayer:
-            self.replayer.play()
-        return {"type": "replay_playing", "data": {}}
-
-    async def _handle_replay_pause(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay pause"""
-        if self.replayer:
-            self.replayer.pause()
-        return {"type": "replay_paused", "data": {}}
-
-    async def _handle_replay_stop(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay stop"""
-        if self.replayer:
-            self.replayer.stop()
-        return {"type": "replay_stopped", "data": {}}
-
-    async def _handle_replay_seek(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay seek"""
-        if self.replayer:
-            frames = data.get("frames", 0)
-            self.replayer.seek(frames)
-        return {"type": "replay_seeked", "data": {}}
-
-    async def _handle_replay_set_speed(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay speed change"""
-        if self.replayer:
-            speed = data.get("speed", 1.0)
-            self.replayer.set_speed(speed)
-        return {"type": "replay_speed_changed", "data": {"speed": self.replayer.speed}}
-
-    async def _handle_replay_toggle_loop(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay loop toggle"""
-        if self.replayer:
-            self.replayer.toggle_loop()
-        return {"type": "replay_loop_toggled", "data": {"looping": self.replayer.is_looping}}
-
-    async def _handle_replay_status(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Handle replay status request"""
-        if self.replayer:
-            status = self.replayer.get_status()
-            return {"type": "replay_status", "data": status}
-        return {"type": "error", "data": {"error": "No replayer available"}}
-
-    async def _handle_renderer_status(self, data: Dict[str, Any]) -> None:
+    async def _handle_renderer_status(self, data: Dict[str, Any], window: Any = None) -> None:
         """Record renderer health reports (frame-clock checks). No reply is sent.
 
         The renderer reports every few seconds. Each report is appended to a sidecar of the
         experiment's data file (<data file>.renderer.jsonl), so the session keeps a record of the
         frame rate and hence of the VR gain; the log only shows changes in the warnings.
+
+        With picture: 'lost' or 'shown' it says at once that it has lost its picture, or has drawn
+        one again.
         """
+        if "picture" in data:
+            self._take_picture(data["picture"], window)
+            data = {name: value for name, value in data.items() if name != "picture"}
+            if not data:
+                return None
+
+        self.console.window_reports(data)
         kinds = data.get("kinds")
         if kinds != self._last_renderer_kinds:
             self._last_renderer_kinds = kinds
             log = logger.warning if data.get("level") == "warning" else logger.info
             log(f"[renderer] {data.get('message', '')} {json.dumps(data.get('details', {}))}")
 
-        experiment = self.active_experiment
-        data_file_path = getattr(experiment, "data_file_path", None)
-        if data_file_path:
-            sidecar = os.path.splitext(data_file_path)[0] + ".renderer.jsonl"
-            try:
-                with open(sidecar, "a", encoding="utf-8") as f:
-                    f.write(json.dumps({"time": time.time(), **data}) + "\n")
-            except OSError as e:
-                if sidecar != self._failed_sidecar:
-                    self._failed_sidecar = sidecar
-                    logger.error(f"Cannot write renderer status to {sidecar}: {e}")
+        self._keep_report({"time": time.time(), **data})
 
-        handler = getattr(experiment, "on_renderer_status", None)
+        handler = getattr(self.active_experiment, "on_renderer_status", None)
         if handler:
             try:
                 result = handler(data)
@@ -774,6 +576,65 @@ class BackendServer:
             except Exception as e:
                 logger.error(f"Experiment failed to handle renderer status: {e}")
         return None
+
+    def _keep_report(self, report: Dict[str, Any]):
+        """Append a report of the stimulus window to the sidecar of the experiment's data file"""
+        data_file_path = getattr(self.active_experiment, "data_file_path", None)
+        if data_file_path:
+            sidecar = os.path.splitext(data_file_path)[0] + ".renderer.jsonl"
+            try:
+                with open(sidecar, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(report) + "\n")
+            except OSError as e:
+                if sidecar != self._failed_sidecar:
+                    self._failed_sidecar = sidecar
+                    logger.error(f"Cannot write renderer status to {sidecar}: {e}")
+                    self.console.warning(f"Cannot write to {sidecar}: {e}")
+
+    def _take_picture(self, picture: Any, window: Any):
+        """A window has lost its picture: its graphics context is gone, so the animal sees black, while
+        positions, trials and water go on. Or it has drawn one again. It can say so before it asks for an
+        experiment, and a window that shows none, such as one that was refused, can say so too"""
+        if picture not in ("lost", "shown"):
+            logger.warning(f"[renderer] A picture is 'lost' or 'shown', and not {picture!r:.40}")
+            return
+        is_lost, was_lost = picture == "lost", window in self._lost_pictures
+        if is_lost and not was_lost:
+            self._lost_pictures[window] = time.time()
+        elif was_lost and not is_lost:
+            del self._lost_pictures[window]
+        else:
+            return  # it has said so before
+        if self.console.is_shown_in(window):
+            self.console.picture(not is_lost)
+            self._keep_picture(picture, time.time())
+
+    def _keep_picture(self, picture: str, since: float):
+        """Write it to the log and to the sidecar"""
+        if picture == "lost":
+            logger.warning(f"[renderer] {NO_PICTURE}")
+        else:
+            logger.info("[renderer] The stimulus has its picture back")
+        self._keep_report({"time": since, "picture": picture})
+
+    async def _handle_observe(self, window: Any, request_id: Any, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Let a window watch the session. It no longer counts as one that shows it, whatever its token."""
+        self.active_clients.discard(window)
+        self.client_queues.pop(window, None)  # serial_data_streamer now waits in vain
+        response = self.console.observe(window, data, request_id)
+        if window is self._experiment_window:
+            await self._release_session("the end of its window")
+        return response
+
+    async def _handle_operator(self, window: Any, request_id: Any, sent_at: Any,
+                               data: Dict[str, Any]) -> Dict[str, Any]:
+        """Take a step of the operator. The console answers when it is done."""
+        return self.console.operate(window, data, request_id, sent_at)
+
+    async def _handle_describe(self, window: Any, request_id: Any, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Say what a start of an experiment would open and give (description.py). The console answers"""
+        look = functools.partial(description.describe, self.experiment_loader)
+        return self.console.describe(window, data, request_id, look)
 
     async def handle_message(self, websocket: Any, message: str):
         """Handle incoming message from client"""
@@ -785,8 +646,21 @@ class BackendServer:
 
             logger.debug(f"Received message type: {msg_type}")
 
+            if websocket in self.console.observers:
+                await asyncio.sleep(0)  # However many messages it sends, the experiment gets its turns
+                if msg_type not in self.OBSERVER_MESSAGES:
+                    raise ValueError(f"A window that observes cannot send {msg_type}")
+
             if msg_type in self.message_handlers:
                 handler = self.message_handlers[msg_type]
+                if msg_type.startswith("serial_"):
+                    handler = functools.partial(handler, websocket)
+                elif msg_type in ("experiment_register", "renderer_status"):
+                    handler = functools.partial(handler, window=websocket)
+                elif msg_type in ("observe", "describe"):
+                    handler = functools.partial(handler, websocket, request_id)
+                elif msg_type == "operator":
+                    handler = functools.partial(handler, websocket, request_id, data.get("timestamp"))
                 response = await handler(data.get("data", {}))
 
                 # Handler may return None to indicate no response needed (e.g., filtered stale data)
@@ -824,8 +698,13 @@ class BackendServer:
                 "timestamp": time.time() * 1000
             }))
 
+        except ConnectionClosed:
+            raise  # nobody is left to answer; handle_client ends this client's session
+
         except Exception as e:
             logger.error(f"Error handling message: {e}")
+            if websocket not in self.console.observers:
+                self.console.warning(f"Error in the backend: {e}")
             await websocket.send(json.dumps({
                 "type": "error",
                 "data": {
@@ -837,108 +716,37 @@ class BackendServer:
                 "timestamp": time.time() * 1000
             }))
 
-    async def _on_serial_data_received(self, serial_data: Dict[str, Any]):
-        """
-        Callback invoked when serial data is received (event-driven).
-        Pushes data to all connected client queues.
-        """
-        # Add timestamp if not present
-        if 'timestamp' not in serial_data:
-            serial_data['timestamp'] = time.time() * 1000
-
-        # If Python experiment is active, process data through it
-        if self.active_experiment:
-            try:
-                experiment_state = await self.active_experiment.process_serial_data(serial_data)
-
-                if experiment_state:
-                    # Push experiment state to all client queues
-                    message_data = {
-                        "type": "experiment_state",
-                        "data": experiment_state,
-                        "timestamp": time.time() * 1000
-                    }
-
-                    for queue in self.client_queues.values():
-                        try:
-                            queue.put_nowait(message_data)
-                        except asyncio.QueueFull:
-                            logger.warning("Client queue full, dropping data")
-                    return
-            except Exception as e:
-                logger.error(f"Error processing serial data in experiment: {e}")
-                # Fall through to send raw data
-
-        # No experiment or experiment processing failed - send raw serial data
-        message_data = {
-            "type": "serial_data",
-            "data": serial_data,
-            "timestamp": serial_data.get('timestamp', time.time() * 1000)
-        }
-
-        # Push to all client queues
-        for queue in self.client_queues.values():
-            try:
-                queue.put_nowait(message_data)
-            except asyncio.QueueFull:
-                logger.warning("Client queue full, dropping data")
+    def _push(self, windows, event_type: str, data: Dict[str, Any]):
+        """Put an event into the queues of windows"""
+        message = {"type": event_type, "data": data, "timestamp": time.time() * 1000}
+        for window in windows:
+            if window in self.client_queues:  # else it has just left
+                try:
+                    self.client_queues[window].put_nowait(message)
+                except asyncio.QueueFull:
+                    logger.warning(f"Client queue full, dropping {event_type} event")
+                    self.console.warning(f"A window does not read what it is sent: a message {event_type} "
+                                         "is lost")
 
     async def serial_data_streamer(self, websocket: Any):
-        """
-        Event-driven serial data streamer.
-
-        Waits for data from the client's queue (populated by serial data callback
-        or experiment's event_callback) and sends it to the WebSocket client immediately.
-
-        Used by both MANAGED and STANDALONE mode experiments.
-        """
-        # Create a queue for this client
+        """Send a window the events that _push puts into its queue"""
         client_queue = asyncio.Queue(maxsize=1000)  # Buffer up to 1000 messages
         self.client_queues[websocket] = client_queue
-
-        logger.info(f"Started event-driven serial data streamer for client")
 
         try:
             while websocket in self.active_clients:
                 try:
-                    # In replay mode, use replayer with polling
-                    if self.replay_mode and self.replayer:
-                        serial_data = await self.replayer.get_next_frame()
-
-                        if serial_data:
-                            # Process through experiment if active
-                            if self.active_experiment:
-                                try:
-                                    experiment_state = await self.active_experiment.process_serial_data(serial_data)
-                                    if experiment_state:
-                                        message = {
-                                            "type": "experiment_state",
-                                            "data": experiment_state,
-                                            "timestamp": time.time() * 1000
-                                        }
-                                        await websocket.send(json.dumps(message))
-                                except Exception as e:
-                                    logger.error(f"Error processing replay data in experiment: {e}")
-                            else:
-                                message = {
-                                    "type": "serial_data",
-                                    "data": serial_data,
-                                    "timestamp": time.time() * 1000
-                                }
-                                await websocket.send(json.dumps(message))
-                    else:
-                        # Event-driven mode: wait for data from queue
-                        message_data = await client_queue.get()
-                        await websocket.send(json.dumps(message_data))
-
+                    message_data = await client_queue.get()
+                    # Only samples have a number. Before send(), which waits for a slow window
+                    self._sent_seq = message_data.get("data", {}).get("seq", self._sent_seq)
+                    await websocket.send(json.dumps(message_data))
+                except ConnectionClosed:
+                    break  # the window is gone
                 except Exception as e:
                     logger.error(f"Error streaming serial data: {e}")
                     await asyncio.sleep(0.1)  # Slow down on error
         finally:
-            # Cleanup: remove client queue
-            if websocket in self.client_queues:
-                del self.client_queues[websocket]
-                logger.info(f"Removed client queue")
+            self.client_queues.pop(websocket, None)
 
     async def handle_client(self, websocket: Any):
         """Handle client connection"""
@@ -954,43 +762,40 @@ class BackendServer:
             async for message in websocket:
                 await self.handle_message(websocket, message)
 
-        except websockets.exceptions.ConnectionClosed:
-            logger.info(f"Client disconnected: {client_id}")
+        except ConnectionClosed as e:
+            logger.info(f"Client disconnected: {client_id} ({e})")
 
         finally:
-            self.active_clients.remove(websocket)
+            self.active_clients.discard(websocket)  # A window that observes is not among them
             serial_task.cancel()
+            self._lost_pictures.pop(websocket, None)
+            self.console.leave(websocket)
 
-            # Cleanup if last client disconnected (the shutdown path cleans up itself)
-            if len(self.active_clients) == 0 and not self._shutting_down:
-                logger.info("No active clients, cleaning up hardware")
-                await self._release_session("client disconnect")
+            # Whoever else is there, such as the serial monitor, does not show the experiment
+            if websocket is self._experiment_window:
+                await self._release_session("the end of its window")
 
-    async def _release_session(self, reason: str):
-        """Terminate the active experiment (which zeroes its outputs and closes its files)
-        and release shared hardware.
+            # After the experiment, whose valve cannot wait
+            await self._close_monitor_port(websocket)
 
-        The last client disconnecting and a shutdown can both call this at once: the calls are
-        serialized, and the experiment is terminated only once.
+    async def _release_session(self, reason: str, ended_by: str = "window"):
+        """Terminate the active experiment (which zeroes its outputs and closes its files).
+
+        Its window leaving and a shutdown can both call this at once: the calls are serialized, and the
+        experiment is terminated only once.
         """
+        # Take the experiment out before awaiting anything, so no other path terminates it again and
+        # position updates stop reaching it at once, also while the last one still ends (CRITICAL!)
+        experiment, self.active_experiment = self.active_experiment, None
         async with self._release_lock:
-            # Take the experiment out before awaiting terminate(), so no other path terminates it
-            # again and position updates stop reaching it during cleanup (CRITICAL!)
-            experiment, self.active_experiment = self.active_experiment, None
             if experiment:
                 logger.info(f"Cleaning up active experiment due to {reason}")
                 try:
-                    summary = await experiment.terminate()
+                    summary = await self._terminate(experiment, ended_by)
                     logger.info(f"Experiment terminated: {experiment.experiment_id}")
                     logger.info(f"Experiment summary: {summary}")
                 except Exception as e:
                     logger.error(f"Error terminating experiment during cleanup: {e}", exc_info=True)
-
-            # Clean up shared hardware
-            if self.hardware_manager:
-                await self.hardware_manager.cleanup()
-            if self.data_logger:
-                await self.data_logger.stop_logging()
 
     # Hard limit for a shutdown once it has been requested. If releasing the experiment hangs,
     # the process exits anyway, so a backend that outlives Electron cannot hold the serial port
@@ -1122,63 +927,41 @@ class BackendServer:
             # Print success message with port info for Electron to parse
             logger.info(f"WebSocket server ready on port {self.port}")
 
-            # If in replay mode, start web dashboard
-            if self.replay_mode and self.replayer:
-                from backend.src.replay_dashboard import ReplayDashboard
-                dashboard = ReplayDashboard(self.replayer, host='localhost', port=8766)
-                dashboard.start()
-                logger.info("=" * 60)
-                logger.info("Replay Dashboard: http://localhost:8766")
-                logger.info("Open this URL in your browser to control playback")
-                logger.info("=" * 60)
-
             await shutdown_requested.wait()
             logger.info("Shutdown requested; releasing experiment and hardware")
             self._shutting_down = True
             await self._release_session("backend shutdown")
 
 
+def raise_priority():
+    """Let Windows run this process before ordinary ones ("above normal").
+
+    The event loop ends the pulses of the valve and hands on the samples of the ball. Beside programs that kept all its
+    processors busy it got its turn up to 1 s late: a pulse of 40 ms lasted 193, and samples were lost. With this
+    priority all was as on an idle PC. It takes a few percent of one processor, so the stimulus does not wait for it.
+    """
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    ABOVE_NORMAL_PRIORITY_CLASS = 0x8000
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    if not kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS):
+        logger.warning(f"The priority of this process stays as it is: {ctypes.WinError(ctypes.get_last_error())}")
+
+
 def main():
     """Main entry point"""
-    # Parse command-line arguments
-    parser = argparse.ArgumentParser(
-        description="Three-Maze Python Backend Server",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  Normal mode (with hardware):
-    python -m backend.src.main
-
-  Replay mode (with data file):
-    python -m backend.src.main --replay --file "path/to/data.txt"
-
-  Replay mode (load file later via TUI):
-    python -m backend.src.main --replay
-        """
-    )
-    parser.add_argument(
-        '--replay',
-        action='store_true',
-        help='Start in replay mode (simulates hardware with recorded data)'
-    )
-    parser.add_argument(
-        '--file',
-        type=str,
-        help='Data file to load in replay mode'
-    )
-
-    args = parser.parse_args()
+    # There are no options: refuse any
+    argparse.ArgumentParser(description="Three-Maze Python Backend Server").parse_args()
+    raise_priority()
 
     try:
         # Create server
-        server = BackendServer(host="localhost", port=8765, replay_mode=args.replay)
-
-        # Load file if specified
-        if args.replay and args.file and server.replayer:
-            if server.replayer.load_file(args.file):
-                logger.info(f"Loaded replay file: {args.file}")
-            else:
-                logger.error(f"Failed to load replay file: {args.file}")
+        server = BackendServer(host="localhost", port=8765)
 
         # Start server
         asyncio.run(server.start())

@@ -1,6 +1,6 @@
 // Fast tier (runs under `npm test`): the wall-crossing measure of the Validation suite
 // (test/motion/validation/measures.ts Crossings), which Validation 3's "contained" rests on in
-// test/motion/full/validation.walls.test.ts. Synthetic sample ends, no mover: a run that ends a
+// test/motion/validation/wallsSuite.ts. Synthetic sample ends, no mover: a run that ends a
 // sample beyond a wall it was beside counts, a slide along the wall and a walk round its end do
 // not, also for a wall turned about +Y as the wedges of t3 S3c are.
 import { describe, expect, it } from 'vitest'

@@ -1,0 +1,2093 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "S-shaped track and its mirror image",
+    "description": "The mouse runs along an S to its reward; after 15 laps the track is there as in a mirror, and every bend goes the other way. Tells habit from steering: an animal that runs by heart turns to the old side at first, one that looks turns to the new side at once. And it shows which cells follow the turns and which the progress along the way, since nothing changes but left and right."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "original": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-8c93ab-e4dfe0.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.8 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.7, "position": [-100, 100, 0] }
+      ],
+      "textures": {
+        "verticalGrating75mm": { "image": "assets/grating-v-7.5cm-ece9e2-6a4a63.png", "period": [7.5, 7.5] },
+        "levelStripes5cm": { "image": "assets/stripes-h-5cm-40pct-ece9e2-6a4a63.png", "period": [5, 5] },
+        "checker10cm": { "image": "assets/checker-10cm-ece9e2-6a4a63.png", "period": [10, 10] },
+        "levelStripes10cm": { "image": "assets/stripes-h-10cm-50pct-ece9e2-6a4a63.png", "period": [10, 10] },
+        "rings10cm": { "image": "assets/rings-1-10cm-ece9e2-6a4a63.png", "period": [10, 10] },
+        "checker6cm": { "image": "assets/checker-6cm-8f8a86-a39e99.png", "period": [6, 6] },
+        "shade": { "image": "assets/shade.png" }
+      },
+      "materials": {
+        "firstLane": { "shading": "lambert", "texture": "verticalGrating75mm" },
+        "firstBend": { "shading": "lambert", "texture": "levelStripes5cm" },
+        "middleLane": { "shading": "lambert", "texture": "checker10cm" },
+        "secondBend": { "shading": "lambert", "texture": "levelStripes10cm" },
+        "lastLane": { "shading": "lambert", "texture": "rings10cm" },
+        "floor": { "shading": "lambert", "texture": "checker6cm" },
+        "startWall": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rewardWall": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [114, 1, 93], "position": [0, -0.5, -38.1972], "material": "floor" },
+        {
+          "type": "group", "id": "left",
+          "children": [
+            {
+              "type": "wall", "id": "firstLaneLeft", "from": [-30, -6.5], "to": [30, -6.5],
+              "height": 10, "material": "firstLane"
+            },
+            {
+              "type": "group", "id": "firstBendLeft",
+              "children": [
+                {
+                  "type": "wall", "id": "firstBendLeft1", "from": [29.9983, -6.0199],
+                  "to": [32.2728, -6.2189], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft2", "from": [32.2694, -6.2183],
+                  "to": [34.4748, -6.8093], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft3", "from": [34.4715, -6.8081],
+                  "to": [36.5408, -7.773], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft4", "from": [36.5378, -7.7713],
+                  "to": [38.4081, -9.0809], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft5", "from": [38.4055, -9.0786],
+                  "to": [40.02, -10.6931], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft6", "from": [40.0177, -10.6905],
+                  "to": [41.3273, -12.5608], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft7", "from": [41.3256, -12.5578],
+                  "to": [42.2905, -14.6271], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft8", "from": [42.2893, -14.6238],
+                  "to": [42.8803, -16.8292], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft9", "from": [42.8797, -16.8258],
+                  "to": [43.0787, -19.1003], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft10", "from": [43.0787, -19.0969],
+                  "to": [42.8797, -21.3714], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft11", "from": [42.8803, -21.368],
+                  "to": [42.2893, -23.5734], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft12", "from": [42.2905, -23.5701],
+                  "to": [41.3256, -25.6394], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft13", "from": [41.3273, -25.6364],
+                  "to": [40.0177, -27.5067], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft14", "from": [40.02, -27.5041],
+                  "to": [38.4055, -29.1186], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft15", "from": [38.4081, -29.1163],
+                  "to": [36.5378, -30.4259], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft16", "from": [36.5408, -30.4242],
+                  "to": [34.4715, -31.3891], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft17", "from": [34.4748, -31.3879],
+                  "to": [32.2694, -31.9789], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft18", "from": [32.2728, -31.9783],
+                  "to": [29.9983, -32.1773], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack1", "from": [30.0418, -6.5261],
+                  "to": [32.142, -6.7099], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack2", "from": [32.2243, -6.7244],
+                  "to": [34.2608, -7.2701], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack3", "from": [34.3393, -7.2986],
+                  "to": [36.25, -8.1896], "height": 10, "thickness": 0.959, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack4", "from": [36.3224, -8.2314],
+                  "to": [38.0494, -9.4407], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack5", "from": [38.1134, -9.4944],
+                  "to": [39.6042, -10.9852], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack6", "from": [39.6579, -11.0492],
+                  "to": [40.8672, -12.7762], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack7", "from": [40.909, -12.8486],
+                  "to": [41.8, -14.7593], "height": 10, "thickness": 0.959, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack8", "from": [41.8285, -14.8378],
+                  "to": [42.3742, -16.8743], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack9", "from": [42.3887, -16.9566],
+                  "to": [42.5725, -19.0568], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack10", "from": [42.5725, -19.1404],
+                  "to": [42.3887, -21.2406], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack11", "from": [42.3742, -21.3229],
+                  "to": [41.8285, -23.3594], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack12", "from": [41.8, -23.4379],
+                  "to": [40.909, -25.3486], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack13", "from": [40.8672, -25.421],
+                  "to": [39.6579, -27.148], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack14", "from": [39.6042, -27.212],
+                  "to": [38.1134, -28.7028], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack15", "from": [38.0494, -28.7565],
+                  "to": [36.3224, -29.9658], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack16", "from": [36.25, -30.0076],
+                  "to": [34.3393, -30.8986], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack17", "from": [34.2608, -30.9271],
+                  "to": [32.2243, -31.4728], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeftBack18", "from": [32.142, -31.4873],
+                  "to": [30.0418, -31.6711], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost1", "radius": 0.45, "height": 10,
+                  "position": [29.9782, 4.9, -6.4995], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost2", "radius": 0.45, "height": 10,
+                  "position": [32.1877, 4.9, -6.6914], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost3", "radius": 0.45, "height": 10,
+                  "position": [34.309, 4.9, -7.2598], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost4", "radius": 0.45, "height": 10,
+                  "position": [36.2993, 4.9, -8.1879], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost5", "radius": 0.45, "height": 10,
+                  "position": [38.0982, 4.9, -9.4475], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost6", "radius": 0.45, "height": 10,
+                  "position": [39.6511, 4.9, -11.0004], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost7", "radius": 0.45, "height": 10,
+                  "position": [40.9107, 4.9, -12.7993], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost8", "radius": 0.45, "height": 10,
+                  "position": [41.8388, 4.9, -14.7896], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost9", "radius": 0.45, "height": 10,
+                  "position": [42.4072, 4.9, -16.9109], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost10", "radius": 0.45, "height": 10,
+                  "position": [42.5986, 4.9, -19.0986], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost11", "radius": 0.45, "height": 10,
+                  "position": [42.4072, 4.9, -21.2863], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost12", "radius": 0.45, "height": 10,
+                  "position": [41.8388, 4.9, -23.4076], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost13", "radius": 0.45, "height": 10,
+                  "position": [40.9107, 4.9, -25.3979], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost14", "radius": 0.45, "height": 10,
+                  "position": [39.6511, 4.9, -27.1968], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost15", "radius": 0.45, "height": 10,
+                  "position": [38.0982, 4.9, -28.7497], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost16", "radius": 0.45, "height": 10,
+                  "position": [36.2993, 4.9, -30.0093], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost17", "radius": 0.45, "height": 10,
+                  "position": [34.309, 4.9, -30.9374], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost18", "radius": 0.45, "height": 10,
+                  "position": [32.1877, 4.9, -31.5058], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost19", "radius": 0.45, "height": 10,
+                  "position": [29.9782, 4.9, -31.6977], "material": "firstBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "middleLaneLeft", "from": [30, -31.6972], "to": [-30, -31.6972],
+              "height": 10, "material": "middleLane"
+            },
+            {
+              "type": "group", "id": "secondBendLeft",
+              "children": [
+                {
+                  "type": "wall", "id": "secondBendLeft1", "from": [-30, -31.6972],
+                  "to": [-31.5841, -31.6972], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft2", "from": [-31.6417, -31.7011],
+                  "to": [-34.7799, -32.0976], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft3", "from": [-34.8367, -32.1087],
+                  "to": [-37.9004, -32.8954], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft4", "from": [-37.9553, -32.9135],
+                  "to": [-40.8963, -34.078], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft5", "from": [-40.9485, -34.1029],
+                  "to": [-43.7204, -35.6267], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft6", "from": [-43.769, -35.6579],
+                  "to": [-46.328, -37.5172], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft7", "from": [-46.3724, -37.5543],
+                  "to": [-48.6782, -39.7196], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft8", "from": [-48.7175, -39.7619],
+                  "to": [-50.7338, -42.1992], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft9", "from": [-50.7675, -42.2461],
+                  "to": [-52.4624, -44.9169], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft10", "from": [-52.49, -44.9677],
+                  "to": [-53.8368, -47.8298], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft11", "from": [-53.8578, -47.8836],
+                  "to": [-54.8352, -50.8919], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft12", "from": [-54.8493, -50.948],
+                  "to": [-55.442, -54.0551], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft13", "from": [-55.4489, -54.1125],
+                  "to": [-55.6476, -57.2694], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft14", "from": [-55.6472, -57.3272],
+                  "to": [-55.4486, -60.4841], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft15", "from": [-55.4411, -60.5414],
+                  "to": [-54.8484, -63.6485], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft16", "from": [-54.8337, -63.7044],
+                  "to": [-53.8562, -66.7127], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft17", "from": [-53.8346, -66.7664],
+                  "to": [-52.4878, -69.6285], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft18", "from": [-52.4597, -69.679],
+                  "to": [-50.7648, -72.3497], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft19", "from": [-50.7306, -72.3963],
+                  "to": [-48.7143, -74.8335], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft20", "from": [-48.6745, -74.8754],
+                  "to": [-46.3687, -77.0407], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft21", "from": [-46.324, -77.0773],
+                  "to": [-43.7649, -78.9366], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft22", "from": [-43.716, -78.9673],
+                  "to": [-40.9441, -80.4912], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft23", "from": [-40.8917, -80.5155],
+                  "to": [-37.9506, -81.6799], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft24", "from": [-37.8956, -81.6975],
+                  "to": [-34.8318, -82.4841], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft25", "from": [-34.775, -82.4946],
+                  "to": [-31.6368, -82.8911], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft26", "from": [-31.5791, -82.8944],
+                  "to": [-30, -82.8944], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost1", "radius": 0.45, "height": 10,
+                  "position": [-31.6105, 4.9, -31.6982], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost2", "radius": 0.45, "height": 10,
+                  "position": [-34.806, 4.9, -32.1019], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost3", "radius": 0.45, "height": 10,
+                  "position": [-37.9257, 4.9, -32.9029], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost4", "radius": 0.45, "height": 10,
+                  "position": [-40.9205, 4.9, -34.0886], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost5", "radius": 0.45, "height": 10,
+                  "position": [-43.743, 4.9, -35.6403], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost6", "radius": 0.45, "height": 10,
+                  "position": [-46.3488, 4.9, -37.5335], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost7", "radius": 0.45, "height": 10,
+                  "position": [-48.6968, 4.9, -39.7384], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost8", "radius": 0.45, "height": 10,
+                  "position": [-50.7498, 4.9, -42.2202], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost9", "radius": 0.45, "height": 10,
+                  "position": [-52.4757, 4.9, -44.9397], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost10", "radius": 0.45, "height": 10,
+                  "position": [-53.8471, 4.9, -47.8541], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost11", "radius": 0.45, "height": 10,
+                  "position": [-54.8424, 4.9, -50.9173], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost12", "radius": 0.45, "height": 10,
+                  "position": [-55.446, 4.9, -54.0812], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost13", "radius": 0.45, "height": 10,
+                  "position": [-55.6482, 4.9, -57.2958], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost14", "radius": 0.45, "height": 10,
+                  "position": [-55.446, 4.9, -60.5104], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost15", "radius": 0.45, "height": 10,
+                  "position": [-54.8424, 4.9, -63.6743], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost16", "radius": 0.45, "height": 10,
+                  "position": [-53.8471, 4.9, -66.7375], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost17", "radius": 0.45, "height": 10,
+                  "position": [-52.4757, 4.9, -69.6519], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost18", "radius": 0.45, "height": 10,
+                  "position": [-50.7498, 4.9, -72.3714], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost19", "radius": 0.45, "height": 10,
+                  "position": [-48.6968, 4.9, -74.8532], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost20", "radius": 0.45, "height": 10,
+                  "position": [-46.3488, 4.9, -77.0581], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost21", "radius": 0.45, "height": 10,
+                  "position": [-43.743, 4.9, -78.9513], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost22", "radius": 0.45, "height": 10,
+                  "position": [-40.9205, 4.9, -80.503], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost23", "radius": 0.45, "height": 10,
+                  "position": [-37.9257, 4.9, -81.6887], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost24", "radius": 0.45, "height": 10,
+                  "position": [-34.806, 4.9, -82.4897], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost25", "radius": 0.45, "height": 10,
+                  "position": [-31.6105, 4.9, -82.8934], "material": "secondBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "lastLaneLeft", "from": [-30, -82.8944], "to": [31, -82.8944],
+              "height": 10, "material": "lastLane"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "right",
+          "children": [
+            {
+              "type": "wall", "id": "firstLaneRight", "from": [30, 6.5], "to": [-31, 6.5],
+              "height": 10, "material": "firstLane"
+            },
+            {
+              "type": "group", "id": "firstBendRight",
+              "children": [
+                {
+                  "type": "wall", "id": "firstBendRight1", "from": [31.5841, 6.5], "to": [30, 6.5],
+                  "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight2", "from": [34.7799, 6.0996],
+                  "to": [31.6417, 6.4961], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight3", "from": [37.9004, 5.3018],
+                  "to": [34.8367, 6.0885], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight4", "from": [40.8963, 4.1192],
+                  "to": [37.9553, 5.2837], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight5", "from": [43.7204, 2.5705],
+                  "to": [40.9485, 4.0943], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight6", "from": [46.328, 0.68],
+                  "to": [43.769, 2.5393], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight7", "from": [48.6782, -1.5224],
+                  "to": [46.3724, 0.6429], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight8", "from": [50.7338, -4.002],
+                  "to": [48.7175, -1.5647], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight9", "from": [52.4624, -6.7197],
+                  "to": [50.7675, -4.0489], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight10", "from": [53.8368, -9.6326],
+                  "to": [52.49, -6.7705], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight11", "from": [54.8352, -12.6947],
+                  "to": [53.8578, -9.6864], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight12", "from": [55.442, -15.8579],
+                  "to": [54.8493, -12.7508], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight13", "from": [55.6476, -19.0722],
+                  "to": [55.4489, -15.9153], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight14", "from": [55.4486, -22.2869],
+                  "to": [55.6472, -19.13], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight15", "from": [54.8484, -25.4513],
+                  "to": [55.4411, -22.3442], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight16", "from": [53.8562, -28.5155],
+                  "to": [54.8337, -25.5072], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight17", "from": [52.4878, -31.4313],
+                  "to": [53.8346, -28.5692], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight18", "from": [50.7648, -34.1525],
+                  "to": [52.4597, -31.4818], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight19", "from": [48.7143, -36.6363],
+                  "to": [50.7306, -34.1991], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight20", "from": [46.3687, -38.8435],
+                  "to": [48.6745, -36.6782], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight21", "from": [43.7649, -40.7394],
+                  "to": [46.324, -38.8801], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight22", "from": [40.9441, -42.294],
+                  "to": [43.716, -40.7701], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight23", "from": [37.9506, -43.4827],
+                  "to": [40.8917, -42.3183], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight24", "from": [34.8318, -44.2869],
+                  "to": [37.8956, -43.5003], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight25", "from": [31.6368, -44.6939],
+                  "to": [34.775, -44.2974], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight26", "from": [30, -44.6972],
+                  "to": [31.5791, -44.6972], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost1", "radius": 0.45, "height": 10,
+                  "position": [31.6105, 4.9, 6.499], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost2", "radius": 0.45, "height": 10,
+                  "position": [34.806, 4.9, 6.0953], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost3", "radius": 0.45, "height": 10,
+                  "position": [37.9257, 4.9, 5.2943], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost4", "radius": 0.45, "height": 10,
+                  "position": [40.9205, 4.9, 4.1086], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost5", "radius": 0.45, "height": 10,
+                  "position": [43.743, 4.9, 2.5569], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost6", "radius": 0.45, "height": 10,
+                  "position": [46.3488, 4.9, 0.6637], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost7", "radius": 0.45, "height": 10,
+                  "position": [48.6968, 4.9, -1.5412], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost8", "radius": 0.45, "height": 10,
+                  "position": [50.7498, 4.9, -4.023], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost9", "radius": 0.45, "height": 10,
+                  "position": [52.4757, 4.9, -6.7425], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost10", "radius": 0.45, "height": 10,
+                  "position": [53.8471, 4.9, -9.6569], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost11", "radius": 0.45, "height": 10,
+                  "position": [54.8424, 4.9, -12.7201], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost12", "radius": 0.45, "height": 10,
+                  "position": [55.446, 4.9, -15.884], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost13", "radius": 0.45, "height": 10,
+                  "position": [55.6482, 4.9, -19.0986], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost14", "radius": 0.45, "height": 10,
+                  "position": [55.446, 4.9, -22.3132], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost15", "radius": 0.45, "height": 10,
+                  "position": [54.8424, 4.9, -25.4771], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost16", "radius": 0.45, "height": 10,
+                  "position": [53.8471, 4.9, -28.5403], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost17", "radius": 0.45, "height": 10,
+                  "position": [52.4757, 4.9, -31.4547], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost18", "radius": 0.45, "height": 10,
+                  "position": [50.7498, 4.9, -34.1742], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost19", "radius": 0.45, "height": 10,
+                  "position": [48.6968, 4.9, -36.656], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost20", "radius": 0.45, "height": 10,
+                  "position": [46.3488, 4.9, -38.8609], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost21", "radius": 0.45, "height": 10,
+                  "position": [43.743, 4.9, -40.7541], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost22", "radius": 0.45, "height": 10,
+                  "position": [40.9205, 4.9, -42.3058], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost23", "radius": 0.45, "height": 10,
+                  "position": [37.9257, 4.9, -43.4915], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost24", "radius": 0.45, "height": 10,
+                  "position": [34.806, 4.9, -44.2925], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost25", "radius": 0.45, "height": 10,
+                  "position": [31.6105, 4.9, -44.6962], "material": "firstBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "middleLaneRight", "from": [-30, -44.6972],
+              "to": [30, -44.6972], "height": 10, "material": "middleLane"
+            },
+            {
+              "type": "group", "id": "secondBendRight",
+              "children": [
+                {
+                  "type": "wall", "id": "secondBendRight1", "from": [-32.2728, -44.4161],
+                  "to": [-29.9983, -44.2171], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight2", "from": [-34.4748, -45.0065],
+                  "to": [-32.2694, -44.4155], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight3", "from": [-36.5408, -45.9702],
+                  "to": [-34.4715, -45.0053], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight4", "from": [-38.4081, -47.2781],
+                  "to": [-36.5378, -45.9685], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight5", "from": [-40.02, -48.8903],
+                  "to": [-38.4055, -47.2758], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight6", "from": [-41.3273, -50.758],
+                  "to": [-40.0177, -48.8877], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight7", "from": [-42.2905, -52.8243],
+                  "to": [-41.3256, -50.755], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight8", "from": [-42.8803, -55.0264],
+                  "to": [-42.2893, -52.821], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight9", "from": [-43.0787, -57.2975],
+                  "to": [-42.8797, -55.023], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight10", "from": [-42.8797, -59.5686],
+                  "to": [-43.0787, -57.2941], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight11", "from": [-42.2893, -61.7706],
+                  "to": [-42.8803, -59.5652], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight12", "from": [-41.3256, -63.8366],
+                  "to": [-42.2905, -61.7673], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight13", "from": [-40.0177, -65.7039],
+                  "to": [-41.3273, -63.8336], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight14", "from": [-38.4055, -67.3158],
+                  "to": [-40.02, -65.7013], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight15", "from": [-36.5378, -68.6231],
+                  "to": [-38.4081, -67.3135], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight16", "from": [-34.4715, -69.5863],
+                  "to": [-36.5408, -68.6214], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight17", "from": [-32.2694, -70.1761],
+                  "to": [-34.4748, -69.5851], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight18", "from": [-29.9983, -70.3745],
+                  "to": [-32.2728, -70.1755], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack1", "from": [-32.142, -44.9071],
+                  "to": [-30.0418, -44.7233], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack2", "from": [-34.2608, -45.4673],
+                  "to": [-32.2243, -44.9216], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack3", "from": [-36.25, -46.3868],
+                  "to": [-34.3393, -45.4958], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack4", "from": [-38.0494, -47.6379],
+                  "to": [-36.3224, -46.4286], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack5", "from": [-39.6042, -49.1824],
+                  "to": [-38.1134, -47.6916], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack6", "from": [-40.8672, -50.9734],
+                  "to": [-39.6579, -49.2464], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack7", "from": [-41.8, -52.9565],
+                  "to": [-40.909, -51.0458], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack8", "from": [-42.3742, -55.0715],
+                  "to": [-41.8285, -53.035], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack9", "from": [-42.5725, -57.254],
+                  "to": [-42.3887, -55.1538], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack10", "from": [-42.3887, -59.4378],
+                  "to": [-42.5725, -57.3376], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack11", "from": [-41.8285, -61.5566],
+                  "to": [-42.3742, -59.5201], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack12", "from": [-40.909, -63.5458],
+                  "to": [-41.8, -61.6351], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack13", "from": [-39.6579, -65.3452],
+                  "to": [-40.8672, -63.6182], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack14", "from": [-38.1134, -66.9],
+                  "to": [-39.6042, -65.4092], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack15", "from": [-36.3224, -68.163],
+                  "to": [-38.0494, -66.9537], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack16", "from": [-34.3393, -69.0958],
+                  "to": [-36.25, -68.2048], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack17", "from": [-32.2243, -69.67],
+                  "to": [-34.2608, -69.1243], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRightBack18", "from": [-30.0418, -69.8683],
+                  "to": [-32.142, -69.6845], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost1", "radius": 0.45, "height": 10,
+                  "position": [-29.9782, 4.9, -44.6967], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost2", "radius": 0.45, "height": 10,
+                  "position": [-32.1877, 4.9, -44.8886], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost3", "radius": 0.45, "height": 10,
+                  "position": [-34.309, 4.9, -45.457], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost4", "radius": 0.45, "height": 10,
+                  "position": [-36.2993, 4.9, -46.3851], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost5", "radius": 0.45, "height": 10,
+                  "position": [-38.0982, 4.9, -47.6447], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost6", "radius": 0.45, "height": 10,
+                  "position": [-39.6511, 4.9, -49.1976], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost7", "radius": 0.45, "height": 10,
+                  "position": [-40.9107, 4.9, -50.9965], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost8", "radius": 0.45, "height": 10,
+                  "position": [-41.8388, 4.9, -52.9868], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost9", "radius": 0.45, "height": 10,
+                  "position": [-42.4072, 4.9, -55.1081], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost10", "radius": 0.45, "height": 10,
+                  "position": [-42.5986, 4.9, -57.2958], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost11", "radius": 0.45, "height": 10,
+                  "position": [-42.4072, 4.9, -59.4835], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost12", "radius": 0.45, "height": 10,
+                  "position": [-41.8388, 4.9, -61.6048], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost13", "radius": 0.45, "height": 10,
+                  "position": [-40.9107, 4.9, -63.5951], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost14", "radius": 0.45, "height": 10,
+                  "position": [-39.6511, 4.9, -65.394], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost15", "radius": 0.45, "height": 10,
+                  "position": [-38.0982, 4.9, -66.9469], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost16", "radius": 0.45, "height": 10,
+                  "position": [-36.2993, 4.9, -68.2065], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost17", "radius": 0.45, "height": 10,
+                  "position": [-34.309, 4.9, -69.1346], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost18", "radius": 0.45, "height": 10,
+                  "position": [-32.1877, 4.9, -69.703], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost19", "radius": 0.45, "height": 10,
+                  "position": [-29.9782, 4.9, -69.8949], "material": "secondBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "lastLaneRight", "from": [30, -69.8944], "to": [-30, -69.8944],
+              "height": 10, "material": "lastLane"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "startWall", "from": [-30.5, 6], "to": [-30.5, -7], "height": 10,
+          "material": "startWall"
+        },
+        {
+          "type": "wall", "id": "rewardWall", "from": [30.5, -82.3944], "to": [30.5, -69.3944],
+          "height": 10, "material": "rewardWall"
+        }
+      ],
+      "spawns": { "start": { "position": [-24, 0, 0], "heading": -90 } },
+      "zones": { "reward": { "position": [23, 5, -76.3944], "size": [12, 10, 14], "yaw": -90 } },
+      "taskParams": { "next": "mirrored" }
+    },
+    "mirrored": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/even-sky-8c93ab-e4dfe0.exr" }
+      },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.8 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.7, "position": [-100, 100, 0] }
+      ],
+      "textures": {
+        "verticalGrating75mm": { "image": "assets/grating-v-7.5cm-ece9e2-6a4a63.png", "period": [7.5, 7.5] },
+        "levelStripes5cm": { "image": "assets/stripes-h-5cm-40pct-ece9e2-6a4a63.png", "period": [5, 5] },
+        "checker10cm": { "image": "assets/checker-10cm-ece9e2-6a4a63.png", "period": [10, 10] },
+        "levelStripes10cm": { "image": "assets/stripes-h-10cm-50pct-ece9e2-6a4a63.png", "period": [10, 10] },
+        "rings10cm": { "image": "assets/rings-1-10cm-ece9e2-6a4a63.png", "period": [10, 10] },
+        "checker6cm": { "image": "assets/checker-6cm-8f8a86-a39e99.png", "period": [6, 6] },
+        "shade": { "image": "assets/shade.png" }
+      },
+      "materials": {
+        "firstLane": { "shading": "lambert", "texture": "verticalGrating75mm" },
+        "firstBend": { "shading": "lambert", "texture": "levelStripes5cm" },
+        "middleLane": { "shading": "lambert", "texture": "checker10cm" },
+        "secondBend": { "shading": "lambert", "texture": "levelStripes10cm" },
+        "lastLane": { "shading": "lambert", "texture": "rings10cm" },
+        "floor": { "shading": "lambert", "texture": "checker6cm" },
+        "startWall": { "shading": "lambert", "color": "#b4b0a6", "texture": "shade" },
+        "rewardWall": { "shading": "lambert", "color": "#2f5f8f", "texture": "shade" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [114, 1, 93], "position": [0, -0.5, 38.1972], "material": "floor" },
+        {
+          "type": "group", "id": "left",
+          "children": [
+            {
+              "type": "wall", "id": "firstLaneLeft", "from": [-30, -6.5], "to": [30, -6.5],
+              "height": 10, "material": "firstLane"
+            },
+            {
+              "type": "group", "id": "firstBendLeft",
+              "children": [
+                {
+                  "type": "wall", "id": "firstBendLeft1", "from": [30, -6.5], "to": [31.5841, -6.5],
+                  "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft2", "from": [31.6417, -6.4961],
+                  "to": [34.7799, -6.0996], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft3", "from": [34.8367, -6.0885],
+                  "to": [37.9004, -5.3018], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft4", "from": [37.9553, -5.2837],
+                  "to": [40.8963, -4.1192], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft5", "from": [40.9485, -4.0943],
+                  "to": [43.7204, -2.5705], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft6", "from": [43.769, -2.5393],
+                  "to": [46.328, -0.68], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft7", "from": [46.3724, -0.6429],
+                  "to": [48.6782, 1.5224], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft8", "from": [48.7175, 1.5647],
+                  "to": [50.7338, 4.002], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft9", "from": [50.7675, 4.0489],
+                  "to": [52.4624, 6.7197], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft10", "from": [52.49, 6.7705],
+                  "to": [53.8368, 9.6326], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft11", "from": [53.8578, 9.6864],
+                  "to": [54.8352, 12.6947], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft12", "from": [54.8493, 12.7508],
+                  "to": [55.442, 15.8579], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft13", "from": [55.4489, 15.9153],
+                  "to": [55.6476, 19.0722], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft14", "from": [55.6472, 19.13],
+                  "to": [55.4486, 22.2869], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft15", "from": [55.4411, 22.3442],
+                  "to": [54.8484, 25.4513], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft16", "from": [54.8337, 25.5072],
+                  "to": [53.8562, 28.5155], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft17", "from": [53.8346, 28.5692],
+                  "to": [52.4878, 31.4313], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft18", "from": [52.4597, 31.4818],
+                  "to": [50.7648, 34.1525], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft19", "from": [50.7306, 34.1991],
+                  "to": [48.7143, 36.6363], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft20", "from": [48.6745, 36.6782],
+                  "to": [46.3687, 38.8435], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft21", "from": [46.324, 38.8801],
+                  "to": [43.7649, 40.7394], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft22", "from": [43.716, 40.7701],
+                  "to": [40.9441, 42.294], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft23", "from": [40.8917, 42.3183],
+                  "to": [37.9506, 43.4827], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft24", "from": [37.8956, 43.5003],
+                  "to": [34.8318, 44.2869], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft25", "from": [34.775, 44.2974],
+                  "to": [31.6368, 44.6939], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendLeft26", "from": [31.5791, 44.6972],
+                  "to": [30, 44.6972], "height": 10, "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost1", "radius": 0.45, "height": 10,
+                  "position": [31.6105, 4.9, -6.499], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost2", "radius": 0.45, "height": 10,
+                  "position": [34.806, 4.9, -6.0953], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost3", "radius": 0.45, "height": 10,
+                  "position": [37.9257, 4.9, -5.2943], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost4", "radius": 0.45, "height": 10,
+                  "position": [40.9205, 4.9, -4.1086], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost5", "radius": 0.45, "height": 10,
+                  "position": [43.743, 4.9, -2.5569], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost6", "radius": 0.45, "height": 10,
+                  "position": [46.3488, 4.9, -0.6637], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost7", "radius": 0.45, "height": 10,
+                  "position": [48.6968, 4.9, 1.5412], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost8", "radius": 0.45, "height": 10,
+                  "position": [50.7498, 4.9, 4.023], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost9", "radius": 0.45, "height": 10,
+                  "position": [52.4757, 4.9, 6.7425], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost10", "radius": 0.45, "height": 10,
+                  "position": [53.8471, 4.9, 9.6569], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost11", "radius": 0.45, "height": 10,
+                  "position": [54.8424, 4.9, 12.7201], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost12", "radius": 0.45, "height": 10,
+                  "position": [55.446, 4.9, 15.884], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost13", "radius": 0.45, "height": 10,
+                  "position": [55.6482, 4.9, 19.0986], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost14", "radius": 0.45, "height": 10,
+                  "position": [55.446, 4.9, 22.3132], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost15", "radius": 0.45, "height": 10,
+                  "position": [54.8424, 4.9, 25.4771], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost16", "radius": 0.45, "height": 10,
+                  "position": [53.8471, 4.9, 28.5403], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost17", "radius": 0.45, "height": 10,
+                  "position": [52.4757, 4.9, 31.4547], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost18", "radius": 0.45, "height": 10,
+                  "position": [50.7498, 4.9, 34.1742], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost19", "radius": 0.45, "height": 10,
+                  "position": [48.6968, 4.9, 36.656], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost20", "radius": 0.45, "height": 10,
+                  "position": [46.3488, 4.9, 38.8609], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost21", "radius": 0.45, "height": 10,
+                  "position": [43.743, 4.9, 40.7541], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost22", "radius": 0.45, "height": 10,
+                  "position": [40.9205, 4.9, 42.3058], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost23", "radius": 0.45, "height": 10,
+                  "position": [37.9257, 4.9, 43.4915], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost24", "radius": 0.45, "height": 10,
+                  "position": [34.806, 4.9, 44.2925], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendLeftPost25", "radius": 0.45, "height": 10,
+                  "position": [31.6105, 4.9, 44.6962], "material": "firstBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "middleLaneLeft", "from": [30, 44.6972], "to": [-30, 44.6972],
+              "height": 10, "material": "middleLane"
+            },
+            {
+              "type": "group", "id": "secondBendLeft",
+              "children": [
+                {
+                  "type": "wall", "id": "secondBendLeft1", "from": [-29.9983, 44.2171],
+                  "to": [-32.2728, 44.4161], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft2", "from": [-32.2694, 44.4155],
+                  "to": [-34.4748, 45.0065], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft3", "from": [-34.4715, 45.0053],
+                  "to": [-36.5408, 45.9702], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft4", "from": [-36.5378, 45.9685],
+                  "to": [-38.4081, 47.2781], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft5", "from": [-38.4055, 47.2758],
+                  "to": [-40.02, 48.8903], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft6", "from": [-40.0177, 48.8877],
+                  "to": [-41.3273, 50.758], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft7", "from": [-41.3256, 50.755],
+                  "to": [-42.2905, 52.8243], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft8", "from": [-42.2893, 52.821],
+                  "to": [-42.8803, 55.0264], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft9", "from": [-42.8797, 55.023],
+                  "to": [-43.0787, 57.2975], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft10", "from": [-43.0787, 57.2941],
+                  "to": [-42.8797, 59.5686], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft11", "from": [-42.8803, 59.5652],
+                  "to": [-42.2893, 61.7706], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft12", "from": [-42.2905, 61.7673],
+                  "to": [-41.3256, 63.8366], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft13", "from": [-41.3273, 63.8336],
+                  "to": [-40.0177, 65.7039], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft14", "from": [-40.02, 65.7013],
+                  "to": [-38.4055, 67.3158], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft15", "from": [-38.4081, 67.3135],
+                  "to": [-36.5378, 68.6231], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft16", "from": [-36.5408, 68.6214],
+                  "to": [-34.4715, 69.5863], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft17", "from": [-34.4748, 69.5851],
+                  "to": [-32.2694, 70.1761], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeft18", "from": [-32.2728, 70.1755],
+                  "to": [-29.9983, 70.3745], "height": 10, "thickness": 0.04,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack1", "from": [-30.0418, 44.7233],
+                  "to": [-32.142, 44.9071], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack2", "from": [-32.2243, 44.9216],
+                  "to": [-34.2608, 45.4673], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack3", "from": [-34.3393, 45.4958],
+                  "to": [-36.25, 46.3868], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack4", "from": [-36.3224, 46.4286],
+                  "to": [-38.0494, 47.6379], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack5", "from": [-38.1134, 47.6916],
+                  "to": [-39.6042, 49.1824], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack6", "from": [-39.6579, 49.2464],
+                  "to": [-40.8672, 50.9734], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack7", "from": [-40.909, 51.0458],
+                  "to": [-41.8, 52.9565], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack8", "from": [-41.8285, 53.035],
+                  "to": [-42.3742, 55.0715], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack9", "from": [-42.3887, 55.1538],
+                  "to": [-42.5725, 57.254], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack10", "from": [-42.5725, 57.3376],
+                  "to": [-42.3887, 59.4378], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack11", "from": [-42.3742, 59.5201],
+                  "to": [-41.8285, 61.5566], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack12", "from": [-41.8, 61.6351],
+                  "to": [-40.909, 63.5458], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack13", "from": [-40.8672, 63.6182],
+                  "to": [-39.6579, 65.3452], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack14", "from": [-39.6042, 65.4092],
+                  "to": [-38.1134, 66.9], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack15", "from": [-38.0494, 66.9537],
+                  "to": [-36.3224, 68.163], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack16", "from": [-36.25, 68.2048],
+                  "to": [-34.3393, 69.0958], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack17", "from": [-34.2608, 69.1243],
+                  "to": [-32.2243, 69.67], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendLeftBack18", "from": [-32.142, 69.6845],
+                  "to": [-30.0418, 69.8683], "height": 10, "thickness": 0.959,
+                  "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost1", "radius": 0.45, "height": 10,
+                  "position": [-29.9782, 4.9, 44.6967], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost2", "radius": 0.45, "height": 10,
+                  "position": [-32.1877, 4.9, 44.8886], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost3", "radius": 0.45, "height": 10,
+                  "position": [-34.309, 4.9, 45.457], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost4", "radius": 0.45, "height": 10,
+                  "position": [-36.2993, 4.9, 46.3851], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost5", "radius": 0.45, "height": 10,
+                  "position": [-38.0982, 4.9, 47.6447], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost6", "radius": 0.45, "height": 10,
+                  "position": [-39.6511, 4.9, 49.1976], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost7", "radius": 0.45, "height": 10,
+                  "position": [-40.9107, 4.9, 50.9965], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost8", "radius": 0.45, "height": 10,
+                  "position": [-41.8388, 4.9, 52.9868], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost9", "radius": 0.45, "height": 10,
+                  "position": [-42.4072, 4.9, 55.1081], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost10", "radius": 0.45, "height": 10,
+                  "position": [-42.5986, 4.9, 57.2958], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost11", "radius": 0.45, "height": 10,
+                  "position": [-42.4072, 4.9, 59.4835], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost12", "radius": 0.45, "height": 10,
+                  "position": [-41.8388, 4.9, 61.6048], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost13", "radius": 0.45, "height": 10,
+                  "position": [-40.9107, 4.9, 63.5951], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost14", "radius": 0.45, "height": 10,
+                  "position": [-39.6511, 4.9, 65.394], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost15", "radius": 0.45, "height": 10,
+                  "position": [-38.0982, 4.9, 66.9469], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost16", "radius": 0.45, "height": 10,
+                  "position": [-36.2993, 4.9, 68.2065], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost17", "radius": 0.45, "height": 10,
+                  "position": [-34.309, 4.9, 69.1346], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost18", "radius": 0.45, "height": 10,
+                  "position": [-32.1877, 4.9, 69.703], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendLeftPost19", "radius": 0.45, "height": 10,
+                  "position": [-29.9782, 4.9, 69.8949], "material": "secondBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "lastLaneLeft", "from": [-30, 69.8944], "to": [31, 69.8944],
+              "height": 10, "material": "lastLane"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "right",
+          "children": [
+            {
+              "type": "wall", "id": "firstLaneRight", "from": [30, 6.5], "to": [-31, 6.5],
+              "height": 10, "material": "firstLane"
+            },
+            {
+              "type": "group", "id": "firstBendRight",
+              "children": [
+                {
+                  "type": "wall", "id": "firstBendRight1", "from": [32.2728, 6.2189],
+                  "to": [29.9983, 6.0199], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight2", "from": [34.4748, 6.8093],
+                  "to": [32.2694, 6.2183], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight3", "from": [36.5408, 7.773],
+                  "to": [34.4715, 6.8081], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight4", "from": [38.4081, 9.0809],
+                  "to": [36.5378, 7.7713], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight5", "from": [40.02, 10.6931],
+                  "to": [38.4055, 9.0786], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight6", "from": [41.3273, 12.5608],
+                  "to": [40.0177, 10.6905], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight7", "from": [42.2905, 14.6271],
+                  "to": [41.3256, 12.5578], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight8", "from": [42.8803, 16.8292],
+                  "to": [42.2893, 14.6238], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight9", "from": [43.0787, 19.1003],
+                  "to": [42.8797, 16.8258], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight10", "from": [42.8797, 21.3714],
+                  "to": [43.0787, 19.0969], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight11", "from": [42.2893, 23.5734],
+                  "to": [42.8803, 21.368], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight12", "from": [41.3256, 25.6394],
+                  "to": [42.2905, 23.5701], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight13", "from": [40.0177, 27.5067],
+                  "to": [41.3273, 25.6364], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight14", "from": [38.4055, 29.1186],
+                  "to": [40.02, 27.5041], "height": 10, "thickness": 0.04, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight15", "from": [36.5378, 30.4259],
+                  "to": [38.4081, 29.1163], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight16", "from": [34.4715, 31.3891],
+                  "to": [36.5408, 30.4242], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight17", "from": [32.2694, 31.9789],
+                  "to": [34.4748, 31.3879], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRight18", "from": [29.9983, 32.1773],
+                  "to": [32.2728, 31.9783], "height": 10, "thickness": 0.04,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack1", "from": [32.142, 6.7099],
+                  "to": [30.0418, 6.5261], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack2", "from": [34.2608, 7.2701],
+                  "to": [32.2243, 6.7244], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack3", "from": [36.25, 8.1896],
+                  "to": [34.3393, 7.2986], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack4", "from": [38.0494, 9.4407],
+                  "to": [36.3224, 8.2314], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack5", "from": [39.6042, 10.9852],
+                  "to": [38.1134, 9.4944], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack6", "from": [40.8672, 12.7762],
+                  "to": [39.6579, 11.0492], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack7", "from": [41.8, 14.7593],
+                  "to": [40.909, 12.8486], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack8", "from": [42.3742, 16.8743],
+                  "to": [41.8285, 14.8378], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack9", "from": [42.5725, 19.0568],
+                  "to": [42.3887, 16.9566], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack10", "from": [42.3887, 21.2406],
+                  "to": [42.5725, 19.1404], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack11", "from": [41.8285, 23.3594],
+                  "to": [42.3742, 21.3229], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack12", "from": [40.909, 25.3486],
+                  "to": [41.8, 23.4379], "height": 10, "thickness": 0.959, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack13", "from": [39.6579, 27.148],
+                  "to": [40.8672, 25.421], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack14", "from": [38.1134, 28.7028],
+                  "to": [39.6042, 27.212], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack15", "from": [36.3224, 29.9658],
+                  "to": [38.0494, 28.7565], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack16", "from": [34.3393, 30.8986],
+                  "to": [36.25, 30.0076], "height": 10, "thickness": 0.959, "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack17", "from": [32.2243, 31.4728],
+                  "to": [34.2608, 30.9271], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "wall", "id": "firstBendRightBack18", "from": [30.0418, 31.6711],
+                  "to": [32.142, 31.4873], "height": 10, "thickness": 0.959,
+                  "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost1", "radius": 0.45, "height": 10,
+                  "position": [29.9782, 4.9, 6.4995], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost2", "radius": 0.45, "height": 10,
+                  "position": [32.1877, 4.9, 6.6914], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost3", "radius": 0.45, "height": 10,
+                  "position": [34.309, 4.9, 7.2598], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost4", "radius": 0.45, "height": 10,
+                  "position": [36.2993, 4.9, 8.1879], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost5", "radius": 0.45, "height": 10,
+                  "position": [38.0982, 4.9, 9.4475], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost6", "radius": 0.45, "height": 10,
+                  "position": [39.6511, 4.9, 11.0004], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost7", "radius": 0.45, "height": 10,
+                  "position": [40.9107, 4.9, 12.7993], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost8", "radius": 0.45, "height": 10,
+                  "position": [41.8388, 4.9, 14.7896], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost9", "radius": 0.45, "height": 10,
+                  "position": [42.4072, 4.9, 16.9109], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost10", "radius": 0.45, "height": 10,
+                  "position": [42.5986, 4.9, 19.0986], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost11", "radius": 0.45, "height": 10,
+                  "position": [42.4072, 4.9, 21.2863], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost12", "radius": 0.45, "height": 10,
+                  "position": [41.8388, 4.9, 23.4076], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost13", "radius": 0.45, "height": 10,
+                  "position": [40.9107, 4.9, 25.3979], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost14", "radius": 0.45, "height": 10,
+                  "position": [39.6511, 4.9, 27.1968], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost15", "radius": 0.45, "height": 10,
+                  "position": [38.0982, 4.9, 28.7497], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost16", "radius": 0.45, "height": 10,
+                  "position": [36.2993, 4.9, 30.0093], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost17", "radius": 0.45, "height": 10,
+                  "position": [34.309, 4.9, 30.9374], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost18", "radius": 0.45, "height": 10,
+                  "position": [32.1877, 4.9, 31.5058], "material": "firstBend"
+                },
+                {
+                  "type": "cylinder", "id": "firstBendRightPost19", "radius": 0.45, "height": 10,
+                  "position": [29.9782, 4.9, 31.6977], "material": "firstBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "middleLaneRight", "from": [-30, 31.6972], "to": [30, 31.6972],
+              "height": 10, "material": "middleLane"
+            },
+            {
+              "type": "group", "id": "secondBendRight",
+              "children": [
+                {
+                  "type": "wall", "id": "secondBendRight1", "from": [-31.5841, 31.6972],
+                  "to": [-30, 31.6972], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight2", "from": [-34.7799, 32.0976],
+                  "to": [-31.6417, 31.7011], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight3", "from": [-37.9004, 32.8954],
+                  "to": [-34.8367, 32.1087], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight4", "from": [-40.8963, 34.078],
+                  "to": [-37.9553, 32.9135], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight5", "from": [-43.7204, 35.6267],
+                  "to": [-40.9485, 34.1029], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight6", "from": [-46.328, 37.5172],
+                  "to": [-43.769, 35.6579], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight7", "from": [-48.6782, 39.7196],
+                  "to": [-46.3724, 37.5543], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight8", "from": [-50.7338, 42.1992],
+                  "to": [-48.7175, 39.7619], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight9", "from": [-52.4624, 44.9169],
+                  "to": [-50.7675, 42.2461], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight10", "from": [-53.8368, 47.8298],
+                  "to": [-52.49, 44.9677], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight11", "from": [-54.8352, 50.8919],
+                  "to": [-53.8578, 47.8836], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight12", "from": [-55.442, 54.0551],
+                  "to": [-54.8493, 50.948], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight13", "from": [-55.6476, 57.2694],
+                  "to": [-55.4489, 54.1125], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight14", "from": [-55.4486, 60.4841],
+                  "to": [-55.6472, 57.3272], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight15", "from": [-54.8484, 63.6485],
+                  "to": [-55.4411, 60.5414], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight16", "from": [-53.8562, 66.7127],
+                  "to": [-54.8337, 63.7044], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight17", "from": [-52.4878, 69.6285],
+                  "to": [-53.8346, 66.7664], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight18", "from": [-50.7648, 72.3497],
+                  "to": [-52.4597, 69.679], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight19", "from": [-48.7143, 74.8335],
+                  "to": [-50.7306, 72.3963], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight20", "from": [-46.3687, 77.0407],
+                  "to": [-48.6745, 74.8754], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight21", "from": [-43.7649, 78.9366],
+                  "to": [-46.324, 77.0773], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight22", "from": [-40.9441, 80.4912],
+                  "to": [-43.716, 78.9673], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight23", "from": [-37.9506, 81.6799],
+                  "to": [-40.8917, 80.5155], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight24", "from": [-34.8318, 82.4841],
+                  "to": [-37.8956, 81.6975], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight25", "from": [-31.6368, 82.8911],
+                  "to": [-34.775, 82.4946], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "wall", "id": "secondBendRight26", "from": [-30, 82.8944],
+                  "to": [-31.5791, 82.8944], "height": 10, "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost1", "radius": 0.45, "height": 10,
+                  "position": [-31.6105, 4.9, 31.6982], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost2", "radius": 0.45, "height": 10,
+                  "position": [-34.806, 4.9, 32.1019], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost3", "radius": 0.45, "height": 10,
+                  "position": [-37.9257, 4.9, 32.9029], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost4", "radius": 0.45, "height": 10,
+                  "position": [-40.9205, 4.9, 34.0886], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost5", "radius": 0.45, "height": 10,
+                  "position": [-43.743, 4.9, 35.6403], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost6", "radius": 0.45, "height": 10,
+                  "position": [-46.3488, 4.9, 37.5335], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost7", "radius": 0.45, "height": 10,
+                  "position": [-48.6968, 4.9, 39.7384], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost8", "radius": 0.45, "height": 10,
+                  "position": [-50.7498, 4.9, 42.2202], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost9", "radius": 0.45, "height": 10,
+                  "position": [-52.4757, 4.9, 44.9397], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost10", "radius": 0.45, "height": 10,
+                  "position": [-53.8471, 4.9, 47.8541], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost11", "radius": 0.45, "height": 10,
+                  "position": [-54.8424, 4.9, 50.9173], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost12", "radius": 0.45, "height": 10,
+                  "position": [-55.446, 4.9, 54.0812], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost13", "radius": 0.45, "height": 10,
+                  "position": [-55.6482, 4.9, 57.2958], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost14", "radius": 0.45, "height": 10,
+                  "position": [-55.446, 4.9, 60.5104], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost15", "radius": 0.45, "height": 10,
+                  "position": [-54.8424, 4.9, 63.6743], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost16", "radius": 0.45, "height": 10,
+                  "position": [-53.8471, 4.9, 66.7375], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost17", "radius": 0.45, "height": 10,
+                  "position": [-52.4757, 4.9, 69.6519], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost18", "radius": 0.45, "height": 10,
+                  "position": [-50.7498, 4.9, 72.3714], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost19", "radius": 0.45, "height": 10,
+                  "position": [-48.6968, 4.9, 74.8532], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost20", "radius": 0.45, "height": 10,
+                  "position": [-46.3488, 4.9, 77.0581], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost21", "radius": 0.45, "height": 10,
+                  "position": [-43.743, 4.9, 78.9513], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost22", "radius": 0.45, "height": 10,
+                  "position": [-40.9205, 4.9, 80.503], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost23", "radius": 0.45, "height": 10,
+                  "position": [-37.9257, 4.9, 81.6887], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost24", "radius": 0.45, "height": 10,
+                  "position": [-34.806, 4.9, 82.4897], "material": "secondBend"
+                },
+                {
+                  "type": "cylinder", "id": "secondBendRightPost25", "radius": 0.45, "height": 10,
+                  "position": [-31.6105, 4.9, 82.8934], "material": "secondBend"
+                }
+              ]
+            },
+            {
+              "type": "wall", "id": "lastLaneRight", "from": [30, 82.8944], "to": [-30, 82.8944],
+              "height": 10, "material": "lastLane"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "startWall", "from": [-30.5, 6], "to": [-30.5, -7], "height": 10,
+          "material": "startWall"
+        },
+        {
+          "type": "wall", "id": "rewardWall", "from": [30.5, 70.3944], "to": [30.5, 83.3944],
+          "height": 10, "material": "rewardWall"
+        }
+      ],
+      "spawns": { "start": { "position": [-24, 0, 0], "heading": -90 } },
+      "zones": { "reward": { "position": [23, 5, 76.3944], "size": [12, 10, 14], "yaw": -90 } },
+      "taskParams": { "next": "original" }
+    }
+  },
+  "initialWorld": "original",
+  "task": {
+    "variables": {
+      "laps": { "initial": 0 },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": { "worldDone": { "var": "laps", "ge": 15 } },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [
+            { "display": "on" },
+            { "freeze": false },
+            { "trial": "start" },
+            { "timer": { "start": "lapTime", "duration": 90 } }
+          ],
+          "on": {
+            "enter:reward": [
+              {
+                "do": [
+                  { "timer": { "cancel": "lapTime" } },
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "set": { "laps": { "add": 1 } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "timer:lapTime": [{ "do": [{ "trial": { "end": "tooSlow" } }], "goto": "interval" }]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": 2 } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "if": "worldDone", "goto": "changeWorld" },
+              { "goto": "run" }
+            ]
+          }
+        },
+        "changeWorld": {
+          "entry": [{ "set": { "laps": 0 } }, { "switchWorld": { "world": { "param": "next" } } }],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        }
+      }
+    },
+    "end": { "maxTrials": 90, "maxDuration": 3600 },
+    "record": { "perTrial": ["laps"] }
+  }
+}

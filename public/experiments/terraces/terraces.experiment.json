@@ -1,0 +1,908 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Terraced hill",
+    "description": "A path of low steps winds twice round a hill, up to a plateau with a view all round and the reward in its middle. For height as a part of space: place and grid cells on a way that climbs, after the helical track on which they were recorded in rats. Every side of the hill is climbed twice, the second time 10 to 13 cm higher and 10 cm further in."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "hill": {
+      "fall": "none",
+      "environment": { "background": "#8f8aa8", "skybox": { "image": "assets/hills-dawn.exr" } },
+      "textures": {
+        "levelGrating5cm": { "image": "assets/grating-h-5cm-8f816a-9a8c75.png", "period": [5, 5] },
+        "checker10cm": { "image": "assets/checker-10cm-cdc1a9-c0b399.png", "period": [10, 10] },
+        "triangles7cm": { "image": "assets/triangles-7cm-e3dac7-4a4237.png", "period": [7, 7] },
+        "verticalGrating5cm": { "image": "assets/grating-v-5cm-e3dac7-4a4237.png", "period": [5, 5] },
+        "rings5cm": { "image": "assets/rings-1-5cm-e3dac7-4a4237.png", "period": [5, 5] },
+        "checker5cm": { "image": "assets/checker-5cm-e3dac7-4a4237.png", "period": [5, 5] }
+      },
+      "materials": {
+        "steps": { "color": "#cdc1a9" },
+        "stepsBetween": { "color": "#b9ab90" },
+        "corners": { "color": "#d6cbb5" },
+        "hill": { "texture": "levelGrating5cm" },
+        "plateau": { "texture": "checker10cm" },
+        "rims": { "color": "#e3dac7" },
+        "signTriangles": { "texture": "triangles7cm" },
+        "signBars": { "texture": "verticalGrating5cm" },
+        "signRings": { "texture": "rings5cm" },
+        "signSquares": { "texture": "checker5cm" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "firstRound",
+          "children": [
+            {
+              "type": "group", "id": "firstCorner1",
+              "children": [
+                {
+                  "type": "box", "id": "firstCorner1Floor", "size": [10, 1, 10],
+                  "position": [-40, -0.5, 40], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "firstCorner1RimX", "size": [1, 3, 11],
+                  "position": [-45.5, 0.5, 40.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstCorner1RimZ", "size": [10, 3, 1],
+                  "position": [-40, 0.5, 45.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstWest",
+              "children": [
+                {
+                  "type": "box", "id": "firstWestStep1", "size": [10, 1.25, 5],
+                  "position": [-40, -0.375, 32.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstWestStep2", "size": [10, 1.5, 5],
+                  "position": [-40, -0.25, 27.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstWestStep3", "size": [10, 1.75, 5],
+                  "position": [-40, -0.125, 22.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstWestStep4", "size": [10, 2, 5],
+                  "position": [-40, 0, 17.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstWestStep5", "size": [10, 2.25, 5],
+                  "position": [-40, 0.125, 12.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstWestStep6", "size": [10, 2.5, 5],
+                  "position": [-40, 0.25, 7.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstWestStep7", "size": [10, 2.75, 5],
+                  "position": [-40, 0.375, 2.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstWestStep8", "size": [10, 3, 5],
+                  "position": [-40, 0.5, -2.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstWestStep9", "size": [10, 3.25, 5],
+                  "position": [-40, 0.625, -7.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstWestStep10", "size": [10, 3.5, 5],
+                  "position": [-40, 0.75, -12.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstWestStep11", "size": [10, 3.75, 5],
+                  "position": [-40, 0.875, -17.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstWestStep12", "size": [10, 4, 5],
+                  "position": [-40, 1, -22.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstWestStep13", "size": [10, 4.25, 5],
+                  "position": [-40, 1.125, -27.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstWestStep14", "size": [10, 4.5, 5],
+                  "position": [-40, 1.25, -32.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstWestRim1", "size": [1, 3.5, 10],
+                  "position": [-45.5, 0.75, 30], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstWestRim2", "size": [1, 4, 10],
+                  "position": [-45.5, 1, 20], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstWestRim3", "size": [1, 4.5, 10],
+                  "position": [-45.5, 1.25, 10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstWestRim4", "size": [1, 5, 10],
+                  "position": [-45.5, 1.5, 0], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstWestRim5", "size": [1, 5.5, 10],
+                  "position": [-45.5, 1.75, -10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstWestRim6", "size": [1, 6, 10],
+                  "position": [-45.5, 2, -20], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstWestRim7", "size": [1, 6.5, 10],
+                  "position": [-45.5, 2.25, -30], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstCorner2",
+              "children": [
+                {
+                  "type": "box", "id": "firstCorner2Floor", "size": [10, 4.5, 10],
+                  "position": [-40, 1.25, -40], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "firstCorner2RimX", "size": [1, 6.5, 11],
+                  "position": [-45.5, 2.25, -40.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstCorner2RimZ", "size": [10, 6.5, 1],
+                  "position": [-40, 2.25, -45.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstNorth",
+              "children": [
+                {
+                  "type": "box", "id": "firstNorthStep1", "size": [5, 4.75, 10],
+                  "position": [-32.5, 1.375, -40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep2", "size": [5, 5, 10],
+                  "position": [-27.5, 1.5, -40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep3", "size": [5, 5.25, 10],
+                  "position": [-22.5, 1.625, -40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep4", "size": [5, 5.5, 10],
+                  "position": [-17.5, 1.75, -40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep5", "size": [5, 5.75, 10],
+                  "position": [-12.5, 1.875, -40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep6", "size": [5, 6, 10],
+                  "position": [-7.5, 2, -40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep7", "size": [5, 6.25, 10],
+                  "position": [-2.5, 2.125, -40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep8", "size": [5, 6.5, 10],
+                  "position": [2.5, 2.25, -40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep9", "size": [5, 6.75, 10],
+                  "position": [7.5, 2.375, -40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep10", "size": [5, 7, 10],
+                  "position": [12.5, 2.5, -40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep11", "size": [5, 7.25, 10],
+                  "position": [17.5, 2.625, -40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep12", "size": [5, 7.5, 10],
+                  "position": [22.5, 2.75, -40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep13", "size": [5, 7.75, 10],
+                  "position": [27.5, 2.875, -40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstNorthStep14", "size": [5, 8, 10],
+                  "position": [32.5, 3, -40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstNorthRim1", "size": [10, 7, 1],
+                  "position": [-30, 2.5, -45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstNorthRim2", "size": [10, 7.5, 1],
+                  "position": [-20, 2.75, -45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstNorthRim3", "size": [10, 8, 1],
+                  "position": [-10, 3, -45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstNorthRim4", "size": [10, 8.5, 1],
+                  "position": [0, 3.25, -45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstNorthRim5", "size": [10, 9, 1],
+                  "position": [10, 3.5, -45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstNorthRim6", "size": [10, 9.5, 1],
+                  "position": [20, 3.75, -45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstNorthRim7", "size": [10, 10, 1],
+                  "position": [30, 4, -45.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstCorner3",
+              "children": [
+                {
+                  "type": "box", "id": "firstCorner3Floor", "size": [10, 8, 10],
+                  "position": [40, 3, -40], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "firstCorner3RimX", "size": [1, 10, 11],
+                  "position": [45.5, 4, -40.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstCorner3RimZ", "size": [10, 10, 1],
+                  "position": [40, 4, -45.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstEast",
+              "children": [
+                {
+                  "type": "box", "id": "firstEastStep1", "size": [10, 8.25, 5],
+                  "position": [40, 3.125, -32.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstEastStep2", "size": [10, 8.5, 5],
+                  "position": [40, 3.25, -27.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstEastStep3", "size": [10, 8.75, 5],
+                  "position": [40, 3.375, -22.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstEastStep4", "size": [10, 9, 5],
+                  "position": [40, 3.5, -17.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstEastStep5", "size": [10, 9.25, 5],
+                  "position": [40, 3.625, -12.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstEastStep6", "size": [10, 9.5, 5],
+                  "position": [40, 3.75, -7.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstEastStep7", "size": [10, 9.75, 5],
+                  "position": [40, 3.875, -2.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstEastStep8", "size": [10, 10, 5],
+                  "position": [40, 4, 2.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstEastStep9", "size": [10, 10.25, 5],
+                  "position": [40, 4.125, 7.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstEastStep10", "size": [10, 10.5, 5],
+                  "position": [40, 4.25, 12.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstEastStep11", "size": [10, 10.75, 5],
+                  "position": [40, 4.375, 17.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstEastStep12", "size": [10, 11, 5],
+                  "position": [40, 4.5, 22.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstEastStep13", "size": [10, 11.25, 5],
+                  "position": [40, 4.625, 27.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstEastStep14", "size": [10, 11.5, 5],
+                  "position": [40, 4.75, 32.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstEastRim1", "size": [1, 10.5, 10],
+                  "position": [45.5, 4.25, -30], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstEastRim2", "size": [1, 11, 10],
+                  "position": [45.5, 4.5, -20], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstEastRim3", "size": [1, 11.5, 10],
+                  "position": [45.5, 4.75, -10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstEastRim4", "size": [1, 12, 10],
+                  "position": [45.5, 5, 0], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstEastRim5", "size": [1, 12.5, 10],
+                  "position": [45.5, 5.25, 10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstEastRim6", "size": [1, 13, 10],
+                  "position": [45.5, 5.5, 20], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstEastRim7", "size": [1, 13.5, 10],
+                  "position": [45.5, 5.75, 30], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstCorner4",
+              "children": [
+                {
+                  "type": "box", "id": "firstCorner4Floor", "size": [10, 11.5, 10],
+                  "position": [40, 4.75, 40], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "firstCorner4RimX", "size": [1, 13.5, 11],
+                  "position": [45.5, 5.75, 40.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstCorner4RimZ", "size": [10, 13.5, 1],
+                  "position": [40, 5.75, 45.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstSouth",
+              "children": [
+                {
+                  "type": "box", "id": "firstSouthStep1", "size": [5, 11.75, 10],
+                  "position": [32.5, 4.875, 40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep2", "size": [5, 12, 10],
+                  "position": [27.5, 5, 40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep3", "size": [5, 12.25, 10],
+                  "position": [22.5, 5.125, 40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep4", "size": [5, 12.5, 10],
+                  "position": [17.5, 5.25, 40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep5", "size": [5, 12.75, 10],
+                  "position": [12.5, 5.375, 40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep6", "size": [5, 13, 10],
+                  "position": [7.5, 5.5, 40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep7", "size": [5, 13.25, 10],
+                  "position": [2.5, 5.625, 40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep8", "size": [5, 13.5, 10],
+                  "position": [-2.5, 5.75, 40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep9", "size": [5, 13.75, 10],
+                  "position": [-7.5, 5.875, 40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep10", "size": [5, 14, 10],
+                  "position": [-12.5, 6, 40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep11", "size": [5, 14.25, 10],
+                  "position": [-17.5, 6.125, 40], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "firstSouthStep12", "size": [5, 14.5, 10],
+                  "position": [-22.5, 6.25, 40], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "firstSouthRim1", "size": [10, 14, 1],
+                  "position": [30, 6, 45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstSouthRim2", "size": [10, 14.5, 1],
+                  "position": [20, 6.25, 45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstSouthRim3", "size": [10, 15, 1],
+                  "position": [10, 6.5, 45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstSouthRim4", "size": [10, 15.5, 1],
+                  "position": [0, 6.75, 45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstSouthRim5", "size": [10, 16, 1],
+                  "position": [-10, 7, 45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstSouthRim6", "size": [10, 16.5, 1],
+                  "position": [-20, 7.25, 45.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "firstGate",
+              "children": [
+                {
+                  "type": "box", "id": "firstGateHill", "size": [10, 14, 10],
+                  "position": [-30, 6, 40], "material": "hill"
+                },
+                {
+                  "type": "box", "id": "firstGateFloor", "size": [10, 0.5, 10],
+                  "position": [-30, 13.25, 40], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "firstGateRim", "size": [10, 16.5, 1],
+                  "position": [-30, 7.25, 45.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "firstGateEnd", "size": [1, 2, 10],
+                  "position": [-34.5, 14.5, 40], "material": "rims"
+                }
+              ]
+            }
+          ]
+        },
+        { "type": "box", "id": "lowerHill", "size": [70, 14.5, 70], "position": [0, 6.25, 0], "material": "hill" },
+        {
+          "type": "group", "id": "secondRound",
+          "children": [
+            {
+              "type": "group", "id": "secondCorner1",
+              "children": [
+                {
+                  "type": "box", "id": "secondCorner1Floor", "size": [9, 0.25, 9],
+                  "position": [-29.5, 13.625, 29.5], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "secondCorner1RimX", "size": [1, 2.25, 10],
+                  "position": [-34.5, 14.625, 30], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondCorner1Sill", "size": [9, 0.25, 1],
+                  "position": [-29.5, 13.625, 34.5], "material": "corners"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondWest",
+              "children": [
+                {
+                  "type": "box", "id": "secondWestStep1", "size": [9, 0.5, 5],
+                  "position": [-29.5, 13.75, 22.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondWestStep2", "size": [9, 0.75, 5],
+                  "position": [-29.5, 13.875, 17.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondWestStep3", "size": [9, 1, 5],
+                  "position": [-29.5, 14, 12.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondWestStep4", "size": [9, 1.25, 5],
+                  "position": [-29.5, 14.125, 7.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondWestStep5", "size": [9, 1.5, 5],
+                  "position": [-29.5, 14.25, 2.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondWestStep6", "size": [9, 1.75, 5],
+                  "position": [-29.5, 14.375, -2.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondWestStep7", "size": [9, 2, 5],
+                  "position": [-29.5, 14.5, -7.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondWestStep8", "size": [9, 2.25, 5],
+                  "position": [-29.5, 14.625, -12.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondWestStep9", "size": [9, 2.5, 5],
+                  "position": [-29.5, 14.75, -17.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondWestStep10", "size": [9, 2.75, 5],
+                  "position": [-29.5, 14.875, -22.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondWestRim1", "size": [1, 2.75, 10],
+                  "position": [-34.5, 14.875, 20], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondWestRim2", "size": [1, 3.25, 10],
+                  "position": [-34.5, 15.125, 10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondWestRim3", "size": [1, 3.75, 10],
+                  "position": [-34.5, 15.375, 0], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondWestRim4", "size": [1, 4.25, 10],
+                  "position": [-34.5, 15.625, -10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondWestRim5", "size": [1, 4.75, 10],
+                  "position": [-34.5, 15.875, -20], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondCorner2",
+              "children": [
+                {
+                  "type": "box", "id": "secondCorner2Floor", "size": [9, 2.75, 9],
+                  "position": [-29.5, 14.875, -29.5], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "secondCorner2RimX", "size": [1, 4.75, 10],
+                  "position": [-34.5, 15.875, -30], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondCorner2RimZ", "size": [9, 4.75, 1],
+                  "position": [-29.5, 15.875, -34.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondNorth",
+              "children": [
+                {
+                  "type": "box", "id": "secondNorthStep1", "size": [5, 3, 9],
+                  "position": [-22.5, 15, -29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep2", "size": [5, 3.25, 9],
+                  "position": [-17.5, 15.125, -29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep3", "size": [5, 3.5, 9],
+                  "position": [-12.5, 15.25, -29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep4", "size": [5, 3.75, 9],
+                  "position": [-7.5, 15.375, -29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep5", "size": [5, 4, 9],
+                  "position": [-2.5, 15.5, -29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep6", "size": [5, 4.25, 9],
+                  "position": [2.5, 15.625, -29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep7", "size": [5, 4.5, 9],
+                  "position": [7.5, 15.75, -29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep8", "size": [5, 4.75, 9],
+                  "position": [12.5, 15.875, -29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep9", "size": [5, 5, 9],
+                  "position": [17.5, 16, -29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondNorthStep10", "size": [5, 5.25, 9],
+                  "position": [22.5, 16.125, -29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondNorthRim1", "size": [10, 5.25, 1],
+                  "position": [-20, 16.125, -34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondNorthRim2", "size": [10, 5.75, 1],
+                  "position": [-10, 16.375, -34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondNorthRim3", "size": [10, 6.25, 1],
+                  "position": [0, 16.625, -34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondNorthRim4", "size": [10, 6.75, 1],
+                  "position": [10, 16.875, -34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondNorthRim5", "size": [10, 7.25, 1],
+                  "position": [20, 17.125, -34.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondCorner3",
+              "children": [
+                {
+                  "type": "box", "id": "secondCorner3Floor", "size": [9, 5.25, 9],
+                  "position": [29.5, 16.125, -29.5], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "secondCorner3RimX", "size": [1, 7.25, 10],
+                  "position": [34.5, 17.125, -30], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondCorner3RimZ", "size": [9, 7.25, 1],
+                  "position": [29.5, 17.125, -34.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondEast",
+              "children": [
+                {
+                  "type": "box", "id": "secondEastStep1", "size": [9, 5.5, 5],
+                  "position": [29.5, 16.25, -22.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondEastStep2", "size": [9, 5.75, 5],
+                  "position": [29.5, 16.375, -17.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondEastStep3", "size": [9, 6, 5],
+                  "position": [29.5, 16.5, -12.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondEastStep4", "size": [9, 6.25, 5],
+                  "position": [29.5, 16.625, -7.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondEastStep5", "size": [9, 6.5, 5],
+                  "position": [29.5, 16.75, -2.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondEastStep6", "size": [9, 6.75, 5],
+                  "position": [29.5, 16.875, 2.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondEastStep7", "size": [9, 7, 5],
+                  "position": [29.5, 17, 7.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondEastStep8", "size": [9, 7.25, 5],
+                  "position": [29.5, 17.125, 12.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondEastStep9", "size": [9, 7.5, 5],
+                  "position": [29.5, 17.25, 17.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondEastStep10", "size": [9, 7.75, 5],
+                  "position": [29.5, 17.375, 22.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondEastRim1", "size": [1, 7.75, 10],
+                  "position": [34.5, 17.375, -20], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondEastRim2", "size": [1, 8.25, 10],
+                  "position": [34.5, 17.625, -10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondEastRim3", "size": [1, 8.75, 10],
+                  "position": [34.5, 17.875, 0], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondEastRim4", "size": [1, 9.25, 10],
+                  "position": [34.5, 18.125, 10], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondEastRim5", "size": [1, 9.75, 10],
+                  "position": [34.5, 18.375, 20], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondCorner4",
+              "children": [
+                {
+                  "type": "box", "id": "secondCorner4Floor", "size": [9, 7.75, 9],
+                  "position": [29.5, 17.375, 29.5], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "secondCorner4RimX", "size": [1, 9.75, 10],
+                  "position": [34.5, 18.375, 30], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondCorner4RimZ", "size": [9, 9.75, 1],
+                  "position": [29.5, 18.375, 34.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondSouth",
+              "children": [
+                {
+                  "type": "box", "id": "secondSouthStep1", "size": [5, 8, 9],
+                  "position": [22.5, 17.5, 29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondSouthStep2", "size": [5, 8.25, 9],
+                  "position": [17.5, 17.625, 29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondSouthStep3", "size": [5, 8.5, 9],
+                  "position": [12.5, 17.75, 29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondSouthStep4", "size": [5, 8.75, 9],
+                  "position": [7.5, 17.875, 29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondSouthStep5", "size": [5, 9, 9],
+                  "position": [2.5, 18, 29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondSouthStep6", "size": [5, 9.25, 9],
+                  "position": [-2.5, 18.125, 29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondSouthStep7", "size": [5, 9.5, 9],
+                  "position": [-7.5, 18.25, 29.5], "material": "steps"
+                },
+                {
+                  "type": "box", "id": "secondSouthStep8", "size": [5, 9.75, 9],
+                  "position": [-12.5, 18.375, 29.5], "material": "stepsBetween"
+                },
+                {
+                  "type": "box", "id": "secondSouthRim1", "size": [10, 10.25, 1],
+                  "position": [20, 18.625, 34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondSouthRim2", "size": [10, 10.75, 1],
+                  "position": [10, 18.875, 34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondSouthRim3", "size": [10, 11.25, 1],
+                  "position": [0, 19.125, 34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondSouthRim4", "size": [10, 11.75, 1],
+                  "position": [-10, 19.375, 34.5], "material": "rims"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "secondGate",
+              "children": [
+                {
+                  "type": "box", "id": "secondGateHill", "size": [10, 9.25, 9],
+                  "position": [-20, 18.125, 29.5], "material": "hill"
+                },
+                {
+                  "type": "box", "id": "secondGateFloor", "size": [10, 0.5, 9],
+                  "position": [-20, 23, 29.5], "material": "corners"
+                },
+                {
+                  "type": "box", "id": "secondGateRim", "size": [10, 11.75, 1],
+                  "position": [-20, 19.375, 34.5], "material": "rims"
+                },
+                {
+                  "type": "box", "id": "secondGateEnd", "size": [1, 2, 9],
+                  "position": [-24.5, 24.25, 29.5], "material": "rims"
+                }
+              ]
+            }
+          ]
+        },
+        { "type": "box", "id": "upperHill", "size": [50, 9.5, 50], "position": [0, 18.25, 0], "material": "hill" },
+        {
+          "type": "group", "id": "summit",
+          "children": [
+            { "type": "box", "id": "plateau", "size": [50, 0.5, 50], "position": [0, 23.25, 0], "material": "plateau" },
+            {
+              "type": "box", "id": "plateauRimWest", "size": [1, 2, 50],
+              "position": [-24.5, 24.5, 0], "material": "rims"
+            },
+            {
+              "type": "box", "id": "plateauRimEast", "size": [1, 2, 50],
+              "position": [24.5, 24.5, 0], "material": "rims"
+            },
+            {
+              "type": "box", "id": "plateauRimNorth", "size": [48, 2, 1],
+              "position": [0, 24.5, -24.5], "material": "rims"
+            },
+            {
+              "type": "box", "id": "plateauRimSouth", "size": [39, 2, 1],
+              "position": [4.5, 24.5, 24.5], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "signs",
+          "children": [
+            {
+              "type": "plane", "id": "signTriangles", "size": [21, 7], "position": [-35.1, 8.3, 0],
+              "yaw": -90, "material": "signTriangles"
+            },
+            {
+              "type": "plane", "id": "signBars", "size": [20, 4.5], "position": [0, 10.65, -35.1],
+              "yaw": 180, "material": "signBars"
+            },
+            {
+              "type": "plane", "id": "signRings", "size": [20, 5], "position": [-25.1, 19.9, 0],
+              "yaw": -90, "material": "signRings"
+            },
+            {
+              "type": "plane", "id": "signSquares", "size": [20, 2.5],
+              "position": [0, 21.35, -25.1], "yaw": 180, "material": "signSquares"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [-40, 0, 41], "heading": 0 } },
+      "zones": { "summit": { "position": [0, 25.5, 0], "size": [18, 4, 18] } }
+    }
+  },
+  "initialWorld": "hill",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 80,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "stateMachine": {
+      "initial": "climb",
+      "states": {
+        "climb": {
+          "entry": [{ "trial": "start" }, { "timer": { "start": "climbTime", "duration": 240 } }],
+          "on": {
+            "enter:summit": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "summit" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "timer:climbTime": [{ "do": [{ "trial": { "end": "gaveUp" } }], "goto": "interval" }]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": 3 } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "do": [{ "display": "on" }, { "freeze": false }], "goto": "climb" }
+            ]
+          }
+        }
+      }
+    },
+    "end": { "maxTrials": 60, "maxDuration": 5400 }
+  }
+}

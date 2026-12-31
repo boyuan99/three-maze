@@ -1,0 +1,14 @@
+{
+  "type": "command",
+  "t": 513426775,
+  "id": "op-10",
+  "data": {
+    "action": {
+      "switchWorld": {
+        "world": { "param": "context" },
+        "spawn": "door",
+        "transition": { "type": "fade", "duration": 1.5, "color": "#1a2b3c", "motion": "continue" }
+      }
+    }
+  }
+}

@@ -7,8 +7,8 @@
 // horizontal sub-step and one airborne sweep per sample so that the core can turn each sub-step by
 // its own heading. Every floating-point operation is kept in the reference's order: for samples
 // without rotation the poses equal the reference's bit for bit on Rapier 0.14.0
-// (test/motion/fast/mover.equivalence.test.ts), which is what keeps the archived evidence behind
-// ADR-0001 valid for this code. Change nothing here without re-running that test.
+// (test/motion/fast/mover.equivalence.*.test.ts), which is what keeps the archived evidence behind
+// ADR-0001 valid for this code. Change nothing here without re-running those tests.
 //
 // Dropped from the reference: the configuration the ADR first adopted (fix: false) and the
 // options it never adopted (sep 'mixed', retry, allWalls false, recoverVia). Added: events and
@@ -17,17 +17,16 @@
 import type {
   CharacterCollision, Collider, KinematicCharacterController, World,
 } from '@dimforge/rapier3d-compat'
+import { RADIUS, SKIN, STEP_HEIGHT, TOP_ABOVE_EYE } from './agent.ts'
 import type { Mover, MoverEvent } from './core.ts'
 import { GROUPS } from './instantiate.ts'
 import type { Rapier } from './instantiate.ts'
-import { slopeAngles } from './rapierCompat.ts'
+import { overlapQuery, slopeAngles } from './rapierCompat.ts'
 
-/** Agent radius, step height (cylinder bottom above the feet), skin (KCC offset); ADR-0001 R3. */
-export const RADIUS = 0.5
-export const STEP_HEIGHT = 0.3
-export const SKIN = 0.02
-/** The cylinder's top is this far above the eye (ADR-0001 R3). */
-export const TOP_ABOVE_EYE = 0.45
+// Agent radius, step height (cylinder bottom above the feet), skin (KCC offset) and the top above
+// the eye (ADR-0001 R3), defined in ./agent.ts so that the scene compiler can use them without the
+// mover
+export { RADIUS, SKIN, STEP_HEIGHT, TOP_ABOVE_EYE }
 
 export interface HoverOptions {
   /** Feet at (x, z) on the floor near feetY at the start; defaults 0. */
@@ -94,8 +93,14 @@ export interface HoverMover extends Mover {
   /** Height of the cylinder's top above the feet: eyeHeight + 0.45. */
   readonly top: number
   readonly eyeHeight: number
-  /** The agent's collider (groups GROUPS.agent). */
+  /** The agent's collider (groups GROUPS.agent), disabled: no query of the world finds it. */
   readonly collider: Collider
+  /**
+   * The solid collider the agent overlaps where it stands, or null (the guard of R6). The mover
+   * never moves into one, but a start or teleport pose may lie in one, or a gate be switched on
+   * around the agent. The guard then undoes its moves, every one from 0.2 deep in a wall.
+   */
+  blockedBy(): Collider | null
   /** Removes the agent's collider and controller from the world. */
   free(): void
 }
@@ -131,8 +136,15 @@ export function createHoverMover(R: Rapier, world: World, options: HoverOptions 
   const maxCalls = 6 // KCC calls per horizontal sub-step (R4)
   const recoverDist = 0.5 // prediction distance of the recovery's contact query (R6)
 
+  // Disabled, which keeps it out of Rapier's query tree also when a gate or zone is switched later
+  // and the scene queries are refreshed (./zones.ts). In the tree it changes which of two contacts
+  // at the same distance a cast reports first, at the seam of two flush wall pieces: on 0.14.0, 80
+  // of the 1,661 runs of the wall study t3 then differ from the reference (in the fast tier,
+  // mover.equivalence.thin-walls.test.ts). The controller and the queries below need only its
+  // shape and position, and never look for it.
   const col = w.createCollider(R.ColliderDesc.cylinder(hh, r)
-    .setTranslation(x, (options.feetY ?? 0) + f2c, z).setCollisionGroups(groups))
+    .setTranslation(x, (options.feetY ?? 0) + f2c, z).setCollisionGroups(groups)
+    .setEnabled(false))
   const k: KinematicCharacterController = w.createCharacterController(skin)
   k.setSlideEnabled(true)
   k.setNormalNudgeFactor(0.01)
@@ -141,12 +153,6 @@ export function createHoverMover(R: Rapier, world: World, options: HoverOptions 
   k.disableSnapToGround()
   k.setMaxSlopeClimbAngle(slope.climb)
   k.setMinSlopeSlideAngle(slope.slide)
-  // No refreshQueries() for the agent's own collider, unlike the scene colliders (ADR-0001 R1):
-  // every query of the mover excludes it, and zone probes do not meet its groups, so no query
-  // needs it. A refresh would add it to Rapier's query tree, and that changes which of two
-  // contacts at the same distance a cast reports first, at the seam of two flush wall pieces:
-  // with a refresh here, 80 of the 1,661 runs of the wall study t3 no longer matched the
-  // reference bit for bit (measured 2026-10-09 on 0.14.0; the fast tier's group 'thin' fails).
   const guard = new R.Cylinder(hh, r - skin) // R6: the cylinder shrunk to radius 0.48
   const agentShape = new R.Cylinder(hh, r)
   const ray = new R.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 })
@@ -172,9 +178,10 @@ export function createHoverMover(R: Rapier, world: World, options: HoverOptions 
       ? { y: fy + stepH + 1e-3 - h.timeOfImpact, ny: h.normal.y, nx: h.normal.x, nz: h.normal.z }
       : null
   }
-  // Overlap guard (R6): the shrunk cylinder at feet fy intersects a solid collider
-  const hit = (px: number, fy: number, pz: number) => !!w.intersectionWithShape(
-    { x: px, y: fy + f2c, z: pz }, rot, guard, flags, groups, col)
+  // Overlap guard (R6): the solid collider that the shrunk cylinder at feet fy intersects, or
+  // null. The reference asks world.intersectionWithShape(), which gives the same answer more slowly
+  const overlapping = overlapQuery(w, guard, groups, col)
+  const hit = (px: number, fy: number, pz: number) => overlapping({ x: px, y: fy + f2c, z: pz })
 
   // Recovery (R6): wall planes from the colliders the guard found at the candidate pose
   // (cx, cf, cz), with normals taken at the committed pose
@@ -231,6 +238,15 @@ export function createHoverMover(R: Rapier, world: World, options: HoverOptions 
       if (n.y >= cos30) continue
       if (Math.hypot(n.x, n.z) <= epsH) continue
       return true
+    }
+    return false
+  }
+
+  // Whether the last KCC call met something that the agent can stand on
+  function rests(): boolean {
+    for (let i = 0; i < k.numComputedCollisions(); i++) {
+      k.computedCollision(i, cc)
+      if (cc.normal1.y >= cos30) return true
     }
     return false
   }
@@ -440,7 +456,8 @@ export function createHoverMover(R: Rapier, world: World, options: HoverOptions 
         nf = feet + mv.y
       }
       const land = probe(nx, nf, nz, 0)
-      let nair = true, nvy = vy
+      // What the body rests on, such as the rim of a floor beyond which its axis is, has stopped the fall (R4)
+      let nair = true, nvy = vy < 0 && rests() ? 0 : vy
       if (land && vy <= 0 && land.ny >= cos30) {
         nair = false
         nvy = 0
@@ -495,6 +512,7 @@ export function createHoverMover(R: Rapier, world: World, options: HoverOptions 
     subStep,
     endSample,
     place,
+    blockedBy: () => hit(p.x, feet, p.z),
     free() {
       w.removeCharacterController(k)
       w.removeCollider(col, false)

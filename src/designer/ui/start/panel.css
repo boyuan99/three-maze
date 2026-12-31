@@ -1,0 +1,15 @@
+/* The sheet at the right of the start screen: a chosen design, or a maze with its form. */
+.panel {
+  position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100%;
+  padding-top: var(--window, 0px); border-left: 1px solid var(--rule); background: var(--page); --edge: 24px;
+}
+.panel__body { flex: 1; min-height: 0; padding-bottom: 24px; }
+.panel__text { padding: 12px var(--edge) 0; }
+.panel__name { font: 400 var(--text-name)/36px var(--serif); letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+.panel__lead { margin-top: 2px; line-height: 20px; text-wrap: pretty; color: var(--ink-3); }
+.panel__foot {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 12px var(--edge) 16px; border-top: 1px solid var(--rule);
+}
+.panel__open { flex: 1; height: 34px; }
+.panel__close { position: absolute; right: 12px; top: calc(var(--window, 0px) + 12px); background: var(--plate); }
+.panel__close:hover { background: var(--wash); }

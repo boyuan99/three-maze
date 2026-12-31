@@ -1,0 +1,58 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.0",
+  "meta": { "title": "Hallway Scene V1", "description": "A long hallway with physics-based player controls" },
+  "units": { "length": "cm" },
+  "worlds": {
+    "hallwaySceneV1": {
+      "fall": "gravity",
+      "lights": [
+        { "type": "ambient", "intensity": 0.5 },
+        { "type": "point", "intensity": 1, "position": [0, 5, 0], "distance": 50, "decay": 2 },
+        { "type": "point", "intensity": 1, "position": [0, 5, -50], "distance": 50, "decay": 2 },
+        { "type": "point", "intensity": 1, "position": [0, 5, 50], "distance": 50, "decay": 2 }
+      ],
+      "textures": { "chessPattern": { "image": "assets/Chess_Pattern.jpg", "period": [100, 100] } },
+      "materials": {
+        "chessPattern": { "shading": "standard", "texture": "chessPattern" },
+        "blue": { "shading": "standard", "color": "#0000ff", "roughness": 0.7, "metalness": 0.2 }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "mainFloor", "size": [20, 1, 140], "position": [0, -0.5, 0],
+          "material": "chessPattern"
+        },
+        { "type": "box", "id": "frontBlueFloor", "size": [20, 1, 30], "position": [0, -0.5, 85], "material": "blue" },
+        { "type": "box", "id": "backBlueFloor", "size": [20, 1, 30], "position": [0, -0.5, -85], "material": "blue" },
+        {
+          "type": "box", "id": "leftWall", "size": [1, 10, 140], "position": [-10.5, 5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "rightWall", "size": [1, 10, 140], "position": [10.5, 5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "leftFrontBlueWall", "size": [1, 10, 30], "position": [-10.5, 5, 85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "rightFrontBlueWall", "size": [1, 10, 30], "position": [10.5, 5, 85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "leftBackBlueWall", "size": [1, 10, 30], "position": [-10.5, 5, -85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "rightBackBlueWall", "size": [1, 10, 30], "position": [10.5, 5, -85],
+          "material": "blue"
+        },
+        { "type": "box", "id": "frontWall", "size": [20, 10, 1], "position": [0, 5, 100.5], "material": "blue" },
+        { "type": "box", "id": "backWall", "size": [20, 10, 1], "position": [0, 5, -100.5], "material": "blue" }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } }
+    }
+  },
+  "initialWorld": "hallwaySceneV1"
+}

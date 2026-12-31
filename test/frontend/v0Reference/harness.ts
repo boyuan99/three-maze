@@ -1,26 +1,23 @@
-// Runs v0.3's loader (extractV03.ts) and the port (src/compat/v0) on one scene config in Node and
-// turns both results into the same plain-data record: the golden snapshot's format.
+// Runs the v0 reference loader (src/compat/v0) on a scene config in Node and turns what it builds into a plain-data
+// record: the format of the golden files, which v0.3's own loader wrote.
 //
 // Node lacks three things the loaders use, so the test stands in for them:
-// - TextureLoader needs an <img> element: NodeTextureLoader returns an empty Texture for files that
+// - An image needs an <img> element: NodeTextureLoader returns an empty Texture for files that
 //   exist under public/ and fails for others. Image pixels and sizes of JPEG textures are therefore
 //   not compared.
 // - WebGLRenderer needs a WebGL context: a recording stand-in keeps the constructor parameters, the
 //   method calls and the property writes. What the GPU draws is not compared.
 // - EXRLoader fetches over HTTP: fetchFromPublic serves public/ to it, so the skybox is decoded for
 //   real and its pixels are compared (by fingerprint).
-// Rapier runs for real (its WebAssembly build works in Node); its world is read back after setup.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+// The golden files hold what Rapier read back of v0.3's world; physicsRecordFromPort() writes the same of the solids.
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js'
 import { buildV0Scene, createV0Renderer, describeScene, v0Physics } from '../../../src/compat/v0/index.ts'
 import type { SceneDescription, V0PhysicsBuild, V0SceneConfig, V0Shape, V0Solid } from '../../../src/compat/v0/index.ts'
-import { FixedFollowCam } from '../../../src/utils/FixedFollowCam.js'
-import { resolveAssetPath } from '../../../src/utils/resolveAssetPath.js'
-import { runV03Setup } from './extractV03.ts'
+import { listMazes, SHIPPED_MAZES } from '../../render/mazes.mjs'
 
 export const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const PUBLIC_DIR = path.join(REPO_ROOT, 'public')
@@ -37,18 +34,17 @@ export interface Maze {
   basePath: string
 }
 
-/** The mazes shipped in public/mazes: top-level JSON files and <Name>/<Name>.json */
+/** Every maze in public/mazes, a lab's own included: for what must hold for any maze */
+export const allMazes = (): Maze[] => listMazes()
+
+/** The mazes that ship with the app: for the golden records, manifest hashes and colliders pinned by name */
 export function shippedMazes(): Maze[] {
-  const dir = path.join(PUBLIC_DIR, 'mazes')
-  const mazes: Maze[] = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.isFile() && entry.name.endsWith('.json')) {
-      mazes.push({ name: entry.name.slice(0, -5), file: `public/mazes/${entry.name}`, basePath: 'mazes/' })
-    } else if (entry.isDirectory() && existsSync(path.join(dir, entry.name, `${entry.name}.json`))) {
-      mazes.push({ name: entry.name, file: `public/mazes/${entry.name}/${entry.name}.json`, basePath: `mazes/${entry.name}/` })
-    }
-  }
-  return mazes.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  const mazes = new Map(allMazes().map(maze => [maze.name, maze]))
+  return SHIPPED_MAZES.map(name => {
+    const maze = mazes.get(name)
+    if (!maze) throw new Error(`public/mazes has no ${name}, a maze that ships with the app`)
+    return maze
+  })
 }
 
 export function readMaze(maze: Maze): V0SceneConfig {
@@ -86,6 +82,13 @@ export class NodeTextureLoader {
   }
 }
 
+/** What three's ImageLoader asks a page for, document.createElementNS('img'): it finds the files under public/ */
+export class NodeImage extends EventTarget {
+  set src(url: string) {
+    setTimeout(() => this.dispatchEvent(new Event(publicFile(url) ? 'load' : 'error')), 0)
+  }
+}
+
 /** A loading manager that sends app URLs ('/mazes/...') to fetchFromPublic */
 export const servedManager = new THREE.LoadingManager()
 servedManager.setURLModifier((url: string) => url.startsWith('/') ? ORIGIN + url : url)
@@ -106,17 +109,19 @@ export class NodeEXRLoader extends EXRLoader {
 }
 
 /**
- * A fetch that serves public/ at ORIGIN, for three's FileLoader. The response has no body stream,
- * so FileLoader reads it with arrayBuffer() and skips its progress events (Node has no ProgressEvent).
+ * A fetch that serves public/ at ORIGIN, for three's FileLoader (a Request) and the render host's
+ * loaders (a URL). The response has no body stream, so FileLoader reads it with arrayBuffer() and
+ * skips its progress events (Node has no ProgressEvent).
  */
-export async function fetchFromPublic(request: Request) {
-  const url = new URL(request.url)
+export async function fetchFromPublic(request: Request | string) {
+  const href = typeof request === 'string' ? request : request.url
+  const url = new URL(href)
   const file = url.origin === ORIGIN ? publicFile(url.pathname) : null
-  if (!file) return { status: 404, statusText: 'Not Found', url: request.url }
+  if (!file) return { status: 404, statusText: 'Not Found', url: href }
   const bytes = readFileSync(file)
   return {
     status: 200,
-    url: request.url,
+    url: href,
     body: undefined,
     arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
   }
@@ -168,11 +173,6 @@ export function rendererRecorder() {
 
 // --- Rapier ---
 
-type Vector = { x: number, y: number, z: number }
-type Rotation = Vector & { w: number }
-const vec = (v: Vector) => [v.x, v.y, v.z]
-const quat = (q: Rotation) => [q.x, q.y, q.z, q.w]
-
 export interface PhysicsRecord {
   gravity: number[]
   bodies: Array<{ type: string, translation: number[], rotation: number[], linearDamping: number, angularDamping: number }>
@@ -188,41 +188,7 @@ export interface PhysicsRecord {
   }>
 }
 
-/** Bodies and colliders of a Rapier world in creation order; a collider names its body by index */
-export function describeRapierWorld(world: RAPIER.World): PhysicsRecord {
-  const bodyIndex = new Map<number, number>()
-  const record: PhysicsRecord = { gravity: vec(world.gravity), bodies: [], colliders: [] }
-  world.bodies.forEach(body => {
-    bodyIndex.set(body.handle, record.bodies.length)
-    record.bodies.push({
-      type: RAPIER.RigidBodyType[body.bodyType()],
-      translation: vec(body.translation()),
-      rotation: quat(body.rotation()),
-      linearDamping: body.linearDamping(),
-      angularDamping: body.angularDamping()
-    })
-  })
-  world.colliders.forEach(collider => {
-    const type = collider.shape.type
-    const shape: Record<string, unknown> = { type: RAPIER.ShapeType[type] }
-    if (type === RAPIER.ShapeType.Cuboid) shape.halfExtents = vec(collider.halfExtents())
-    else if (type === RAPIER.ShapeType.Ball) shape.radius = collider.radius()
-    else if (type === RAPIER.ShapeType.Cylinder) Object.assign(shape, { halfHeight: collider.halfHeight(), radius: collider.radius() })
-    record.colliders.push({
-      body: bodyIndex.get(collider.parent()!.handle)!,
-      shape,
-      translation: vec(collider.translation()),
-      rotation: quat(collider.rotation()),
-      friction: collider.friction(),
-      restitution: collider.restitution(),
-      density: collider.density(),
-      sensor: collider.isSensor()
-    })
-  })
-  return record
-}
-
-/** What Rapier holds for the port's physics: v0.3 creates bodies in JSON order, then the player */
+/** What Rapier held of the same solids in v0.3, which made the bodies in JSON order, then the player */
 export function physicsRecordFromPort(physics: V0PhysicsBuild): PhysicsRecord {
   // Rapier stores 32-bit floats; v0.3 leaves damping, density and sensor at Rapier's defaults
   const f32 = (values: number[]) => values.map(Math.fround)
@@ -291,31 +257,7 @@ export interface LoaderRecord {
   physics: PhysicsRecord
 }
 
-const silentConsole = { log: () => {}, warn: () => {}, error: () => {} }
-
-/** v0.3's own loader on one config: the source of the golden snapshots */
-export async function recordV03(config: V0SceneConfig, maze: string, logs = silentConsole): Promise<LoaderRecord> {
-  const { RecordingRenderer, records } = rendererRecorder()
-  const THREEForNode = { ...THREE, TextureLoader: NodeTextureLoader, WebGLRenderer: RecordingRenderer }
-  const setup = await runV03Setup(structuredClone(config), {
-    THREE: THREEForNode, RAPIER, EXRLoader: NodeEXRLoader, FixedFollowCam, resolveAssetPath,
-    canvas: { value: SCENE_CANVAS }, window: WINDOW, console: logs
-  })
-  try {
-    return {
-      maze,
-      basePath: config._basePath ?? '',
-      window: [WINDOW.innerWidth, WINDOW.innerHeight],
-      scene: describeScene(setup.scene, setup.camera, { textureLabel }),
-      renderer: only(records),
-      physics: describeRapierWorld(setup.world)
-    }
-  } finally {
-    setup.world.free()
-  }
-}
-
-/** The port on the same config, in the same record format */
+/** What the loader makes of a config */
 export async function recordPort(config: V0SceneConfig, maze: string): Promise<LoaderRecord> {
   const { RecordingRenderer, records } = rendererRecorder()
   const build = await buildV0Scene(structuredClone(config), { aspect: WINDOW.innerWidth / WINDOW.innerHeight, loaders: nodeLoaders })
@@ -324,7 +266,7 @@ export async function recordPort(config: V0SceneConfig, maze: string): Promise<L
   createV0Renderer({ canvas, width: WINDOW.innerWidth, height: WINDOW.innerHeight, WebGLRenderer: RecordingRenderer })
   return {
     maze,
-    basePath: config._basePath ?? '',
+    basePath: String(config._basePath ?? ''),
     window: [WINDOW.innerWidth, WINDOW.innerHeight],
     scene: describeScene(build.scene, build.camera, { textureLabel }),
     renderer: only(records),
@@ -335,12 +277,6 @@ export async function recordPort(config: V0SceneConfig, maze: string): Promise<L
 function only<T>(items: T[]): T {
   if (items.length !== 1) throw new Error(`expected one renderer, found ${items.length}`)
   return items[0]
-}
-
-/** JSON as the golden files hold it: two-space indentation, arrays of plain values on one line */
-export function formatRecord(record: unknown) {
-  return JSON.stringify(record, null, 2)
-    .replace(/\[\s+([^[\]{}]*?)\s+\]/g, (_match, items: string) => `[${items.split(/,\s+/).join(', ')}]`) + '\n'
 }
 
 /** The record as it reads back from its JSON: -0 becomes 0, NaN and infinities become null */

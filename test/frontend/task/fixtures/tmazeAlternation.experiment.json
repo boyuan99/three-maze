@@ -1,0 +1,98 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.0",
+  "meta": {
+    "title": "T-maze rewarded alternation",
+    "description": "Reward when the chosen arm differs from the arm of the trial before; the first block (shaping) is rewarded in either arm. The example of the scene-format design (scene_dsl_agent.json, section 3) in format 1.0: merged actions, and no cue."
+  },
+  "units": { "length": "cm" },
+  "worlds": {
+    "tmaze": {
+      "fall": "none",
+      "materials": {
+        "floor": { "color": "#404040" },
+        "stem": { "color": "#808080" },
+        "leftArm": { "color": "#c0c0c0" },
+        "rightArm": { "color": "#202020" }
+      },
+      "objects": [
+        { "type": "box", "id": "stemFloor", "size": [12, 1, 150], "position": [0, -0.5, -75], "material": "floor" },
+        { "type": "box", "id": "armFloor", "size": [112, 1, 12], "position": [0, -0.5, -156], "material": "floor" },
+        { "type": "wall", "id": "stemStart", "from": [-7, 0.5], "to": [7, 0.5], "height": 12, "material": "stem" },
+        { "type": "wall", "id": "stemLeft", "from": [-6.5, 0], "to": [-6.5, -149], "height": 12, "material": "stem" },
+        { "type": "wall", "id": "stemRight", "from": [6.5, 0], "to": [6.5, -149], "height": 12, "material": "stem" },
+        { "type": "wall", "id": "leftNear", "from": [-57, -149.5], "to": [-6, -149.5], "height": 12, "material": "leftArm" },
+        { "type": "wall", "id": "rightNear", "from": [6, -149.5], "to": [57, -149.5], "height": 12, "material": "rightArm" },
+        { "type": "wall", "id": "leftFar", "from": [-57, -162.5], "to": [0, -162.5], "height": 12, "material": "leftArm" },
+        { "type": "wall", "id": "rightFar", "from": [0, -162.5], "to": [57, -162.5], "height": 12, "material": "rightArm" },
+        { "type": "wall", "id": "leftEnd", "from": [-56.5, -150], "to": [-56.5, -162], "height": 12, "material": "leftArm" },
+        { "type": "wall", "id": "rightEnd", "from": [56.5, -150], "to": [56.5, -162], "height": 12, "material": "rightArm" }
+      ],
+      "spawns": { "start": { "position": [0, 0, -5], "heading": 0 } },
+      "zones": {
+        "goalL": { "position": [-49.75, 6, -156], "size": [12.5, 12, 12] },
+        "goalR": { "position": [49.75, 6, -156], "size": [12.5, 12, 12] }
+      }
+    }
+  },
+  "initialWorld": "tmaze",
+  "task": {
+    "variables": {
+      "choice": { "enum": ["none", "left", "right"], "initial": "none", "resetEachTrial": true },
+      "lastChoice": { "enum": ["none", "left", "right"], "initial": "none" }
+    },
+    "guards": {
+      "isCorrect": {
+        "any": [
+          { "param": "rewardRule", "eq": "any" },
+          { "var": "lastChoice", "eq": "none" },
+          { "var": "lastChoice", "ne": { "var": "choice" } }
+        ]
+      }
+    },
+    "trials": {
+      "seed": 20261006,
+      "factors": { "itiDuration": { "uniform": [2, 4] } },
+      "blocks": [
+        { "id": "shaping", "trials": 10, "params": { "rewardRule": "any" } },
+        { "id": "alternation", "trials": 110, "params": { "rewardRule": "alternate" } }
+      ]
+    },
+    "stateMachine": {
+      "initial": "iti",
+      "states": {
+        "iti": {
+          "entry": [
+            { "trial": "start" },
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "iti", "duration": { "factor": "itiDuration" } } }
+          ],
+          "on": { "timer:iti": [{ "do": [{ "display": "on" }, { "freeze": false }], "goto": "run" }] }
+        },
+        "run": {
+          "entry": [{ "timer": { "start": "timeout", "duration": 60 } }],
+          "exit": [{ "timer": { "cancel": "timeout" } }],
+          "on": {
+            "enter:goalL": [{ "do": [{ "set": { "choice": "left" } }], "goto": "evaluate" }],
+            "enter:goalR": [{ "do": [{ "set": { "choice": "right" } }], "goto": "evaluate" }],
+            "timer:timeout": [{ "do": [{ "trial": { "end": "timeout" } }], "goto": "iti" }]
+          }
+        },
+        "evaluate": {
+          "always": [
+            { "if": "isCorrect", "do": [{ "reward": { "volumeUl": 4 } }, { "trial": { "end": "correct" } }], "goto": "consume" },
+            { "do": [{ "trial": { "end": "error" } }], "goto": "consume" }
+          ]
+        },
+        "consume": {
+          "entry": [{ "freeze": true }, { "timer": { "start": "consume", "duration": 2 } }],
+          "on": { "timer:consume": [{ "do": [{ "set": { "lastChoice": { "var": "choice" } } }], "goto": "iti" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["choice", "lastChoice", "outcome", "itiDuration"] }
+  }
+}

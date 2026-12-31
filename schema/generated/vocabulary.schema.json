@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Generated from schema/vocabulary.json by `npm run vocabulary` (tools/vocabulary/generate.ts); do not edit. The experiment schema refers to these definitions.",
+  "$comment": "Generated from schema/vocabulary.json by `npm run vocabulary` (tools/vocabulary/generate.ts); do not edit. The experiment schema has the same names; a test compares them.",
   "$defs": {
     "identifier": {
       "description": "Every name an author chooses (ADR-0005 F4).",
@@ -8,7 +8,7 @@
       "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
     },
     "action": {
-      "description": "Actions an experiment file of format 1.0 may use.",
+      "description": "Actions an experiment file may use; switchWorld from version 1.1.",
       "enum": [
         "reward",
         "teleport",
@@ -17,7 +17,8 @@
         "timer",
         "trial",
         "set",
-        "endSession"
+        "endSession",
+        "switchWorld"
       ]
     },
     "reservedAction": {
@@ -25,8 +26,7 @@
       "enum": [
         "setGain",
         "setCue",
-        "emit",
-        "switchWorld"
+        "emit"
       ]
     },
     "displayOperation": {
@@ -51,14 +51,14 @@
       ]
     },
     "event": {
-      "description": "A task event of format 1.0: <category>:<id>.",
+      "description": "A task event, <category>:<id>; world from version 1.1.",
       "type": "string",
-      "pattern": "^(?:enter|exit|timer):[A-Za-z][A-Za-z0-9_]*$"
+      "pattern": "^(?:(?:enter|exit|timer):[A-Za-z][A-Za-z0-9_]*|world:switched)$"
     },
     "reservedEvent": {
       "description": "A task event of a category reserved for later versions.",
       "type": "string",
-      "pattern": "^(?:input|message|world):"
+      "pattern": "^(?:input|message):"
     }
   }
 }

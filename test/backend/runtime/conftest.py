@@ -5,12 +5,15 @@ rig file's own data root.
 """
 import copy
 import json
+import re
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 
 import pytest
+
+from priority import HIGH, set_priority
 
 REPO = Path(__file__).resolve().parents[3]
 SIM_RIG = REPO / "rigs" / "sim.json"
@@ -46,6 +49,49 @@ def write_rig(tmp_path):
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         return path
     return write
+
+
+@pytest.fixture
+def fast_rig(sim_rig_data, write_rig):
+    """The simulated rig at 250 samples per second."""
+    sim_rig_data["devices"]["ball"]["periodUs"] = 4000
+    return write_rig(sim_rig_data)
+
+
+@pytest.fixture(scope="session")
+def page_quotes():
+    """page_quotes(message): docs/rig-file-v1.md quotes what this message says, in its table "When
+    something is wrong", so that whoever reads it there finds it here."""
+    page = (REPO / "docs" / "rig-file-v1.md").read_text(encoding="utf-8")
+    table = page.split("**When something is wrong**")[1].split("\n#")[0]
+    quotes = [text for text in re.findall(r"`([^`]+)`", table) if text.count(" ") > 3]
+
+    def quotes_it(message):
+        assert [text for text in quotes if text in message], message
+    return quotes_it
+
+
+@pytest.fixture
+def runtimes():
+    """runtimes(data_root, ...) starts the runtime's process (test_process.py, Runtime); each is
+    killed at the end if it still runs."""
+    from test_process import Runtime
+    started = []
+
+    def start(*args, **kwargs):
+        started.append(Runtime(*args, **kwargs))
+        return started[-1]
+    yield start
+    for runtime in started:
+        runtime.kill()
+
+
+@pytest.fixture
+def before_other_programs():
+    """For a test that keeps to real time."""
+    was = set_priority(HIGH)
+    yield
+    set_priority(was)
 
 
 @pytest.fixture

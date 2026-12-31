@@ -4,6 +4,7 @@ One SessionRecorder per session writes the tables and logs of the session folder
 (docs/data-format-v1.md):
 
     samples.tsv      one row per device sample, when the runtime receives it
+    licks.tsv        one row per lick edge, if the rig records licks
     pose.tsv         one row per pose of the motion worker
     events.jsonl     every non-stream event, in the order received (dispatch order)
     commands.jsonl   every command and ack, every output request and its outcome
@@ -13,11 +14,11 @@ One SessionRecorder per session writes the tables and logs of the session folder
 
 Every input method checks its input and turns it into lines on the caller's thread, raises
 RecordError for a value it cannot record (nothing of that call is written then), and hands the
-lines to the writer thread (writer.py), which flushes and fsyncs about once a second; none of them
-waits for the disk. A sample therefore gets its row as soon as the session receives it from the
-reader, whatever the motion worker or the renderer does: v0.3 wrote a row only when the renderer
-reported a pose, which is where its four data-logging defects and the stale first row came from
-(test/e2e/README.md, Known limits).
+lines to the session's writer thread (writer.py), which flushes and fsyncs about once a second;
+none of them waits for the disk. A sample therefore gets its row as soon as the session receives it
+from the reader, whatever the motion worker or the renderer does: v0.3 wrote a row only when the
+renderer reported a pose, which is where its four data-logging defects and the stale first row came
+from (test/e2e/README.md, Known limits).
 
 Input interface, and who calls it (the link protocol's messages are protocol/v1):
 
@@ -29,15 +30,17 @@ Input interface, and who calls it (the link protocol's messages are protocol/v1)
                                 gap) plus t_host_ns, the session clock at the read that completed
                                 its line (rule H1); a mapping, or an object with these attributes
                                 (such as the reader's DeviceSample, threemaze/core/records.py)
+    lick(e)                     the session, once per lick edge of the motion device: a DeviceEvent
+                                of kind lick (threemaze/core/records.py), or an object like it
     poses(data)                 the link server (DPR-06b): the data of a pose.batch message
-    motion_event(data)          the link server: the data of an event message; stale=True for an
-                                event of an old epoch (DPR-06b)
+    motion_event(data)          the link server: the data of an event message, of the motion core
+                                or of the task; stale=True for an event of an old epoch (DPR-06b)
     render_report(data)         the link server: the data of a render.report message (frames,
                                 long_tasks; ready and clock go to events.jsonl)
-    event(src, kind, ...)       anything else that happens: the task's trial_start and trial_end
-                                (TS-13, TS-14), runtime states and warnings, device events
-    command(record)             commands and acks (DPR-05b), reward requests and their outcomes
-                                (DPR-09)
+    event(src, kind, ...)       anything else that happens: runtime states and warnings, device
+                                events, what an operator asks for
+    command(record)             reward requests and their outcomes; the commands of code tasks and
+                                their acks (phase 2)
     close()                     once, when the session ends
 
 Every other method takes t_host_ns, the session clock when the input reached the runtime; without
@@ -50,29 +53,32 @@ import math
 import re
 import shutil
 import threading
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from ..core.clock import SessionClock
-from .formats import (COMMAND_KINDS, COMMANDS, COMMANDS_SPEC, EVENT_SOURCES, EVENTS, FRAMES,
-                      FRAMES_SPEC, LONG_TASKS, OUTCOMES, POSES, POSES_SPEC, SAMPLES,
-                      TIMING_CLASSES, TRIALS, TRIALS_SPEC, samples_spec)
-from .tables import RecordError, json_line
-from .trials import TrialTable
-from .writer import FLUSH_INTERVAL_S, FileWriter
+from .formats import (COMMAND_KINDS, COMMANDS, COMMANDS_SPEC, EVENT_SOURCES, EVENTS,
+                      FRAME_FLAG_COLUMNS, FRAMES, FRAMES_SPEC, LICKS, LICKS_SPEC, LONG_TASKS,
+                      OUTCOMES, POSES, POSES_SPEC, SAMPLES, TASK_EVENTS, TIMING_CLASSES, TRIALS,
+                      TRIALS_SPEC, samples_spec)
+from .statistics import MotionStatistics
+from .tables import RecordError, cell, json_line
+from .trials import TRIAL_EVENTS, TrialTable
+from .writer import CLOSE_TIMEOUT_S, FileWriter
 
 U32 = 1 << 32
 MAX_SEQ_WARNINGS = 10
 # Names, matched whole (fullmatch: Python's $ also matches before a final line end)
 _KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
-_OUTCOME_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,63}")
 _COMMAND_SOURCES = ("motion", "runtime", "device", "operator")
 _COMMAND_FIELDS = frozenset(COMMANDS_SPEC.names) - {"t_host_ns"}
 _COMMAND_INTS = ("cmd_id", "trial", "seq", "epoch", "t_dev_us", "apply_seq", "applied_seq",
                  "width_us")
 _STAMP = ("seq", "epoch", "t_dev_us", "world")
+_TRIAL_COLUMNS = {column.name: column for column in TRIALS_SPEC.columns}
 _SAMPLE_FIELDS = ("seq", "t_dev_us", "t_host_ns", "dt_us", "gap", "flags", "raw", "d")
+_LICK_FIELDS = ("seq", "t_dev_us", "t_host_ns", "channel", "level")
 _LONG_TASK_EXTRA = ("blocking_us", "render_start_us", "style_layout_start_us")
 
 # Free-disk preflight: a session is not armed unless the data root has room for an hour of its
@@ -81,8 +87,11 @@ _LONG_TASK_EXTRA = ("blocking_us", "render_start_us", "style_layout_start_us")
 # longer run, such as ADR-0003's phase-3 soak of 4 to 8 hours, can be checked before it starts.
 PREFLIGHT_HOURS = 1
 # Frame rate for the estimate, before the display is known: the experiment-data design measured
-# the frames table at 144 Hz (three-maze-notes design/experiment_data.json, section 6)
+# the frames table at 144 Hz (2026-10 design review)
 PREFLIGHT_FRAME_HZ = 144
+# The motion worker sends its poses with its heartbeat, every 20 ms, and before an event (link
+# protocol, B1 and P2): about this many batches a second
+POSE_BATCH_HZ = 50
 
 
 def _uint(name: str, value: Any, top: int | None = None) -> int:
@@ -126,39 +135,37 @@ def _as_mapping(record: Any, names: tuple[str, ...], where: str) -> Mapping[str,
 
 
 class SessionRecorder:
-    def __init__(self, folder: str | Path, *, n_axes: int, seq_source: str | None = None,
-                 clock=None, flush_interval_s: float = FLUSH_INTERVAL_S,
-                 on_error: Callable[[str, OSError], None] | None = None,
+    def __init__(self, files: FileWriter, *, n_axes: int, n_licks: int = 0,
+                 seq_source: str | None = None, clock=None,
                  on_ready: Callable[[Mapping[str, Any], int], None] | None = None):
-        """folder: the session folder (it exists, and none of the files does). n_axes: sensor axes
-        of the motion device (the columns of its calibration matrix). seq_source: "device" or
-        "host" (device protocol v1, section 7.2) to check each sample's seq against the previous
-        one and its gap, None not to check. on_error(file, exc): a write failed (writer thread).
-        on_ready(data, t_host_ns): a render.report ready arrived (for the session record)."""
+        """files: the writer of the session folder, in which none of the recorder's files exists
+        yet; close() closes it. n_axes: sensor axes of the motion device (the columns of its
+        calibration matrix). n_licks: its lick channels, 0 if the rig records none: then there is no
+        licks.tsv, as an empty one would say that the animal never licked. seq_source: "device" or
+        "host" (device protocol v1, section 7.2) to check each sample's seq against the previous one
+        and its gap, None not to check. on_ready(data, t_host_ns): a render.report ready arrived (for
+        the session record)."""
         if seq_source not in (None, "device", "host"):
             raise ValueError(f"seq_source {seq_source!r}: device, host or None")
-        self.folder = Path(folder)
-        self.samples_spec = samples_spec(n_axes)
-        self.n_axes = n_axes
+        self.files = files
+        self.samples_spec = samples_spec(n_axes, n_licks)
+        self.n_axes, self.n_licks = n_axes, n_licks
+        self._sample_fields = (*_SAMPLE_FIELDS, *(("licks",) if n_licks else ()))
         self.seq_source = seq_source
         self.seq_mismatches = 0
+        self.statistics = MotionStatistics()
         self._clock = clock if clock is not None else SessionClock()
         self._on_ready = on_ready
         self._last_seq: int | None = None
         self._lock = threading.Lock()      # orders events and commands with the trial table
         self._closed = False
         self._summary: dict[str, Any] | None = None
-        self._writer = FileWriter(self.folder, flush_interval_s=flush_interval_s,
-                                  on_error=on_error)
-        try:
-            for spec in (self.samples_spec, POSES_SPEC, FRAMES_SPEC, TRIALS_SPEC):
-                self._writer.create(spec.file, spec.header())
-            for name in (EVENTS, COMMANDS, LONG_TASKS):
-                self._writer.create(name)
-        except BaseException:
-            self._writer.close()
-            raise
-        self._trials = TrialTable(lambda line: self._writer.put(TRIALS, line))
+        for spec in (self.samples_spec, *([LICKS_SPEC] if n_licks else ()), POSES_SPEC, FRAMES_SPEC,
+                     TRIALS_SPEC):
+            files.create(spec.file, spec.header())
+        for name in (EVENTS, COMMANDS, LONG_TASKS):
+            files.create(name)
+        self._trials = TrialTable(lambda line: files.put(TRIALS, line))
 
     def _now(self, t_host_ns: int | None) -> int:
         if t_host_ns is None:
@@ -169,21 +176,22 @@ class SessionRecorder:
 
     def sample(self, s: Any) -> None:
         """One device sample, when it is received: seq, t_dev_us, t_host_ns, dt_us, gap, flags,
-        raw (n_axes counts) and d ([forward cm, left cm, dyaw rad]), as keys or attributes."""
-        seq, gap, line = self._sample_line(s)
-        self._check_seq(seq, gap)
-        self._writer.put(SAMPLES, line)
+        raw (n_axes counts), d ([forward cm, left cm, dyaw rad]) and, if the rig records licks, licks
+        (n_licks values), as keys or attributes."""
+        self.samples((s,))
 
     def samples(self, batch: Iterable[Any]) -> None:
         """Several samples, in order; if one cannot be recorded, none of them is."""
-        lines = [self._sample_line(s) for s in batch]
-        for seq, gap, line in lines:
+        for moved, line in [self._sample_line(s) for s in batch]:
+            seq, _, gap, _ = moved
             self._check_seq(seq, gap)
-            self._writer.put(SAMPLES, line)
+            self.files.put(SAMPLES, line)
+            self.statistics.sample(*moved)
 
-    def _sample_line(self, s: Any) -> tuple[int, int, str]:
+    def _sample_line(self, s: Any) -> tuple[tuple[int, int, int, Sequence[float]], str]:
+        """What the statistics take of it (seq, dt_us, gap, d), and its row."""
         where = "sample"
-        s = _as_mapping(s, _SAMPLE_FIELDS, where)
+        s = _as_mapping(s, self._sample_fields, where)
         seq = _uint("seq", _field(s, "seq", where), U32 - 1)
         gap = _uint("gap", _field(s, "gap", where), U32 - 1)
         raw = _field(s, "raw", where)
@@ -192,11 +200,14 @@ class SessionRecorder:
             raise RecordError(f"sample {seq}: raw needs {self.n_axes} counts, not {raw!r}")
         if not isinstance(d, (list, tuple)) or len(d) != 3:
             raise RecordError(f"sample {seq}: d needs 3 values, not {d!r}")
-        return seq, gap, self.samples_spec.row((
+        licks = _field(s, "licks", where) if self.n_licks else ()
+        if len(licks) != self.n_licks:
+            raise RecordError(f"sample {seq}: licks needs {self.n_licks} values, not {licks!r}")
+        dt_us = _uint("dt_us", _field(s, "dt_us", where))
+        return (seq, dt_us, gap, d), self.samples_spec.row((
             seq, _uint("t_dev_us", _field(s, "t_dev_us", where)),
-            _uint("t_host_ns", _field(s, "t_host_ns", where)),
-            _uint("dt_us", _field(s, "dt_us", where)), gap,
-            _uint("flags", _field(s, "flags", where), 0xFFFF), *raw, *d))
+            _uint("t_host_ns", _field(s, "t_host_ns", where)), dt_us, gap,
+            _uint("flags", _field(s, "flags", where), 0xFFFF), *raw, *d, *licks))
 
     def _check_seq(self, seq: int, gap: int) -> None:
         """Each accepted sample once and in order (device protocol v1, H3 and H4): a seq that does
@@ -217,14 +228,30 @@ class SessionRecorder:
                     "code": "sample_seq", "seq": seq, "expected_seq": expected, "gap": gap,
                     "message": "a sample does not follow the previous one and its gap"})
 
+    # --- licks.tsv -------------------------------------------------------------------------------
+
+    def lick(self, e: Any) -> None:
+        """One lick edge, when it is received: seq (None if no sample followed it), t_dev_us,
+        t_host_ns, channel and level (1 onset, 0 offset), as keys or attributes."""
+        where = "lick"
+        e = _as_mapping(e, _LICK_FIELDS, where)
+        channel, level = (_field(e, name, where) for name in ("channel", "level"))
+        if _uint("channel", channel) >= self.n_licks:
+            raise RecordError(f"lick channel {channel}: the device has {self.n_licks}")
+        self.files.put(LICKS, LICKS_SPEC.row((
+            _opt_uint("seq", _field(e, "seq", where), U32 - 1),
+            _uint("t_dev_us", _field(e, "t_dev_us", where)),
+            _uint("t_host_ns", _field(e, "t_host_ns", where)), channel, bool(_uint("level", level, 1)))))
+
     # --- pose.tsv --------------------------------------------------------------------------------
 
     def poses(self, data: Mapping[str, Any], t_host_ns: int | None = None) -> int:
-        """A pose.batch message's data ({world, poses}); returns the rows written."""
+        """A pose.batch message's data ({world, poses}); returns how many poses got a row: all of
+        them, unless pose.tsv can no longer be written."""
         t = self._now(t_host_ns)
         world = _field(data, "world", "pose.batch")
-        lines = []
-        for p in _items(data, "poses", "pose.batch"):
+        lines, poses = [], _items(data, "poses", "pose.batch")
+        for p in poses:
             where = "pose"
             lines.append(POSES_SPEC.row((
                 _uint("seq", _field(p, "seq", where), U32 - 1),
@@ -233,9 +260,9 @@ class SessionRecorder:
                 _field(p, "x", where), _field(p, "feet_y", where), _field(p, "z", where),
                 _field(p, "yaw", where), _field(p, "contact", where),
                 _field(p, "airborne", where), world, t)))
-        for line in lines:
-            self._writer.put(POSES, line)
-        return len(lines)
+        for p in poses:
+            self.statistics.pose(p["seq"], p["epoch"], p["x"], p["z"], p["contact"])
+        return sum([self.files.put(POSES, line) for line in lines])
 
     # --- events.jsonl ----------------------------------------------------------------------------
 
@@ -243,8 +270,10 @@ class SessionRecorder:
               seq: int | None = None, epoch: int | None = None, t_dev_us: int | None = None,
               world: str | None = None, stale: bool = False, t_host_ns: int | None = None) -> None:
         """One event. The stamp (seq, epoch, t_dev_us, world) is that of the sample it belongs
-        to, when it has one; data holds its other fields. Events of kind trial_start and trial_end
-        need the stamp and data.trial (an integer), trial_end also data.outcome (a name)."""
+        to, when it has one; data holds its other fields. The events that trials.tsv is built from
+        need the stamp: trial_start and trial_end also data.trial (an integer) and, for a planned
+        trial, data.block; trial_end also data.outcome (a name, or None) and, if the experiment
+        records something of every trial, data.values; world_switch data.to."""
         if src not in EVENT_SOURCES:
             raise RecordError(f"event source {src!r}: one of {', '.join(EVENT_SOURCES)}")
         if not isinstance(kind, str) or not _KIND.fullmatch(kind):
@@ -263,56 +292,65 @@ class SessionRecorder:
             if not isinstance(data, Mapping):
                 raise RecordError(f"event data: {type(data).__name__} is not an object")
             record["data"] = dict(data)
-        if kind in ("trial_start", "trial_end"):
+        if kind in TRIAL_EVENTS:
             self._check_trial_event(record)
         line = json_line(record)
         with self._lock:
-            self._writer.put(EVENTS, line)
+            self.files.put(EVENTS, line)
             self._trials.event(record)
 
     @staticmethod
     def _check_trial_event(record: Mapping[str, Any]) -> None:
+        """What goes into trials.tsv is checked now: its rows are written later, when the caller
+        could not be told any more."""
         kind = record["kind"]
-        missing = [name for name in ("seq", "epoch", "t_dev_us") if name not in record]
+        missing = [name for name in _STAMP if name not in record]
         if missing:
             raise RecordError(f"{kind}: needs the stamp of its sample (no {', '.join(missing)})")
         data = record.get("data") or {}
-        _uint(f"{kind} data.trial", data.get("trial"))
+        if kind == "world_switch":
+            cells = {"world": data.get("to")}
+        else:
+            _uint(f"{kind} data.trial", data.get("trial"))
+            cells = {"world": record["world"], "block": data.get("block")}
         if kind == "trial_end":
-            outcome = data.get("outcome")
-            if not isinstance(outcome, str) or not _OUTCOME_NAME.fullmatch(outcome):
-                raise RecordError(f"trial_end data.outcome {outcome!r}: a name from the"
-                                  " experiment file (letters, digits and _)")
+            cells.update(outcome=_field(data, "outcome", kind), values=data.get("values", {}))
+        for name, value in cells.items():
+            cell(_TRIAL_COLUMNS[name], value)
 
     def motion_event(self, data: Mapping[str, Any], t_host_ns: int | None = None, *,
                      stale: bool = False) -> None:
-        """An event message's data from the motion worker: kind, its stamp, its own fields."""
+        """An event message's data from the motion worker, which runs the motion core and the task:
+        kind, its stamp, its own fields."""
         if not isinstance(data, Mapping):
             raise RecordError(f"event: {type(data).__name__} is not an object")
+        kind = _field(data, "kind", "event")
         rest = {k: v for k, v in data.items() if k != "kind" and k not in _STAMP}
-        self.event("motion", _field(data, "kind", "event"), data=rest, seq=data.get("seq"),
-                   epoch=data.get("epoch"), t_dev_us=data.get("t_dev_us"), world=data.get("world"),
-                   stale=stale, t_host_ns=t_host_ns)
+        self.event("task" if kind in TASK_EVENTS else "motion", kind, data=rest,
+                   seq=data.get("seq"), epoch=data.get("epoch"), t_dev_us=data.get("t_dev_us"),
+                   world=data.get("world"), stale=stale, t_host_ns=t_host_ns)
 
     # --- render reports: frames.tsv, longtasks.jsonl, events.jsonl -------------------------------
 
-    def render_report(self, data: Mapping[str, Any], t_host_ns: int | None = None) -> None:
-        """A render.report message's data. frames and long_tasks go to their files; every other
-        kind (ready, clock, or one a later minor version adds) goes to events.jsonl, src render."""
+    def render_report(self, data: Mapping[str, Any], t_host_ns: int | None = None) -> int:
+        """A render.report message's data; returns how many frames got a row, as poses() does.
+        frames and long_tasks go to their files; every other kind (ready, clock, or one a later
+        minor version adds) goes to events.jsonl, src render."""
         t = self._now(t_host_ns)
         kind = _field(data, "kind", "render.report")
         origin = _uint("time_origin_us", _field(data, "time_origin_us", "render.report"))
         if kind == "frames":
-            self._frames(data, origin, t)
-        elif kind == "long_tasks":
+            return self._frames(data, origin, t)
+        if kind == "long_tasks":
             self._long_tasks(data, origin, t)
         else:
             self.event("render", kind, data={k: v for k, v in data.items() if k != "kind"},
                        t_host_ns=t)
             if kind == "ready" and self._on_ready is not None:
                 self._on_ready(data, t)
+        return 0
 
-    def _frames(self, data: Mapping[str, Any], origin: int, t: int) -> None:
+    def _frames(self, data: Mapping[str, Any], origin: int, t: int) -> int:
         world = _field(data, "world", "render.report frames")
         lines = []
         for f in _items(data, "frames", "render.report frames"):
@@ -327,9 +365,9 @@ class SessionRecorder:
                 _opt_uint("seq", f.get("seq"), U32 - 1),
                 _opt_uint("seq_next", f.get("seq_next"), U32 - 1),
                 _opt_uint("t_dev_us", f.get("t_dev_us")), flags,
-                *(bool(flags >> bit & 1) for bit in range(5)), world, origin, t)))
-        for line in lines:
-            self._writer.put(FRAMES, line)
+                *(bool(flags >> bit & 1) for bit in range(len(FRAME_FLAG_COLUMNS))), world, origin,
+                t)))
+        return sum([self.files.put(FRAMES, line) for line in lines])
 
     def _long_tasks(self, data: Mapping[str, Any], origin: int, t: int) -> None:
         lines = []
@@ -349,15 +387,16 @@ class SessionRecorder:
                 raise RecordError(f"long task entry {entry['type']!r} is not a name")
             lines.append(json_line(entry))
         for line in lines:
-            self._writer.put(LONG_TASKS, line)
+            self.files.put(LONG_TASKS, line)
 
     # --- commands.jsonl --------------------------------------------------------------------------
 
     def command(self, record: Mapping[str, Any], t_host_ns: int | None = None) -> None:
         """One command, ack, output request or outcome, with the fields of docs/data-format-v1.md,
-        section 6: src, kind and cmd_id always; a reward request also action "reward" and
-        width_us; an outcome also outcome. Record a request before sending it, so that its outcome
-        never comes first (trials.tsv matches an outcome to a request recorded before it)."""
+        section 6: src, kind and cmd_id always; a reward request also action "reward" and width_us
+        or, for a volume, data.volume_ul (data.duration_ms if only the task knows how long); an
+        outcome also outcome. Record a request before sending it, so that its outcome never comes
+        first (trials.tsv matches an outcome to a request recorded before it)."""
         if not isinstance(record, Mapping):
             raise RecordError(f"command: {type(record).__name__} is not an object")
         unknown = sorted(set(record) - _COMMAND_FIELDS)
@@ -378,40 +417,48 @@ class SessionRecorder:
             raise RecordError(f"outcome {record.get('outcome')!r}: one of {', '.join(OUTCOMES)}")
         if "timing" in record and record["timing"] not in TIMING_CLASSES:
             raise RecordError(f"timing {record['timing']!r}: one of {', '.join(TIMING_CLASSES)}")
-        if kind == "request" and record.get("action") == "reward" and "width_us" not in record:
-            raise RecordError("reward request: no width_us (the commanded pulse width)")
+        if (kind == "request" and record.get("action") == "reward" and "width_us" not in record
+                and not {"volume_ul", "duration_ms"} & set(record.get("data") or ())):
+            raise RecordError("reward request: no width_us (the commanded pulse width), nor a"
+                              " data.volume_ul or data.duration_ms")
         out: dict[str, Any] = {"t_host_ns": self._now(t_host_ns)}
         out.update((name, record[name]) for name in COMMANDS_SPEC.names if name in record)
         line = json_line(out)
         with self._lock:
-            self._writer.put(COMMANDS, line)
+            self.files.put(COMMANDS, line)
             self._trials.command(out)
+
+    # --- counts ----------------------------------------------------------------------------------
+
+    def counts(self) -> dict[str, int]:
+        """Trials ended, reward requests and done outcomes recorded so far (the control window's
+        telemetry, plan item DPR-20; trials.tsv has the details). Any thread."""
+        with self._lock:
+            table = self._trials
+            return {"trials": table.trials_ended, "rewards_commanded": table.rewards_requested,
+                    "rewards_acknowledged": table.rewards_done}
 
     # --- the end ---------------------------------------------------------------------------------
 
-    @property
-    def errors(self) -> list[str]:
-        return list(self._writer.errors)
-
-    def close(self, timeout_s: float | None = 10.0) -> dict[str, Any]:
-        """Write the remaining trial rows, then every waiting line; flush, fsync and close every
-        file. Returns what the session record keeps about the recording. Idempotent."""
+    def close(self, timeout_s: float | None = CLOSE_TIMEOUT_S) -> dict[str, Any]:
+        """Write the remaining trial rows, then every waiting line of every file of the session
+        folder; flush, fsync and close them. Returns what the session record keeps about the
+        recording. Idempotent."""
         with self._lock:
             if not self._closed:
                 self._closed = True
                 self._trials.close()
-        finished = self._writer.close(timeout_s)
+        files = self.files
+        finished = files.close(timeout_s)
         if self._summary is None:
-            files = {name: {"rows": self._writer.lines(name), "dropped": self._writer.dropped(name)}
-                     for name in self._writer.names}
             self._summary = {
-                "flush_interval_s": self._writer.flush_interval_s,
-                "files": files,
-                "late": self._writer.late,
+                "flush_interval_s": files.flush_interval_s,
+                "files": files.counts(),
+                "late": files.late,
                 "seq_mismatches": self.seq_mismatches,
                 "rewards_outside_trials": self._trials.rewards_outside_trials,
                 "trial_warnings": self._trials.warning_count,
-                "errors": self.errors if finished else self.errors + ["writer did not finish"],
+                "errors": files.errors + ([] if finished else ["writer did not finish"]),
             }
         return self._summary
 
@@ -425,25 +472,30 @@ def _row_bytes(line: str) -> int:
 def estimate_bytes_per_hour(*, period_us: int, n_axes: int,
                             frame_hz: float = PREFLIGHT_FRAME_HZ) -> int:
     """Bytes a session writes per hour, estimated from rows of the session's own formats: per
-    sample a samples.tsv row, a pose.tsv row and a raw-line log line, per frame a frames.tsv row.
-    The rows hold long values of a long session: a seq of 8 digits (8 hours at 1,000 samples per
-    second), device times of 11 digits, session-clock times of 16 digits (perf_counter_ns some days
-    after boot), counts of 4 characters and running totals of 11, and floats of 20 characters,
-    such as -0.24430000000000002 (-7 counts times the cm per count of rigs/sim.json). Events,
-    commands and trials add little and are not counted."""
+    sample a samples.tsv row, a pose.tsv row and a raw-line log line, per frame a frames.tsv row,
+    and in link.jsonl a line per message that poses or frames came in. The rows hold long values of
+    a long session: a seq of 8 digits (8 hours at 1,000 samples per second), device times of 11
+    digits, session-clock times of 16 digits (perf_counter_ns some days after boot), counts of 4
+    characters and running totals of 11, and floats of 20 characters, such as -0.24430000000000002
+    (-7 counts times the cm per count of rigs/sim.json). Events, commands and trials add little and
+    are not counted."""
     seq, t_us, t_ns, count, total = 28_800_000, 10 ** 10, 10 ** 15, -123, -2147483648
-    value = -0.24430000000000002
+    value, world = -0.24430000000000002, "w" * 16
     sample = samples_spec(n_axes).row((seq, t_us, t_ns, period_us, 0, 0, *[count] * n_axes,
                                        value, value, value))
-    pose = POSES_SPEC.row((seq, 99, t_us, value, value, value, value, False, False, "w" * 16,
-                           t_ns))
+    pose = POSES_SPEC.row((seq, 99, t_us, value, value, value, value, False, False, world, t_ns))
     raw_line = (f"{t_ns}\tS,{seq},{t_us % (1 << 32)},{period_us},0,"
                 + ",".join([str(total)] * n_axes) + "*FF\n")
-    frame = FRAMES_SPEC.row((10 ** 6, t_us, t_us, t_us, 99, seq, seq, t_us, 0, False, False,
-                             False, False, False, "w" * 16, t_ns, t_ns))
-    per_sample = _row_bytes(sample) + _row_bytes(pose) + _row_bytes(raw_line)
-    samples_per_hour = 3600e6 / period_us
-    return math.ceil(per_sample * samples_per_hour + _row_bytes(frame) * frame_hz * 3600)
+    frame = FRAMES_SPEC.row((10 ** 6, t_us, t_us, t_us, 99, seq, seq, t_us, 0,
+                             *[False] * len(FRAME_FLAG_COLUMNS), world, t_ns, t_ns))
+    link_batch = json_line({"t_ns": t_ns, "event": "render.report", "client": "motion-10",
+                            "t": t_us, "frames": 144, "first_frame": 10 ** 6,
+                            "last_frame": 10 ** 6})
+    samples = 3600e6 / period_us
+    frames = 3600 * frame_hz
+    batches = min(samples, 3600 * POSE_BATCH_HZ) + 3600   # and a report of frames every second
+    return math.ceil(samples * sum(map(_row_bytes, (sample, pose, raw_line)))
+                     + frames * _row_bytes(frame) + batches * _row_bytes(link_batch))
 
 
 class PreflightError(RecordError):

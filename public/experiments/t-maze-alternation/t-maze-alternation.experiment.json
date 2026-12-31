@@ -1,0 +1,197 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "T-maze, delayed alternation",
+    "description": "The mouse runs up the stem and turns to the side it did not choose last; only there is the reward. A classic test of spatial working memory. After ten easy trials the delay before each run grows from 2 to 5 to 10 seconds. A wrong choice costs three times the delay and is asked again until it is right; such trials are marked."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "maze": {
+      "fall": "none",
+      "environment": { "background": "#8f939b", "skybox": { "image": "assets/overcast.exr" } },
+      "textures": {
+        "levelStripes12cm": { "image": "assets/stripes-h-12cm-10pct-b9b5ab-75726b.png", "period": [12, 12] },
+        "dots3cm": { "image": "assets/dots-3cm-42pct-every-20cm-seed-4-d6d2c8-3c3b38.png", "period": [20, 20] },
+        "levelStripes4cm": { "image": "assets/stripes-h-4cm-42pct-d6d2c8-3c3b38.png", "period": [4, 4] },
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-6d6a64-858179.png", "period": [20, 20] }
+      },
+      "materials": {
+        "stemWalls": { "texture": "levelStripes12cm" },
+        "leftArmWalls": { "texture": "dots3cm" },
+        "rightArmWalls": { "texture": "levelStripes4cm" },
+        "goalWalls": { "color": "#2f5f8f" },
+        "plainWalls": { "color": "#b4b0a6" },
+        "floor": { "texture": "dots7mm" }
+      },
+      "objects": [
+        {
+          "type": "group", "id": "floors",
+          "children": [
+            { "type": "box", "id": "stemFloor", "size": [14, 1, 100], "position": [0, -0.5, 57], "material": "floor" },
+            { "type": "box", "id": "armsFloor", "size": [98, 1, 14], "position": [0, -0.5, 0], "material": "floor" }
+          ]
+        },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-6.5, 106], "to": [-6.5, 7], "height": 12,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [6.5, 6], "to": [6.5, 107], "height": 12,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [6, 106.5], "to": [-7, 106.5], "height": 12,
+              "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftArm",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-6, 6.5], "to": [-49, 6.5],
+              "height": 12, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-48, -6.5], "to": [0, -6.5],
+              "height": 12, "material": "leftArmWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmEnd", "from": [-48.5, 6], "to": [-48.5, -7],
+              "height": 12, "material": "goalWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightArm",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [0, -6.5], "to": [49, -6.5],
+              "height": 12, "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [48, 6.5], "to": [7, 6.5], "height": 12,
+              "material": "rightArmWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmEnd", "from": [48.5, -6], "to": [48.5, 7],
+              "height": 12, "material": "goalWalls"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 101], "heading": 0 } },
+      "zones": {
+        "goalLeft": { "position": [-42, 6, 0], "size": [12, 12, 12] },
+        "goalRight": { "position": [42, 6, 0], "size": [12, 12, 12] }
+      }
+    }
+  },
+  "initialWorld": "maze",
+  "task": {
+    "variables": {
+      "choice": { "enum": ["none", "left", "right"], "initial": "none", "resetEachTrial": true },
+      "rewardedSide": { "enum": ["either", "left", "right"], "initial": "either" },
+      "correction": { "initial": false },
+      "rewardMs": {
+        "initial": 60,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": {
+      "free": {
+        "any": [{ "param": "rule", "eq": "either" }, { "var": "rewardedSide", "eq": "either" }]
+      },
+      "correct": { "any": ["free", { "var": "choice", "eq": { "var": "rewardedSide" } }] },
+      "choseLeft": { "var": "choice", "eq": "left" }
+    },
+    "trials": {
+      "blocks": [
+        { "id": "shaping", "trials": 10, "params": { "rule": "either", "delay": 2, "timeOut": 6 } },
+        {
+          "id": "delay2", "trials": 40,
+          "params": { "rule": "alternate", "delay": 2, "timeOut": 6 }
+        },
+        {
+          "id": "delay5", "trials": 40,
+          "params": { "rule": "alternate", "delay": 5, "timeOut": 15 }
+        },
+        {
+          "id": "delay10", "trials": 40,
+          "params": { "rule": "alternate", "delay": 10, "timeOut": 30 }
+        }
+      ]
+    },
+    "stateMachine": {
+      "initial": "choose",
+      "states": {
+        "choose": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:goalLeft": [{ "do": [{ "set": { "choice": "left" } }], "goto": "judge" }],
+            "enter:goalRight": [{ "do": [{ "set": { "choice": "right" } }], "goto": "judge" }]
+          }
+        },
+        "judge": {
+          "always": [
+            {
+              "if": { "all": ["correct", "choseLeft"] },
+              "do": [
+                { "reward": { "durationMs": { "var": "rewardMs" } } },
+                { "trial": { "end": "correct" } },
+                { "set": { "rewardedSide": "right", "correction": false } }
+              ],
+              "goto": "delay"
+            },
+            {
+              "if": "correct",
+              "do": [
+                { "reward": { "durationMs": { "var": "rewardMs" } } },
+                { "trial": { "end": "correct" } },
+                { "set": { "rewardedSide": "left", "correction": false } }
+              ],
+              "goto": "delay"
+            },
+            {
+              "do": [{ "trial": { "end": "error" } }, { "set": { "correction": true } }],
+              "goto": "timeOut"
+            }
+          ]
+        },
+        "delay": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": { "param": "delay" } } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "do": [{ "display": "on" }, { "freeze": false }], "goto": "choose" }
+            ]
+          }
+        },
+        "timeOut": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": { "param": "timeOut" } } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "do": [{ "display": "on" }, { "freeze": false }], "goto": "choose" }
+            ]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 5400 },
+    "record": { "perTrial": ["choice", "rewardedSide", "correction", "rule", "delay"] }
+  }
+}

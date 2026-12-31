@@ -1,0 +1,272 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://three-maze.example/link/v1/command.schema.json",
+  "title": "CommandMessage",
+  "description": "Monitor to runtime, and runtime to the motion client: a request to do one action for an operator (SPEC.md section 13). The answer is ack, or error with code refused or no_answer.",
+  "type": "object",
+  "required": ["type", "t", "id", "data"],
+  "properties": {
+    "type": { "const": "command" },
+    "t": { "$ref": "common.schema.json#/$defs/message_time" },
+    "id": { "$ref": "common.schema.json#/$defs/request_id" },
+    "data": { "$ref": "#/$defs/data" }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "data": {
+      "title": "CommandData",
+      "type": "object",
+      "required": ["action"],
+      "properties": {
+        "action": { "$ref": "#/$defs/action" },
+        "apply_seq": {
+          "description": "Do it as soon as this sample has been applied. Without it, and for a sample that is past: now, after the last one applied.",
+          "$ref": "common.schema.json#/$defs/seq"
+        },
+        "trial": {
+          "description": "The trial that had started last when the operator asked (telemetry.task.trial of session.state), or 0 if none had. If another one has started when it is to be done, it is refused.",
+          "$ref": "common.schema.json#/$defs/count"
+        }
+      },
+      "additionalProperties": false
+    },
+    "action": {
+      "title": "OperatorAction",
+      "description": "One action: an object with exactly one key, its name. note, mark and prime are the rig runtime's own, and so are drive and walker, which only a rehearsal takes (SPEC.md, Rehearsal); press is for the buttons that an experiment offers; the others are the actions of an experiment file, format 1.1, written as there (schema/experiment-v1.schema.json).",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "note": {
+          "description": "Writes a remark of the operator into the session's log.",
+          "type": "object",
+          "required": ["text"],
+          "properties": { "text": { "$ref": "#/$defs/remark" } },
+          "additionalProperties": false
+        },
+        "mark": {
+          "description": "Marks this moment in the session's log, with a name for marks of one kind if there are several.",
+          "type": "object",
+          "properties": { "label": { "$ref": "common.schema.json#/$defs/id" } },
+          "additionalProperties": false
+        },
+        "endSession": {
+          "description": "Ends the session.",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "reward": {
+          "description": "Gives one reward: for how many milliseconds the valve is to be open, or how many microlitres are to be given.",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["durationMs"],
+              "properties": { "durationMs": { "$ref": "#/$defs/amount" } },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["volumeUl"],
+              "properties": { "volumeUl": { "$ref": "#/$defs/amount" } },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "prime": {
+          "description": "Opens the valve for so many milliseconds to flush its line. It is no reward.",
+          "type": "object",
+          "required": ["durationMs"],
+          "properties": { "durationMs": { "type": "number", "exclusiveMinimum": 0 } },
+          "additionalProperties": false
+        },
+        "drive": {
+          "description": "In a rehearsal: rolls the ball for the next 0.5 s, in parts of full speed. All of them 0: it stops.",
+          "type": "object",
+          "required": ["forward", "left", "turn"],
+          "properties": {
+            "forward": { "$ref": "common.schema.json#/$defs/part" },
+            "left": { "$ref": "common.schema.json#/$defs/part" },
+            "turn": { "$ref": "common.schema.json#/$defs/part" }
+          },
+          "additionalProperties": false
+        },
+        "walker": {
+          "description": "In a rehearsal: lets the walker roll the ball, or stops it.",
+          "type": "object",
+          "required": ["on"],
+          "properties": { "on": { "type": "boolean" } },
+          "additionalProperties": false
+        },
+        "press": {
+          "description": "Presses the button of this name, which the experiment offers (its task.buttons): the task does what the file says for it.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "teleport": {
+          "description": "Puts the agent on the spawn of this name, in the world it is in.",
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "freeze": {
+          "description": "true: the animal's running no longer moves the agent. false: it does again, unless the task holds it too.",
+          "type": "boolean"
+        },
+        "display": {
+          "description": "blank: the screen is black. on: it shows the world again, unless the task blanks it too.",
+          "enum": ["blank", "on"]
+        },
+        "set": {
+          "description": "Sets variables of the task, or adds to numbers: up to 32 at once.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 32,
+          "propertyNames": { "$ref": "common.schema.json#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/assigned" }
+        },
+        "trial": {
+          "description": "Starts the next trial, or ends the open one with an outcome.",
+          "anyOf": [
+            { "const": "start" },
+            {
+              "type": "object",
+              "required": ["end"],
+              "properties": { "end": { "$ref": "common.schema.json#/$defs/id" } },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "timer": {
+          "description": "Starts a timer of the task for a number of seconds or milliseconds, or stops one.",
+          "anyOf": [
+            {
+              "type": "object",
+              "required": ["start", "duration"],
+              "properties": {
+                "start": { "$ref": "common.schema.json#/$defs/id" },
+                "duration": {
+                  "anyOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/$defs/source" }]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["start", "durationMs"],
+              "properties": {
+                "start": { "$ref": "common.schema.json#/$defs/id" },
+                "durationMs": {
+                  "anyOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/$defs/source" }]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["cancel"],
+              "properties": { "cancel": { "$ref": "common.schema.json#/$defs/id" } },
+              "additionalProperties": false
+            }
+          ]
+        },
+        "switchWorld": {
+          "description": "Puts the agent into another world, at once on its spawn start or as the object says. keep pose: it stays where it is, if it has room there.",
+          "anyOf": [
+            { "$ref": "common.schema.json#/$defs/id" },
+            {
+              "type": "object",
+              "required": ["world"],
+              "properties": {
+                "world": {
+                  "anyOf": [
+                    { "$ref": "common.schema.json#/$defs/id" },
+                    { "$ref": "#/$defs/source" }
+                  ]
+                },
+                "keep": { "enum": ["none", "pose"] },
+                "spawn": { "$ref": "common.schema.json#/$defs/id" },
+                "transition": { "$ref": "#/$defs/transition" }
+              },
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "remark": {
+      "title": "Remark",
+      "description": "What a person writes for whoever reads the log: one line of up to 500 characters of any kind, slashes and quotes among them, but no control character (U+0000 to U+001F, U+007F to U+009F) and no line or paragraph separator (U+2028, U+2029).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*(?![\\s\\S])"
+    },
+    "source": {
+      "title": "ValueSource",
+      "description": "Where the motion client is to read a value: a variable of the task, a parameter, or a factor of the trial.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["var"],
+          "properties": { "var": { "$ref": "common.schema.json#/$defs/id" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["param"],
+          "properties": { "param": { "$ref": "common.schema.json#/$defs/id" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["factor"],
+          "properties": { "factor": { "$ref": "common.schema.json#/$defs/id" } },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "amount": {
+      "anyOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/$defs/source" }]
+    },
+    "assigned": {
+      "title": "AssignedValue",
+      "description": "The new value of a variable, or what is added to it. A text is one that the protocol can carry (Text), or empty.",
+      "anyOf": [
+        { "$ref": "common.schema.json#/$defs/text" },
+        { "const": "" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/source" },
+        {
+          "type": "object",
+          "required": ["add"],
+          "properties": {
+            "add": { "anyOf": [{ "type": "number" }, { "$ref": "#/$defs/source" }] }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "transition": {
+      "title": "SwitchTransition",
+      "description": "What is seen of the switch: a cut, or one colour (blank) or a fade through it that lasts for some seconds.",
+      "anyOf": [
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": { "type": { "const": "cut" } },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["type", "duration"],
+          "properties": {
+            "type": { "enum": ["blank", "fade"] },
+            "duration": { "type": "number", "exclusiveMinimum": 0 },
+            "color": { "$ref": "common.schema.json#/$defs/color" },
+            "motion": { "enum": ["freeze", "continue"] }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

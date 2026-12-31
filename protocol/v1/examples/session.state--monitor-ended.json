@@ -1,0 +1,46 @@
+{
+  "type": "session.state",
+  "t": 523997410,
+  "data": {
+    "state": "aborted",
+    "session": "2026-10-23T14-03-11Z_m12",
+    "experiment": "linear_track",
+    "reason": "the scene has gone without a word, as when its window crashes (close code 1006)",
+    "telemetry": {
+      "samples": 2901,
+      "trials": 4,
+      "valve": { "available": true, "open": false, "may_be_open": true }
+    },
+    "states": [
+      { "state": "configured", "t_us": 510002230 },
+      { "state": "armed", "t_us": 510914700 },
+      { "state": "running", "t_us": 518020110 },
+      { "state": "stopping", "t_us": 523995040, "reason": "the scene has gone without a word, as when its window crashes (close code 1006)" },
+      { "state": "aborted", "t_us": 523997400, "reason": "the scene has gone without a word, as when its window crashes (close code 1006)" }
+    ],
+    "ended_by": "scene",
+    "scene": "gone",
+    "events": [
+      {
+        "n": 41,
+        "t_us": 523995020,
+        "trial": 4,
+        "event": {
+          "kind": "output",
+          "seq": 2901,
+          "epoch": 0,
+          "t_dev_us": 12604000,
+          "world": "hallway",
+          "source": "task",
+          "trial": 4,
+          "cmd_id": 9,
+          "action": "reward",
+          "outcome": "unresolved",
+          "width_us": null,
+          "commanded_us": 70000,
+          "reason": "The valve has not said whether it closed."
+        }
+      }
+    ]
+  }
+}

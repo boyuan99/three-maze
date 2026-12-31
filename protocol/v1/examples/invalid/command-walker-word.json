@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 1,
+  "id": "c1",
+  "data": { "action": { "walker": { "on": "yes" } } }
+}

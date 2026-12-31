@@ -111,3 +111,53 @@ def test_backend_with_unwatched_stdin_keeps_running(parent_pipe, stdin, start_ba
     assert "Shutdown requested" not in backend.log
     if parent_pipe:
         assert "stdin is not a pipe; not watching it" in backend.log
+
+
+def test_an_option_is_refused(repo_root):
+    """The backend has none. It must not start as if it had understood one."""
+    result = subprocess.run([sys.executable, "-m", "backend.src.main", "--replay"], cwd=repo_root,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 2
+    assert "unrecognized arguments: --replay" in result.stderr
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the priority classes of Windows")
+def test_windows_runs_the_backend_before_ordinary_programs(repo_root):
+    """Its event loop ends the pulses of the valve, on a busy PC too."""
+    code = """
+import asyncio, ctypes
+from backend.src import main
+
+kernel32 = ctypes.WinDLL("kernel32")
+kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+kernel32.GetPriorityClass.argtypes = [ctypes.c_void_p]
+
+def in_the_place_of_the_server(serving):
+    serving.close()
+    print("priority class:", kernel32.GetPriorityClass(kernel32.GetCurrentProcess()))
+
+asyncio.run = in_the_place_of_the_server
+main.main()
+"""
+    result = subprocess.run([sys.executable, "-c", code], cwd=repo_root, capture_output=True, text=True, timeout=30)
+    ABOVE_NORMAL_PRIORITY_CLASS = 0x8000
+    assert f"priority class: {ABOVE_NORMAL_PRIORITY_CLASS}" in result.stdout.splitlines(), result.stdout + result.stderr
+
+
+def test_the_daq_library_is_loaded_before_a_device_streams(repo_root):
+    """Loading it takes about 0.2 s, and an experiment opens the DAQ only after it has started its device.
+    The samples of such a pause reach the scene window at once, which keeps the last alone."""
+    code = """
+import asyncio, sys
+from backend.src.main import BackendServer
+
+class Experiment:
+    def __init__(self, **kwargs): print("nidaqmx loaded:", "nidaqmx.constants" in sys.modules)
+    async def initialize(self, config): return {}
+
+server = BackendServer()
+server.experiment_loader.load_experiment = lambda filename: Experiment
+asyncio.run(server._handle_experiment_register({"filename": "x.py"}))
+"""
+    result = subprocess.run([sys.executable, "-c", code], cwd=repo_root, capture_output=True, text=True, timeout=30)
+    assert "nidaqmx loaded: True" in result.stdout.splitlines(), result.stdout + result.stderr

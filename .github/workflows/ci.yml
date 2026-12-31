@@ -1,7 +1,10 @@
 # Continuous integration on Windows, the rig's operating system (ADR-0001 follow-up).
 #
 #   javascript  Vitest unit tests (test/frontend) and the motion suite's fast tier
-#               (test/motion/fast), TypeScript type check, renderer build
+#               (test/motion/fast), TypeScript type check, renderer build. With Python, for the
+#               unit tests that run the motion worker against the rig runtime
+#               (test/frontend/motion/runtime.test.ts) and sessions of it again
+#               (test/frontend/replay)
 #   python      backend tests (test/backend) against the exact pins of requirements-dev.txt
 #   motion-suite
 #               the motion suite's full tier (test/motion, `npm run test:motion`): ADR-0001's CI
@@ -13,53 +16,71 @@
 #               tried on a hosted runner yet. Hosted runners have no GPU, so the bench renders in
 #               software (--software-gl), and runs with --ci (the sim self-test reports its tight
 #               timing tolerances instead of asserting them on a shared runner).
-#               The default scenarios are sim,s2,lifecycle. S1 is left out until phase 1 removes the
-#               four known v0.3 data-logging defects (test/e2e/README.md, Known failures and Known
-#               limits). With software rendering S1 reports two to four of them as KNOWN FAILURES,
-#               which do not fail the job: the session-start backlog (8-9 samples without a row),
-#               the low-frame-rate defect (3-28 % of the samples without a row, depending on the
-#               frame rate) and the renderer's two losses (a sample at a reset, and samples
-#               overwritten between frames: up to a fifth of them at 16 frames/s). A lost reward
-#               is still a real failure (red): about 1 run in 3 at 25-26 frames/s on the
+#               The default scenarios are sim,s2,lifecycle,lifecycle_v1,designer. S1 is left out until phase
+#               1 removes the three known v0.3 data-logging defects (test/e2e/README.md, Known
+#               failures and Known limits). With software rendering S1 reports one to three of them
+#               as KNOWN FAILURES, which do not fail the job: the low-frame-rate defect (3-28 % of the
+#               samples without a row, depending on the frame rate) and the renderer's two losses (a
+#               sample at a reset, and samples overwritten between frames: up to a fifth of them at 16
+#               frames/s). A lost
+#               reward is still a real failure (red): about 1 run in 3 at 25-26 frames/s on the
 #               development machine (2026-10-08), none of 6 at 16 frames/s. So is any lost data row
-#               or position_update outside these signatures.
-#               Add s1 by hand in the input (for example sim,s1,s2,lifecycle) to see it.
+#               or position_update outside these signatures. Add s1 by hand in the input (for
+#               example sim,s1,s2,lifecycle) to see it.
 #
 # Actions are pinned to full commit SHAs; the comment gives the release tag.
 name: CI
 
+# A branch is tested through its pull request, or by hand (Actions > CI > Run workflow). If every
+# push started a run too, each commit of a pull request would be tested twice.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
     inputs:
       e2e-scenarios:
         description: 'End-to-end scenarios (test/e2e/run.mjs --only), e.g. sim,s1,s2,lifecycle. Under software rendering s1 reports known v0.3 data-logging defects and sometimes fails on a lost reward (test/e2e/README.md)'
+        type: string
         required: false
-        default: sim,s2,lifecycle
+        default: sim,s2,lifecycle,lifecycle_v1,designer
 
 permissions:
   contents: read
+
+# A newer push to a pull request cancels the run of the older one. Every other run has a group of
+# its own, so that no commit on main goes untested.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   javascript:
     name: JavaScript (Vitest, tsc, vite build)
     runs-on: windows-latest
-    timeout-minutes: 15
+    # On the development PC the unit tests need 1,130 s of processor time, the type check 60 s (2026-12-25): with
+    # the two or four processors of a runner, which are slower, and npm ci, 15 to 25 minutes (estimate)
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Python first: npm ci's postinstall (setup/setup-python.js) creates .venv with `python`
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
-      # --ignore-scripts: these steps need no Python venv, which the postinstall would create
-      # (the Electron binary is not downloaded by npm ci at all since Electron 42)
-      - run: npm ci --ignore-scripts
-      - run: npm test
+      - name: npm ci (creates .venv)
+        run: npm ci
+      # The tests come last: they take the longest, and a step that fails ends the job
       - run: npm run typecheck
       - run: npm run build
+      - run: npm test
 
   python:
     name: Python backend (pytest)
@@ -75,14 +96,16 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements-dev.txt
-      - run: python -m pytest
+      # In two processes (pytest.ini), fewer than on a development PC: a runner has two or four
+      # processors, and some tests check that a stream keeps its time
+      - run: python -m pytest -n 2 --dist loadgroup
 
   motion-suite:
     name: Motion suite (full tier, when motion paths change)
     runs-on: windows-latest
     # Three times the full tier's runtime on the development PC with one worker (20.7 min with
-    # ADR-0001 Validation 1-5, 2026-10-22, test/motion/README.md) plus about 5 min for checkout,
-    # setup and npm ci (estimate), rounded up
+    # ADR-0001 Validation 1-5, 2026-10-22; 21.3 min with the balls and cylinders, 2026-10-26;
+    # test/motion/README.md) plus about 5 min for checkout, setup and npm ci (estimate), rounded up
     timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,8 +115,8 @@ jobs:
       # The path filter runs here, not under on: paths. A required check whose workflow on: paths
       # skips stays pending and blocks the merge; this job always runs and passes when no motion
       # path changed. Paths: the motion module, the compiler, the suite, the dependency files
-      # (Rapier) and this workflow. Without a base commit to compare with (manual run, new branch,
-      # force push) the suite runs.
+      # (Rapier) and this workflow. Without a base commit to compare with (manual run, force push)
+      # the suite runs.
       - name: Check for changes to motion paths
         id: changes
         shell: bash
@@ -126,7 +149,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # --ignore-scripts: the suite needs no Python venv (as in the javascript job)
+      # --ignore-scripts: the suite needs no Python venv, which the postinstall would create
       - if: steps.changes.outputs.run == 'true'
         run: npm ci --ignore-scripts
       - if: steps.changes.outputs.run == 'true'
@@ -159,10 +182,10 @@ jobs:
       - name: Check the venv
         run: .venv/Scripts/python -m pip install -r requirements-dev.txt
       # The output folder must not be on D:, where the runner keeps the workspace and its temp
-      # folder (the simulated rig redirects D:\VirmenData); the user profile is on C:
+      # folder (the simulated rig redirects D:\three-maze-data); the user profile is on C:
       - name: Run the bench
         env:
-          SCENARIOS: ${{ inputs.e2e-scenarios || 'sim,s2,lifecycle' }}
+          SCENARIOS: ${{ inputs.e2e-scenarios || 'sim,s2,lifecycle,lifecycle_v1,designer' }}
         run: |
           $out = Join-Path $env:USERPROFILE 'three-maze-e2e'
           "E2E_OUT=$out" | Out-File -FilePath $env:GITHUB_ENV -Append

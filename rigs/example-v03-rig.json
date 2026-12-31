@@ -1,0 +1,39 @@
+{
+  "$schema": "schema/rig-v1.schema.json",
+  "format": "three-maze-rig",
+  "version": 1,
+  "name": "example-v03-rig",
+  "description": "A rig as v0.3's hallway experiments use it, with their constants (backend/src/hallway_base.py): the Teensy of the ball, whose line has the lick signal too, the valve on an analog output of an NI-DAQ card, and the data drive. It is refused as it stands, because the limits for the water are missing (safety.reward): every rig states its own, as they depend on its valve and its animals. Copy this file and set the values of your own rig: docs/rig-file-v1.md, From v0.3's experiment files to a rig file, says which and how.",
+  "devices": {
+    "ball": {
+      "driver": "serial_lines",
+      "port": "COM3",
+      "baud": 115200,
+      "profile": "legacy-v0.3",
+      "initLines": ["10000,50,10,1"],
+      "initDelayMs": 2000,
+      "periodUs": 50000,
+      "time": "us_clock"
+    },
+    "valve": {
+      "driver": "nidaq_ao",
+      "device": "Dev1",
+      "channel": "ao0",
+      "openV": 5.0,
+      "closedV": 0.0
+    }
+  },
+  "bindings": { "motion": "ball", "reward": "valve", "lick": "ball" },
+  "calibration": {
+    "ball": {
+      "matrix": [
+        [0, 0.0349, 0],
+        [0.0349, 0, 0],
+        [0, 0, 0.05]
+      ],
+      "note": "v0.3's factors: 0.0349 cm and 0.05 rad per count. Nobody has written down how they were measured, and other experiments of v0.3 had 0.0364 cm."
+    }
+  },
+  "dataRoot": "D:/three-maze-data",
+  "motion": { "eyeHeight": 3.7, "displayMode": "smooth" }
+}

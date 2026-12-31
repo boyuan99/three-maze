@@ -37,7 +37,7 @@ from ...api.devices import DeviceError
 from ...core.records import (DT_ESTIMATED, DT_MISMATCH, DeviceEvent, DeviceMessage, DeviceSample,
                              Hello, PulseOutcome, Record, StopReport, StreamFault)
 from ..guarantees import levels, protocol_record, v1_flags
-from . import Host, Profile
+from . import Host, Profile, as_matrix, displacement
 
 U32 = 1 << 32
 HALF = 1 << 31
@@ -47,6 +47,7 @@ MAX_LINE = 254           # bytes of a line, not counting CR and LF (rule F2)
 MAX_AXES = 16
 MIN_HEARTBEAT_MS = 300   # rule H5: three of the host's 100 ms heartbeat periods (rule H7)
 BEAT_PERIOD_S = 0.05     # rule H7 asks for at least every 100 ms; half that leaves room for delays
+CLOSE_TIMEOUT_S, CLOSE_RETRY_S = 1.0, 0.5   # for the answer to the closing of the outputs
 
 
 def _crc_table() -> tuple[int, ...]:
@@ -143,15 +144,16 @@ class V1Settings:
     hello_interval_ms: int = 500
     hello_timeout_ms: int = 5000
     stop_timeout_ms: int = 500
+    ack_timeout_ms: int = 500
 
 
 class _Stream:
     """State of the stream the host started (rule H4) until its stop report."""
 
     __slots__ = ("last_seq", "last_t_us", "last_t_dev", "last_totals", "pending", "faulted",
-                 "report")
+                 "report", "licks")
 
-    def __init__(self) -> None:
+    def __init__(self, lick_channels: int) -> None:
         self.last_seq: int | None = None
         self.last_t_us = 0
         self.last_t_dev = 0
@@ -159,18 +161,19 @@ class _Stream:
         self.pending: list[tuple[str, int, int, bool, dict[str, int]]] = []
         self.faulted = False
         self.report: StopReport | None = None
+        self.licks = [0] * lick_channels     # section 4.4: every level is 0 at the start
 
 
 class V1Profile(Profile):
     name = "v1"
     seq_source = "device"
+    max_line = MAX_LINE
+    lick_timing = "edge"
 
     def __init__(self, settings: V1Settings):
         super().__init__()
         self.settings = settings
-        self.matrix: tuple[tuple[float, ...], ...] | None = None
-        if settings.matrix:
-            self.matrix = tuple(tuple(float(c) for c in row) for row in settings.matrix)
+        self.matrix = as_matrix(settings.matrix)
         self.n_axes: int | None = len(self.matrix[0]) if self.matrix else settings.n_axes
         self.hello: Hello | None = None     # the hello that passed rule H5
         self.received_hello: Hello | None = None  # the hello open() received, matching or not
@@ -220,7 +223,7 @@ class V1Profile(Profile):
             return []
 
     def begin_stream(self) -> None:
-        self._stream = _Stream()
+        self._stream = _Stream(self.lick_channels)
         self.stop_report = False
         # Each stream's device time starts at its first sample's t_us (H6), so a Z, A, L or F line
         # is unwrapped against a sample of its own stream, or recorded as sent before one arrives
@@ -276,24 +279,13 @@ class V1Profile(Profile):
             counters["samples_lost"] += gap
         counters["samples"] += 1
         flags |= (DT_ESTIMATED if estimated else 0) | (DT_MISMATCH if mismatch else 0)
-        sample = DeviceSample(seq, t_dev, dt, raw, self._calibrate(raw), flags, gap, t_host_ns)
         out = self._assign(stream, seq, t_us, t_dev) if stream.pending else []
-        out.append(sample)
+        out.append(DeviceSample(seq, t_dev, dt, raw, displacement(self.matrix, raw), flags, gap,
+                                t_host_ns, tuple(stream.licks)))
         stream.last_seq, stream.last_t_us, stream.last_t_dev = seq, t_us, t_dev
         stream.last_totals = totals
         self._ref = (t_us, t_dev)
         return out
-
-    def _calibrate(self, raw: tuple[int, ...]) -> tuple[float, float, float]:
-        """d_i = sum over j ascending of C_ij * raw_j, in double precision, from 0.0 (section 7.2:
-        the same bits in every run)."""
-        out = []
-        for row in self.matrix:
-            acc = 0.0
-            for c, count in zip(row, raw):
-                acc += c * count
-            out.append(acc)
-        return out[0], out[1], out[2]
 
     def _event(self, t_host_ns: int, kind: str, t_us: int, fields: dict[str, int]) -> list[Record]:
         stream = self._stream
@@ -307,13 +299,16 @@ class V1Profile(Profile):
         return []
 
     def _assign(self, stream: _Stream, seq: int, t_us: int, t_dev: int) -> list[Record]:
-        """The events waiting for this sample (D9), on its unwrapped clock (H6)."""
+        """The events waiting for this sample (D9), on its unwrapped clock (H6); the levels of the lick
+        channels are then those at the end of its window."""
         out: list[Record] = [DeviceEvent(kind, t_dev + _signed(t_ev - t_us), seq, t_host, late=late,
                                          **fields)
                              for kind, t_ev, t_host, late, fields in stream.pending]
         stream.pending = []
         for event in out:
             self.stats["lick_edges" if event.kind == "lick" else "frame_edges"] += 1
+            if event.kind == "lick":
+                stream.licks[event.channel] = event.level
         return out
 
     def _flush(self, stream: _Stream) -> list[Record]:
@@ -336,6 +331,10 @@ class V1Profile(Profile):
 
     def _declared(self, key: str) -> int:
         return int(self.hello.keys.get(key, "0")) if self.hello is not None else 0
+
+    @property
+    def lick_channels(self) -> int:
+        return self._declared("lick")
 
     def _l(self, fields: list[str], t_host_ns: int, text: str) -> list[Record]:
         if len(fields) != 4:
@@ -436,13 +435,13 @@ class V1Profile(Profile):
             c = self.counters
             rejected = ", ".join(f"{key} {c[key]}" for key in ("crc_errors", "parse_errors",
                                                                 "overflow", "unknown") if c[key])
-            raise DeviceError(f"device {host.name!r} did not answer hello within"
+            raise DeviceError(f"{host.title} did not answer hello within"
                               f" {s.hello_timeout_ms / 1000:g} s ({c['lines']} lines read"
                               f"{'; rejected: ' + rejected if rejected else ''})")
         self.received_hello = hello
         problems = self.check_hello(hello)
         if problems:
-            raise DeviceError(f"device {host.name!r} does not match the rig file:"
+            raise DeviceError(f"{host.title} does not match the rig file:"
                               f" {'; '.join(problems)}")
         self.hello = hello
         if self.n_axes is None:
@@ -473,7 +472,7 @@ class V1Profile(Profile):
 
     def start(self, host: Host) -> None:
         if self.matrix is None:
-            raise DeviceError(f"device {host.name!r} has no calibration: it cannot stream samples")
+            raise DeviceError(f"{host.title} has no calibration: it cannot stream samples")
         self._last_report = None
         host.restart(command("start"))           # step 5, rule H4
 
@@ -485,8 +484,17 @@ class V1Profile(Profile):
             report = self._last_report  # a stop report that came just after the wait ended
         return report
 
-    def stop_outputs(self, host: Host) -> None:
-        host.write(command("stop"))              # a device closes every output on stop
+    def stop_outputs(self, host: Host) -> bool:
+        """A device closes every output on stop, and has no answer to that. It takes its commands in
+        order: once it answers the hello behind the stop, which every device does (D1), it has. One
+        that is damaged on its way is passed over, so there are two."""
+        return host.request(2 * command("stop") + command("hello"), lambda r: isinstance(r, Hello),
+                            timeout_s=CLOSE_TIMEOUT_S, retry_s=CLOSE_RETRY_S) is not None
+
+    @property
+    def pulse_answer_s(self) -> float | None:
+        """Rule H8."""
+        return self.settings.ack_timeout_ms / 1000 if self._declared("ack") == 1 else None
 
     def pulse(self, host: Host, cmd_id: int, channel: int, width_us: int) -> None:
         host.write(command(f"pulse,{cmd_id},{channel},{width_us}"))
@@ -502,6 +510,8 @@ class V1Profile(Profile):
         out = {**protocol_record(self.name, self.flags()),
                "hello": self.hello.as_dict() if self.hello else None,
                "counters": dict(self.counters)}
+        if self.lick_channels:
+            out["lick_timing"] = self.lick_timing
         if self.settings.outputs:
             # Section 8.4: the device reports the times it measured (A lines) only if its hello
             # declares ack=1; without such a hello nothing better is claimed (rule H9)

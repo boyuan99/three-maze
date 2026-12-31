@@ -1,6 +1,6 @@
 'use strict'
-// Electron main process of the stall suite (ported from proto/rendering/main.cjs in
-// three-maze-notes): one run of one condition. test/perf/stall/run.mjs starts it once per run.
+// Electron main process of the stall suite (ported from proto/rendering/main.cjs of
+// the design review's prototype): one run of one condition. test/perf/stall/run.mjs starts it once per run.
 //
 // It serves this folder, three's build (/three/) and HallwaySerialMigrated (/maze/) on a free
 // port of 127.0.0.1, opens bench.html in a window of its own with a fresh profile, waits for the
@@ -21,8 +21,10 @@
 // Environment: STALL_OUT (result file), STALL_MODE (main | worker), STALL_MS, STALL_EVERY_MS
 // (default 1000), STALL_FRAMES (default 1200), STALL_WARM (default 60), STALL_WINDOW, STALL_OSR_HZ,
 // STALL_GPU (high | low | default; default high, as Evidence 1), STALL_SOFTWARE_GL=1 (SwiftShader),
-// STALL_USER_DATA (profile folder, fresh), STALL_TIMEOUT_S (default 300).
-const { app, BrowserWindow, powerSaveBlocker, screen } = require('electron')
+// STALL_USER_DATA (profile folder, fresh), STALL_TIMEOUT_S (default 300), STALL_TRACE=1 with
+// STALL_TRACE_DIR: record the run as gate mode does (electron/gateMode.cjs, plan item REN-14: a
+// Chromium trace of its categories from the page's load to the end), to measure tracing's overhead.
+const { app, BrowserWindow, contentTracing, powerSaveBlocker, screen } = require('electron')
 const fs = require('fs')
 const http = require('http')
 const path = require('path')
@@ -40,7 +42,8 @@ const P = {
   osrHz: Number(E.STALL_OSR_HZ || 60),
   gpu: E.STALL_GPU || 'high',
   softwareGl: E.STALL_SOFTWARE_GL === '1',
-  timeoutS: Number(E.STALL_TIMEOUT_S || 300)
+  timeoutS: Number(E.STALL_TIMEOUT_S || 300),
+  trace: E.STALL_TRACE === '1' ? E.STALL_TRACE_DIR : null
 }
 
 // Without a listener an error would open Electron's error dialog, a visible window
@@ -52,10 +55,14 @@ if (!P.out || !['main', 'worker'].includes(P.mode) || !(P.stallMs >= 0)) {
   throw new Error('STALL_OUT, STALL_MODE (main | worker) and STALL_MS are required')
 }
 if (!['offscreen', 'visible'].includes(P.window)) throw new Error(`STALL_WINDOW must be offscreen or visible (got ${P.window})`)
+if (E.STALL_TRACE === '1' && !P.trace) throw new Error('STALL_TRACE=1 needs STALL_TRACE_DIR')
 
 if (P.gpu === 'high') app.commandLine.appendSwitch('force_high_performance_gpu')
 else if (P.gpu === 'low') app.commandLine.appendSwitch('force_low_power_gpu')
 app.commandLine.appendSwitch('enable-unsafe-swiftshader')
+// An offscreen page of 1280 x 720 whatever the display's scaling (at 175 % it is rounded to
+// 1282 x 722); a visible window keeps the display's own scale
+if (P.window === 'offscreen') app.commandLine.appendSwitch('force-device-scale-factor', '1')
 if (P.softwareGl) app.disableHardwareAcceleration()
 // A fresh profile per run: a cold shader cache, as in Evidence 1
 if (E.STALL_USER_DATA) {
@@ -110,6 +117,15 @@ app.whenReady().then(async () => {
       ...(offscreen ? { offscreen: { deviceScaleFactor: 1 } } : {})
     }
   })
+  // Traced as a gate session is: the trace starts when the page has loaded (before the warm-up
+  // frames) and is written before the result
+  let gate = null
+  if (P.trace) {
+    const { createGateRecorder, DEFAULT_TRACE_BUFFER_KB } = require('../../../electron/gateMode.cjs')
+    gate = createGateRecorder({ app, contentTracing }, { dir: P.trace, traceBufferKb: DEFAULT_TRACE_BUFFER_KB })
+    gate.holdQuit()
+    gate.watchWindow(win, 'scene')
+  }
   const consoleMessages = []
   win.webContents.on('console-message', (event) => {
     consoleMessages.push({ level: String(event.level), message: String(event.message).slice(0, 1000) })
@@ -135,6 +151,10 @@ app.whenReady().then(async () => {
   }
   // window.stallRun is missing when bench.mjs did not run (a module that failed to load, say)
   if (!result || typeof result !== 'object') result = { error: `the page gave no result (${String(result)})` }
+  if (gate) {
+    await gate.stopTrace('run done')
+    gate.finish('run done')
+  }
   result.harness = {
     electron: process.versions.electron,
     chrome: process.versions.chrome,
@@ -154,7 +174,8 @@ app.whenReady().then(async () => {
     gpuFeatureStatus: app.getGPUFeatureStatus(),
     preventDisplaySleep: powerSaveBlocker.isStarted(blocker),
     renderProcessGone: gone,
-    consoleMessages
+    consoleMessages,
+    trace: gate ? { ...gate.summary.trace, categories: gate.summary.options.trace_categories, errors: gate.summary.errors } : null
   }
   fs.writeFileSync(P.out, JSON.stringify(result))
   powerSaveBlocker.stop(blocker)

@@ -1,0 +1,4 @@
+/* A maze from above with the ways of the trials (MapDrawing.vue, TrialPlan.vue): shapes in cm, lines in px */
+.control .plan { display: block; overflow: visible; }
+.control .plan path { vector-effect: non-scaling-stroke; }
+.control .plan__way { fill: none; stroke: var(--ink); stroke-width: 1.6px; stroke-linecap: round; stroke-linejoin: round; }

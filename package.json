@@ -8,18 +8,28 @@
     "dev": "vite",
     "build": "vite build",
     "electron:dev": "node start-dev.js",
+    "rig": "vite build && electron .",
     "electron:build": "vite build && electron-builder",
+    "check:maze": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/check/maze.ts",
+    "dry-run": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/dry-run/dryRun.ts",
     "protocol:types": "node scripts/gen-link-types.mjs",
     "postinstall": "node setup/setup-python.js",
+    "migrate:v0": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/migrate-v0/migrate.ts",
+    "gallery": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/gallery/build.ts",
+    "gallery:pictures": "node tools/gallery/pictures.mjs",
     "vocabulary": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/vocabulary/generate.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:motion": "vitest run --config test/motion/vitest.config.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p src/render",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/render && npm run typecheck:vue",
+    "typecheck:vue": "node tools/ui/check-vue.mjs",
     "test:e2e": "node test/e2e/run.mjs",
-    "test:render": "node test/render/smoke.mjs",
+    "test:render": "node test/render/smoke.mjs && node test/render/liveView.mjs",
+    "test:designer": "node test/designer/run.mjs",
     "test:stall": "node --experimental-strip-types --disable-warning=ExperimentalWarning test/perf/stall/run.mjs",
     "rig:info": "node scripts/rig-info.cjs",
+    "replay": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/replay/replay.ts",
+    "session:example": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/replay/example.ts",
     "timing:gate": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/timing/gate.ts"
   },
   "dependencies": {
@@ -28,7 +38,6 @@
     "pinia": "^3.0.4",
     "three": "0.169.0",
     "vue": "^3.5.12",
-    "vue-draggable-plus": "^0.6.0",
     "vue-router": "^4.4.5"
   },
   "devDependencies": {
@@ -44,6 +53,10 @@
   "build": {
     "appId": "com.example.three-maze",
     "productName": "three-maze",
+    "icon": "electron/three-maze.png",
+    "win": {
+      "icon": "electron/three-maze.ico"
+    },
     "files": [
       "dist/**/*",
       "electron/**/*"

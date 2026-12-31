@@ -15,11 +15,13 @@
 // Conventions (ADR-0001 R1): lengths in scene units (1 unit = 1 cm), +Y up. Yaw 0 looks down -Z,
 // positive yaw is counter-clockwise seen from above, left is -X; a sample's displacement d is
 // [forward, left, dyaw] in the body frame, so at heading h it moves the agent by
-// (-forward sin h - left cos h, -forward cos h + left sin h) in X and Z (as v0.3 did,
-// experiments/hallway04_experiment.py:548-549).
+// (-forward sin h - left cos h, -forward cos h + left sin h) in X and Z (as v0.3 does: _motion in
+// backend/src/hallway_base.py).
+import { SUB_STEP } from './agent.ts'
 
-/** Largest horizontal sub-step, scene units (ADR-0001 R3). */
-export const SUB_STEP = 0.25
+// Largest horizontal sub-step, scene units (ADR-0001 R3), defined in ./agent.ts so that the scene
+// compiler can use it without the motion core
+export { SUB_STEP }
 
 const UINT32 = 0x1_0000_0000
 const HALF = 0x8000_0000
@@ -155,6 +157,11 @@ export interface ZoneEvent extends ZoneChange {
  */
 export interface ZoneSensor {
   update(x: number, feetY: number, z: number): readonly ZoneChange[]
+  /**
+   * Moves the sides of zones that follow variables of the task to where these values have them. Not the core calls
+   * it but whoever knows the task, between two samples; what it changes about the agent the next update() tells.
+   */
+  follow?(values: Readonly<Record<string, unknown>>): void
 }
 
 /**
@@ -297,7 +304,8 @@ export function eyePose(record: PoseRecord, eyeHeight: number) {
   return { x: record.x, y: record.feetY + eyeHeight, z: record.z, yaw: record.yaw }
 }
 
-const isUint32 = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
+/** Whether a value can be the number of a sample. */
+export const isUint32 = (value: unknown) => Number.isInteger(value) && (value as number) >= 0
   && (value as number) < UINT32
 const finite = (value: unknown): value is number => typeof value === 'number'
   && Number.isFinite(value)
@@ -318,8 +326,8 @@ function checkSample(s: DeviceSample): void {
   }
 }
 
-// seq is at or after target in uint32 order (within half the number range)
-const reached = (seq: number, target: number) => ((seq - target) >>> 0) < HALF
+/** Whether seq is at or after target in uint32 order (within half the number range). */
+export const reached = (seq: number, target: number) => ((seq - target) >>> 0) < HALF
 
 /** Creates a motion core around a mover. */
 export function createMotionCore(options: MotionCoreOptions): MotionCore {
@@ -418,7 +426,7 @@ export function createMotionCore(options: MotionCoreOptions): MotionCore {
     const stamp: Stamp = { seq, epoch, t_dev_us }
     const sink = (event: MoverEvent) => emit({ ...event, ...stamp })
 
-    // The animal's own speed, before gain and freeze (D10: not clamped, the maximum is recorded)
+    // The animal's own speed, before gain and freeze (D10: not clamped; `stats` keeps the maximum)
     const [d0, d1, d2] = sample.d
     const displacement = Math.hypot(d0, d1)
     const speed = displacement / (dt_us / 1e6)

@@ -1,5 +1,6 @@
 // The soak test files (test/motion/full/validation.soak-*.test.ts): one room and one stream per
-// file, so that the test runner spreads the rooms over its workers. See ./soaks.ts.
+// file, so that the test runner spreads the rooms over its workers. The inclined room takes longest,
+// so its runs at 250 samples/s have files of their own. See ./soaks.ts.
 import { describe, expect, it } from 'vitest'
 import { RAPIER_VERSION } from '../reference/lib/rapier.mjs'
 import { SOAK_RATES, SOAK_SEEDS, archivedT4Row, soak, t4Row } from './soaks.ts'
@@ -20,14 +21,14 @@ const TITLES: Record<Room, string> = {
  * 32:9; in the proxy study's room no overlap with any true shape, every fall lands, no hang. On the
  * archived stream the cuboid and inclined rooms' rows equal t4's archived rows.
  */
-export function soakTests(room: Room, stream: Stream) {
+export function soakTests(room: Room, stream: Stream, rates = SOAK_RATES) {
   describe(`ADR-0001 ${TITLES[room]}, ${stream} stream, on ${DRIVER.name}`, () => {
     it('runs on Rapier 0.14.0, the build the archived numbers come from', () => {
       expect(RAPIER_VERSION).toBe('0.14.0')
     })
 
     const title = `%i samples/s, ${SOAK_SEEDS.length} seeds x 5 min of random running`
-    it.each(SOAK_RATES)(title, async (rate) => {
+    it.each(rates)(title, async (rate) => {
       const t0 = Date.now(), runs = await soak(DRIVER, room, stream, rate)
       const sum = (f: (s: SoakRun) => number) => runs.reduce((n, s) => n + f(s), 0)
       const t = totalsOf(runs.map((s) => s.outcome))

@@ -1,6 +1,7 @@
 """Driver "simulated": the reference simulated device of device protocol v1 (threemaze/devices/sim)
-in the runtime's own process, so that a session runs on any PC without hardware (`--rig sim`,
-rigs/sim.json), the rig PC included.
+in the runtime's own process, so that a session runs on any PC without hardware (rigs/sim.json),
+the rig PC included. With the profile legacy-v0.3 it is the Teensy of a v0.3 rig instead
+(rigs/sim-v03.json), which is started by the line that v0.3 sent and read as that Teensy is.
 
 With `periodUs` the device streams samples and can serve the motion role; with `outputs` it
 drives output channels and can serve the reward role. Its motion comes from `trajectory`
@@ -19,17 +20,18 @@ fault and pulse to <session>/sim/<device>.jsonl, and this driver logs there the 
 (open, start, safe_state, stop, close) and the hello it received.
 """
 import hashlib
-import json
-import threading
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
 from ..api import DeviceContext, DeviceError, register
+from ..config.rig import device_defaults
+from ..record.tables import json_line
 from .profiles import Profile
+from .profiles.legacy_v03 import LegacyV03Profile, LegacyV03Settings
 from .profiles.v1 import V1Profile, V1Settings
 from .serial_lines import SerialLineSource
-from .sim.model import SimDevice, config_from_entry, config_problems
+from .sim.model import SimConfig, config_from_entry, config_problems, sim_device
 from .sim.motion import AXES, MotionError
 from .sim.port import SimPort
 
@@ -39,42 +41,27 @@ def _resolve(rig_dir: Path, path: str) -> Path:
     return p if p.is_absolute() else rig_dir / p
 
 
-def _json_value(value: Any) -> Any:
-    if isinstance(value, Mapping):  # the rig file's read-only mappings
-        return dict(value)
-    raise TypeError(f"{type(value).__name__} is not JSON serialisable")
-
-
 class SimLog:
-    """Append-only JSON lines; every record is flushed, so a crash keeps what was logged."""
+    """The device's own log, sim/<device>.jsonl in the session folder: one JSON object per line."""
 
-    def __init__(self, path, clock):
-        self.path = path
-        self._clock = clock
-        self._lock = threading.Lock()
-        self._fh = None
+    def __init__(self, name: str, ctx: DeviceContext):
+        self._name = f"sim/{name}.jsonl"
+        self._clock, self._files = ctx.clock, ctx.files
 
     def write(self, event: str, **fields: Any) -> None:
-        record = {"t_ns": self._clock.now_ns(), "event": event}
-        record.update(fields)
-        line = json.dumps(record, separators=(",", ":"), default=_json_value) + "\n"
-        with self._lock:
-            if self._fh is None:
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                self._fh = open(self.path, "a", encoding="utf-8", newline="\n")
-            self._fh.write(line)
-            self._fh.flush()
-
-    def close(self) -> None:
-        with self._lock:
-            if self._fh is not None:
-                self._fh.close()
-                self._fh = None
+        if self._files is not None:
+            self._files.put(self._name, json_line({"t_ns": self._clock.now_ns(), "event": event,
+                                                   **fields}))
 
 
 @register("simulated")
 class SimulatedDevice(SerialLineSource):
     driver_version = "1"
+
+    @classmethod
+    def roles(cls, config: Mapping[str, Any]) -> frozenset[str]:
+        has_licks = config.get("lick") or config.get("profile") == LegacyV03Profile.name
+        return super().roles(config) - (frozenset() if has_licks else {"lick"})
 
     @classmethod
     def axis_count(cls, config: Mapping[str, Any]) -> int | None:
@@ -98,7 +85,7 @@ class SimulatedDevice(SerialLineSource):
 
     def __init__(self, name: str, config: Mapping[str, Any], ctx: DeviceContext):
         super().__init__(name, config, ctx)
-        self.log = SimLog(ctx.session_dir / "sim" / f"{name}.jsonl", ctx.clock)
+        self.log = SimLog(name, ctx)
         self.files: dict[str, dict[str, str]] = {}
 
     # --- SerialLineSource ---------------------------------------------------------------------
@@ -106,20 +93,29 @@ class SimulatedDevice(SerialLineSource):
     @classmethod
     def profile_for(cls, config: Mapping[str, Any],
                     calibration: Mapping[str, Any] | None) -> Profile:
+        matrix = (calibration or {}).get("matrix")
+        if config.get("profile") == LegacyV03Profile.name:
+            defaults = device_defaults("serialLinesDevice")
+            return LegacyV03Profile(LegacyV03Settings(
+                init_lines=defaults["initLines"], init_delay_ms=0, period_us=config["periodUs"],
+                time=defaults["time"], matrix=matrix))
         return V1Profile(V1Settings(
-            device_id=config["deviceId"], period_us=config.get("periodUs", 0),
-            matrix=(calibration or {}).get("matrix"), n_axes=cls.axis_count(config),
-            outputs=config.get("outputs", 0)))
+            device_id=config["deviceId"], period_us=config.get("periodUs", 0), matrix=matrix,
+            n_axes=cls.axis_count(config), outputs=config.get("outputs", 0)))
+
+    def sim_config(self) -> SimConfig:
+        """What the device behind the port is; MotionError if its trajectory cannot be used."""
+        return config_from_entry(self.config, self.ctx.resolve)
 
     def open_port(self) -> SimPort:
         try:
-            cfg = config_from_entry(self.config, self.ctx.resolve)
+            cfg = self.sim_config()
         except MotionError as exc:
             raise DeviceError(f"device {self.name!r}: {exc}") from None
         self.files = {role: {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
                       for role, path in cfg.files.items()}
         self.log.write("open", device=self.name, config=self.config, files=self.files)
-        return SimPort(SimDevice(cfg, log=self.log.write), timeout=self.read_timeout_s,
+        return SimPort(sim_device(cfg, self.log.write), timeout=self.read_timeout_s,
                        name=f"sim-{self.name}", on_drop=self._dropped)
 
     # --- lifecycle, logged in the device's log ------------------------------------------------
@@ -141,7 +137,7 @@ class SimulatedDevice(SerialLineSource):
             return
         self.log.write("stop")
         super().stop()
-        if self.stop_report is None:
+        if self.stop_report is None and self.profile.name == V1Profile.name:
             self.log.write("no_stop_report", timeout_s=self.profile.settings.stop_timeout_ms / 1000)
 
     def safe_state(self) -> None:
@@ -153,7 +149,6 @@ class SimulatedDevice(SerialLineSource):
         super().close()
         if opened:
             self.log.write("close")
-        self.log.close()
 
     def describe(self) -> dict[str, Any]:
         # SerialLineSource gives the hello, the stop report, the raw-line log, the reader's

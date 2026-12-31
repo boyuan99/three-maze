@@ -4,11 +4,11 @@ Device model (the hallway01/02/04 firmware, as far as the repo shows it; the fir
 not in the repo):
 - Opening the port succeeds at once; the firmware stays silent until it receives an init line.
 - Init line "a,b,c,d" of four numbers (hallway04 sends "10000,50,10,1\\n" 2 s after opening):
-  b is taken as the sample period in ms (50 -> 20 Hz, matching DT = 1/20 s in the experiments
-  and the 50 ms replay rate); d != 0 starts streaming, d == 0 stops it. Sending the line again
-  restarts the stream (sample counter and device clock restart at 0).
+  b is taken as the sample period in ms (50 -> 20 Hz, matching DT = 1/20 s in the experiments);
+  d != 0 starts streaming, d == 0 stops it. Sending the line again restarts the stream (sample
+  counter and device clock restart at 0).
 - "STOP" stops the stream (a sim convenience: no experiment sends it). Anything else is logged
-  and ignored, including the "START,50,0" of the other (standalone) firmware.
+  and ignored, including the "START,50,0" of the firmware's other stream (device-v1.md, section 10.7).
 - While streaming, one CRLF-terminated line per period, on absolute perf_counter deadlines
   (first line one period after the init line):
       t_us,left_dx,left_dy,left_dt,right_dx,right_dy,right_dt,x,y,theta,water,direction,frameCount

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://three-maze.example/link/v1/ack.schema.json",
   "title": "AckMessage",
-  "description": "Either direction: the reply to a request that was carried out (SPEC.md section 12). The requests that 1.0 adds with plan item DPR-05b define the fields an ack carries; the core subset defines none.",
+  "description": "Either direction: the reply to a request that was carried out (SPEC.md section 12).",
   "type": "object",
   "required": ["type", "t", "re", "data"],
   "properties": {
@@ -16,7 +16,24 @@
     "data": {
       "title": "AckData",
       "type": "object",
-      "properties": {},
+      "properties": {
+        "applied_seq": {
+          "description": "In the answer to a command: the last sample that had been applied when it was done; absent if none had.",
+          "$ref": "common.schema.json#/$defs/seq"
+        },
+        "cmd_id": {
+          "description": "In the answer to a reward or a flush, which comes once the valve has closed: its number in the session (event output).",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "outcome": {
+          "description": "In the same: truncated if the valve closed too early.",
+          "enum": ["done", "truncated"]
+        },
+        "width_us": {
+          "description": "In the same: how long the valve was open; null if nobody has measured it.",
+          "anyOf": [{ "$ref": "common.schema.json#/$defs/duration_us" }, { "const": null }]
+        }
+      },
       "additionalProperties": false
     }
   }

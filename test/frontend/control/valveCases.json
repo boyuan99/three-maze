@@ -1,0 +1,28 @@
+{
+  "about": "What a test of the valve may do, by its own limits and those of a rig file (safety.reward: longest pulse, time between two, open time of a session, ms; prime: safety.prime.maxPulseMs). The page says it while somebody types (src/control/valve/limits.ts, valve.test.ts beside this file), and the program that opens the valve holds to it (threemaze/runtime/valve_test.py, test/backend/runtime/test_valve_by_hand.py), in the same words. `rig` null: no rig file, only the test's own. `field`: the one that has to be another; null if the pulses are given.",
+  "cases": [
+    { "name": "one as it comes", "rig": null, "ms": 70, "pulses": 1, "every": 500, "field": null, "why": "" },
+    { "name": "a series as it comes", "rig": null, "ms": 70, "pulses": 100, "every": 500, "field": null, "why": "" },
+    { "name": "the longest", "rig": null, "ms": 10000, "pulses": 1, "every": 500, "field": null, "why": "" },
+    { "name": "longer than any may be", "rig": null, "ms": 10000.1, "pulses": 1, "every": 500, "field": "ms", "why": "A pulse of a test lasts 10 s at most." },
+    { "name": "one pulse does not ask when the next would come", "rig": null, "ms": 600, "pulses": 1, "every": 500, "field": null, "why": "" },
+    { "name": "as near to each other as may be", "rig": null, "ms": 70.1, "pulses": 2, "every": 120.1, "field": null, "why": "" },
+    { "name": "too near to each other", "rig": null, "ms": 70, "pulses": 2, "every": 119.9, "field": "every", "why": "The valve stays closed for 50 ms between two pulses: with 70 ms it can open every 120 ms." },
+    { "name": "one pulse longer than the time to the next", "rig": null, "ms": 1500, "pulses": 3, "every": 500, "field": "every", "why": "The valve stays closed for 50 ms between two pulses: with 1.5 s it can open every 1.55 s." },
+    { "name": "as many as may be", "rig": null, "ms": 70, "pulses": 1000, "every": 500, "field": null, "why": "" },
+    { "name": "too many", "rig": null, "ms": 70, "pulses": 1001, "every": 500, "field": "pulses", "why": "A series has 1000 pulses at most." },
+    { "name": "open for as long as may be", "rig": null, "ms": 1200, "pulses": 100, "every": 2000, "field": null, "why": "" },
+    { "name": "open for too long in all", "rig": null, "ms": 2000, "pulses": 100, "every": 3000, "field": "pulses", "why": "100 pulses of 2 s open the valve for 200 s in all, and a test may do that for 120 s." },
+    { "name": "a reward of the rig", "rig": [300, 250, 60000], "ms": 300, "pulses": 100, "every": 550, "field": null, "why": "" },
+    { "name": "longer than a reward of the rig", "rig": [300, 250, 60000], "ms": 301, "pulses": 1, "every": 1000, "field": "ms", "why": "The rig file allows 300 ms at a time (safety.reward.maxPulseMs)." },
+    { "name": "one pulse as a flush", "rig": [300, 250, 60000], "prime": 2000, "ms": 2000, "pulses": 1, "every": 500, "field": null, "why": "" },
+    { "name": "longer than a flush", "rig": [300, 250, 60000], "prime": 2000, "ms": 2001, "pulses": 1, "every": 500, "field": "ms", "why": "The rig file allows 2 s at a time (safety.prime.maxPulseMs)." },
+    { "name": "no series of flushes", "rig": [300, 250, 60000], "prime": 2000, "ms": 400, "pulses": 2, "every": 1000, "field": "ms", "why": "In a series the rig file allows 300 ms at a time (safety.reward.maxPulseMs)." },
+    { "name": "a flush that may be shorter than a reward", "rig": [300, 250, 60000], "prime": 100, "ms": 301, "pulses": 1, "every": 500, "field": "ms", "why": "The rig file allows 300 ms at a time (safety.reward.maxPulseMs)." },
+    { "name": "a rig that allows more than a test", "rig": [20000, 0, 600000], "prime": 60000, "ms": 10001, "pulses": 1, "every": 500, "field": "ms", "why": "A pulse of a test lasts 10 s at most." },
+    { "name": "a rig that wants less time between two", "rig": [300, 10, 60000], "ms": 70, "pulses": 2, "every": 100, "field": "every", "why": "The valve stays closed for 50 ms between two pulses: with 70 ms it can open every 120 ms." },
+    { "name": "a rig that wants more time between two", "rig": [300, 250, 60000], "ms": 70, "pulses": 2, "every": 300, "field": "every", "why": "The rig file keeps the valve closed for 250 ms between two pulses (safety.reward.minIntervalMs): with 70 ms it can open every 320 ms." },
+    { "name": "more in all than the rig allows in a session", "rig": [300, 250, 5000], "ms": 70, "pulses": 100, "every": 500, "field": "pulses", "why": "100 pulses of 70 ms open the valve for 7 s in all, and the rig file allows that (safety.reward.maxTotalMsPerSession) for 5 s." },
+    { "name": "one pulse longer than a session", "rig": [300, 250, 1500], "prime": 2000, "ms": 1600, "pulses": 1, "every": 500, "field": "ms", "why": "A pulse of 1.6 s opens the valve for 1.6 s in all, and the rig file allows that (safety.reward.maxTotalMsPerSession) for 1.5 s." }
+  ]
+}

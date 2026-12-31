@@ -1,0 +1,278 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Contexts A, B, A",
+    "description": "The mouse runs 15 laps on a track, 15 on one that looks different in everything, and 15 on the first again. A standard test of remapping: which cells change their fields with the context, and which fields come back with it. Both contexts are equally light to a mouse."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "contextA": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/clouds-noon.exr", "yaw": -35 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "verticalGrating75mm": { "image": "assets/grating-v-7.5cm-dee5d9-234a3e.png", "period": [7.5, 7.5] },
+        "dots3cm": { "image": "assets/dots-3cm-28pct-every-22.5cm-seed-2-dee5d9-234a3e.png", "period": [22.5, 22.5] },
+        "slantedGrating53_033mm": { "image": "assets/grating-45deg-5.3033cm-dee5d9-234a3e.png", "period": [7.5, 7.5] },
+        "checker75mm": { "image": "assets/checker-7.5cm-dee5d9-234a3e.png", "period": [7.5, 7.5] },
+        "checker4cm": { "image": "assets/checker-4cm-8c9a8a-a1af9e.png", "period": [4, 4] },
+        "shade": { "image": "assets/shade.png" }
+      },
+      "materials": {
+        "first": { "shading": "lambert", "texture": "verticalGrating75mm" },
+        "second": { "shading": "lambert", "texture": "dots3cm" },
+        "third": { "shading": "lambert", "texture": "slantedGrating53_033mm" },
+        "fourth": { "shading": "lambert", "texture": "checker75mm" },
+        "floor": { "shading": "lambert", "texture": "checker4cm" },
+        "startWall": { "shading": "lambert", "color": "#dee5d9", "texture": "shade" },
+        "endWall": { "shading": "lambert", "color": "#234a3e", "texture": "shade" },
+        "towers": { "shading": "lambert", "color": "#234a3e" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [16, 1, 182], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "first",
+          "children": [
+            {
+              "type": "wall", "id": "firstLeft", "from": [-7.5, 90], "to": [-7.5, 45],
+              "height": 7.5, "material": "first"
+            },
+            {
+              "type": "wall", "id": "firstRight", "from": [7.5, 45], "to": [7.5, 91], "height": 7.5,
+              "material": "first"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "second",
+          "children": [
+            {
+              "type": "wall", "id": "secondLeft", "from": [-7.5, 45], "to": [-7.5, 0],
+              "height": 7.5, "material": "second"
+            },
+            {
+              "type": "wall", "id": "secondRight", "from": [7.5, 0], "to": [7.5, 45], "height": 7.5,
+              "material": "second"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "third",
+          "children": [
+            {
+              "type": "wall", "id": "thirdLeft", "from": [-7.5, 0], "to": [-7.5, -45],
+              "height": 7.5, "material": "third"
+            },
+            {
+              "type": "wall", "id": "thirdRight", "from": [7.5, -45], "to": [7.5, 0], "height": 7.5,
+              "material": "third"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "fourth",
+          "children": [
+            {
+              "type": "wall", "id": "fourthLeft", "from": [-7.5, -45], "to": [-7.5, -91],
+              "height": 7.5, "material": "fourth"
+            },
+            {
+              "type": "wall", "id": "fourthRight", "from": [7.5, -90], "to": [7.5, -45],
+              "height": 7.5, "material": "fourth"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "startWall", "from": [7, 90.5], "to": [-8, 90.5], "height": 7.5,
+          "material": "startWall"
+        },
+        {
+          "type": "wall", "id": "endWall", "from": [-7, -90.5], "to": [8, -90.5], "height": 7.5,
+          "material": "endWall"
+        },
+        {
+          "type": "group", "id": "towers",
+          "children": [
+            { "type": "box", "id": "tower1", "size": [4, 18, 4], "position": [-11, 8, 45], "material": "towers" },
+            { "type": "box", "id": "tower2", "size": [4, 18, 4], "position": [11, 8, 0], "material": "towers" },
+            { "type": "box", "id": "tower3", "size": [4, 18, 4], "position": [-11, 8, -45], "material": "towers" }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 84], "heading": 0 } },
+      "zones": { "reward": { "position": [0, 3.75, -82.5], "size": [14, 7.5, 15] } },
+      "taskParams": { "next": "contextB" }
+    },
+    "contextB": {
+      "fall": "none",
+      "environment": {
+        "background": "#b4b0a6",
+        "skybox": { "image": "assets/sunset.exr", "yaw": 5 }
+      },
+      "lights": [
+        { "type": "ambient", "intensity": 2.1 },
+        { "type": "directional", "intensity": 1.04, "position": [0, 100, 0] }
+      ],
+      "textures": {
+        "levelStripes37_5mm": { "image": "assets/stripes-h-3.75cm-50pct-f5e4d9-6b4430.png", "period": [3.75, 3.75] },
+        "triangles75mm": { "image": "assets/triangles-7.5cm-f5e4d9-6b4430.png", "period": [7.5, 7.5] },
+        "slantedGrating53_033mm": { "image": "assets/grating-135deg-5.3033cm-f5e4d9-6b4430.png", "period": [7.5, 7.5] },
+        "rings75mm": { "image": "assets/rings-1-7.5cm-f5e4d9-6b4430.png", "period": [7.5, 7.5] },
+        "levelStripes4cm": { "image": "assets/stripes-h-4cm-50pct-b29a8a-c9af9e.png", "period": [4, 4] },
+        "shade": { "image": "assets/shade.png" }
+      },
+      "materials": {
+        "first": { "shading": "lambert", "texture": "levelStripes37_5mm" },
+        "second": { "shading": "lambert", "texture": "triangles75mm" },
+        "third": { "shading": "lambert", "texture": "slantedGrating53_033mm" },
+        "fourth": { "shading": "lambert", "texture": "rings75mm" },
+        "floor": { "shading": "lambert", "texture": "levelStripes4cm" },
+        "startWall": { "shading": "lambert", "color": "#f5e4d9", "texture": "shade" },
+        "endWall": { "shading": "lambert", "color": "#6b4430", "texture": "shade" },
+        "towers": { "shading": "lambert", "color": "#6b4430" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [16, 1, 182], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "first",
+          "children": [
+            {
+              "type": "wall", "id": "firstLeft", "from": [-7.5, 90], "to": [-7.5, 45],
+              "height": 7.5, "material": "first"
+            },
+            {
+              "type": "wall", "id": "firstRight", "from": [7.5, 45], "to": [7.5, 91], "height": 7.5,
+              "material": "first"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "second",
+          "children": [
+            {
+              "type": "wall", "id": "secondLeft", "from": [-7.5, 45], "to": [-7.5, 0],
+              "height": 7.5, "material": "second"
+            },
+            {
+              "type": "wall", "id": "secondRight", "from": [7.5, 0], "to": [7.5, 45], "height": 7.5,
+              "material": "second"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "third",
+          "children": [
+            {
+              "type": "wall", "id": "thirdLeft", "from": [-7.5, 0], "to": [-7.5, -45],
+              "height": 7.5, "material": "third"
+            },
+            {
+              "type": "wall", "id": "thirdRight", "from": [7.5, -45], "to": [7.5, 0], "height": 7.5,
+              "material": "third"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "fourth",
+          "children": [
+            {
+              "type": "wall", "id": "fourthLeft", "from": [-7.5, -45], "to": [-7.5, -91],
+              "height": 7.5, "material": "fourth"
+            },
+            {
+              "type": "wall", "id": "fourthRight", "from": [7.5, -90], "to": [7.5, -45],
+              "height": 7.5, "material": "fourth"
+            }
+          ]
+        },
+        {
+          "type": "wall", "id": "startWall", "from": [7, 90.5], "to": [-8, 90.5], "height": 7.5,
+          "material": "startWall"
+        },
+        {
+          "type": "wall", "id": "endWall", "from": [-7, -90.5], "to": [8, -90.5], "height": 7.5,
+          "material": "endWall"
+        },
+        {
+          "type": "group", "id": "towers",
+          "children": [
+            {
+              "type": "cylinder", "id": "tower1", "radius": 3, "height": 16,
+              "position": [12, 7, 45], "material": "towers"
+            },
+            {
+              "type": "cylinder", "id": "tower2", "radius": 3, "height": 16,
+              "position": [-12, 7, 0], "material": "towers"
+            },
+            {
+              "type": "cylinder", "id": "tower3", "radius": 3, "height": 16,
+              "position": [12, 7, -45], "material": "towers"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 84], "heading": 0 } },
+      "zones": { "reward": { "position": [0, 3.75, -82.5], "size": [14, 7.5, 15] } },
+      "taskParams": { "next": "contextA" }
+    }
+  },
+  "initialWorld": "contextA",
+  "task": {
+    "variables": {
+      "laps": { "initial": 0 },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": { "worldDone": { "var": "laps", "ge": 15 } },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "display": "on" }, { "freeze": false }, { "trial": "start" }],
+          "on": {
+            "enter:reward": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "set": { "laps": { "add": 1 } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": 2 } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "if": "worldDone", "goto": "changeWorld" },
+              { "goto": "run" }
+            ]
+          }
+        },
+        "changeWorld": {
+          "entry": [{ "set": { "laps": 0 } }, { "switchWorld": { "world": { "param": "next" } } }],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        }
+      }
+    },
+    "end": { "maxTrials": 45, "maxDuration": 3600 },
+    "record": { "perTrial": ["laps"] }
+  }
+}

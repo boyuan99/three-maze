@@ -1,0 +1,4596 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Radial maze, eight arms",
+    "description": "First four arms are open, then all eight, and now the other four hold the reward: the mouse has to remember where it has been. Spatial working memory after Olton and Samuelson, as a delayed win-shift. The first four arms are drawn for every round, so neither a fixed route nor going on from arm to arm helps. The arms are all alike; only the four landmarks on the horizon tell them apart. Four choices without a return into an emptied arm count as perfect."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "open1235": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 }
+      }
+    },
+    "open4678": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    },
+    "open1248": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    },
+    "open3567": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 }
+      }
+    },
+    "open1267": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 }
+      }
+    },
+    "open3458": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    },
+    "open1346": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 }
+      }
+    },
+    "open2578": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    },
+    "open1378": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    },
+    "open2456": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 }
+      }
+    },
+    "open1457": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 }
+      }
+    },
+    "open2368": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    },
+    "open1568": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    },
+    "open2347": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" },
+        "boards": { "color": "#7a5a48" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8Board", "size": [9, 5, 0.8], "position": [0, 2.5, -18.6],
+              "material": "boards"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 }
+      }
+    },
+    "allOpen": {
+      "fall": "none",
+      "environment": {
+        "background": "#c9cbc2",
+        "skybox": { "image": "assets/four-landmarks-by-day.exr" }
+      },
+      "textures": {
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-a19b8c-b9b3a4.png", "period": [20, 20] },
+        "hub": { "image": "assets/specks-8-ways-36cm-8d8779-a29c8d.png" }
+      },
+      "materials": {
+        "arms": { "texture": "dots7mm" },
+        "hub": { "texture": "hub" },
+        "rims": { "color": "#ece9e2" },
+        "dishes": { "color": "#2f5f8f" }
+      },
+      "objects": [
+        { "type": "cylinder", "id": "hub", "radius": 18, "height": 1.04, "position": [0, -0.48, 0], "material": "hub" },
+        {
+          "type": "group", "id": "arm1",
+          "children": [
+            {
+              "type": "box", "id": "arm1Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm1Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm1RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm1RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm2", "yaw": -45,
+          "children": [
+            {
+              "type": "box", "id": "arm2Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm2Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm2RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm2RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm3", "yaw": -90,
+          "children": [
+            {
+              "type": "box", "id": "arm3Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm3Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm3RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm3RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm4", "yaw": -135,
+          "children": [
+            {
+              "type": "box", "id": "arm4Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm4Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm4RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm4RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm5", "yaw": -180,
+          "children": [
+            {
+              "type": "box", "id": "arm5Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm5Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm5RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm5RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm6", "yaw": 135,
+          "children": [
+            {
+              "type": "box", "id": "arm6Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm6Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm6RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm6RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm7", "yaw": 90,
+          "children": [
+            {
+              "type": "box", "id": "arm7Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm7Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm7RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm7RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "arm8", "yaw": 45,
+          "children": [
+            {
+              "type": "box", "id": "arm8Floor", "size": [10.6, 1, 41], "position": [0, -0.5, -35.5],
+              "material": "arms"
+            },
+            {
+              "type": "box", "id": "arm8Dish", "size": [10.6, 1, 10.8],
+              "position": [0, -0.5, -61.4], "material": "dishes"
+            },
+            {
+              "type": "box", "id": "arm8RimLeft", "size": [0.8, 1.6, 49.398],
+              "position": [-4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimRight", "size": [0.8, 1.6, 49.398],
+              "position": [4.9, 0.8, -41.301], "material": "rims"
+            },
+            {
+              "type": "box", "id": "arm8RimEnd", "size": [10.6, 1.6, 0.8],
+              "position": [0, 0.8, -66.4], "material": "rims"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hubRims",
+          "children": [
+            {
+              "type": "box", "id": "hubRim1", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, -16.1231], "yaw": -22.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim2", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, -6.6784], "yaw": -67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim3", "size": [4.6142, 1.6, 0.8],
+              "position": [16.1231, 0.8, 6.6784], "yaw": -112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim4", "size": [4.6142, 1.6, 0.8],
+              "position": [6.6784, 0.8, 16.1231], "yaw": -157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim5", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, 16.1231], "yaw": 157.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim6", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, 6.6784], "yaw": 112.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim7", "size": [4.6142, 1.6, 0.8],
+              "position": [-16.1231, 0.8, -6.6784], "yaw": 67.5, "material": "rims"
+            },
+            {
+              "type": "box", "id": "hubRim8", "size": [4.6142, 1.6, 0.8],
+              "position": [-6.6784, 0.8, -16.1231], "yaw": 22.5, "material": "rims"
+            }
+          ]
+        }
+      ],
+      "spawns": {
+        "start": { "position": [0, 0, 0], "heading": 0 },
+        "startNorthEast": { "position": [0, 0, 0], "heading": -45 },
+        "startEast": { "position": [0, 0, 0], "heading": -90 },
+        "startSouthEast": { "position": [0, 0, 0], "heading": -135 },
+        "startSouth": { "position": [0, 0, 0], "heading": -180 },
+        "startSouthWest": { "position": [0, 0, 0], "heading": 135 },
+        "startWest": { "position": [0, 0, 0], "heading": 90 },
+        "startNorthWest": { "position": [0, 0, 0], "heading": 45 }
+      },
+      "zones": {
+        "hub": { "position": [0, 2.5, 0], "size": [36, 5, 36] },
+        "arm1End": { "position": [0, 2.5, -61], "size": [9, 5, 10] },
+        "arm2End": { "position": [43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": -45 },
+        "arm3End": { "position": [61, 2.5, 0], "size": [9, 5, 10], "yaw": -90 },
+        "arm4End": { "position": [43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": -135 },
+        "arm5End": { "position": [0, 2.5, 61], "size": [9, 5, 10], "yaw": -180 },
+        "arm6End": { "position": [-43.1335, 2.5, 43.1335], "size": [9, 5, 10], "yaw": 135 },
+        "arm7End": { "position": [-61, 2.5, 0], "size": [9, 5, 10], "yaw": 90 },
+        "arm8End": { "position": [-43.1335, 2.5, -43.1335], "size": [9, 5, 10], "yaw": 45 }
+      }
+    }
+  },
+  "initialWorld": "open1235",
+  "task": {
+    "variables": {
+      "arm1Visited": { "initial": false, "resetEachTrial": true },
+      "arm2Visited": { "initial": false, "resetEachTrial": true },
+      "arm3Visited": { "initial": false, "resetEachTrial": true },
+      "arm4Visited": { "initial": false, "resetEachTrial": true },
+      "arm5Visited": { "initial": false, "resetEachTrial": true },
+      "arm6Visited": { "initial": false, "resetEachTrial": true },
+      "arm7Visited": { "initial": false, "resetEachTrial": true },
+      "arm8Visited": { "initial": false, "resetEachTrial": true },
+      "visits": { "initial": 0, "resetEachTrial": true },
+      "returns": { "initial": 0, "resetEachTrial": true },
+      "fromHub": { "initial": false, "resetEachTrial": true }
+    },
+    "guards": {
+      "halfIsOver": { "var": "visits", "ge": 4 },
+      "isChoice": { "var": "fromHub", "eq": true }
+    },
+    "trials": {
+      "seed": 58092, "seedPerSession": true,
+      "factors": {
+        "firstArms": {
+          "balancedShuffle": [
+            "open1235", "open4678", "open1248", "open3567", "open1267", "open3458", "open1346",
+            "open2578", "open1378", "open2456", "open1457", "open2368", "open1568", "open2347"
+          ]
+        },
+        "facing": { "balancedShuffle": ["northEast", "east", "southEast", "south", "southWest", "west", "northWest"] }
+      },
+      "blocks": [{ "id": "block1", "trials": 28 }]
+    },
+    "stateMachine": {
+      "initial": "interval",
+      "states": {
+        "changeWorld": {
+          "entry": [
+            { "trial": "start" },
+            { "switchWorld": { "world": { "factor": "firstArms" } } }
+          ],
+          "on": { "world:switched": [{ "goto": "firstHalf" }] }
+        },
+        "firstHalf": {
+          "entry": [{ "display": "on" }, { "freeze": false }],
+          "on": {
+            "enter:arm1End": [
+              {
+                "if": { "var": "arm1Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm1Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm2End": [
+              {
+                "if": { "var": "arm2Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm2Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm3End": [
+              {
+                "if": { "var": "arm3Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm3Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm4End": [
+              {
+                "if": { "var": "arm4Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm4Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm5End": [
+              {
+                "if": { "var": "arm5Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm5Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm6End": [
+              {
+                "if": { "var": "arm6Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm6Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm7End": [
+              {
+                "if": { "var": "arm7Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm7Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm8End": [
+              {
+                "if": { "var": "arm8Visited", "eq": false },
+                "do": [
+                  { "reward": { "durationMs": 40 } },
+                  { "set": { "arm8Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ]
+          },
+          "always": [
+            {
+              "if": "halfIsOver",
+              "do": [{ "set": { "visits": 0, "fromHub": true } }],
+              "goto": "delay"
+            }
+          ]
+        },
+        "delay": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": 5 } }
+          ],
+          "on": { "timer:interval": [{ "goto": "openAll" }] }
+        },
+        "openAll": {
+          "entry": [{ "switchWorld": "allOpen" }],
+          "on": {
+            "world:switched": [
+              {
+                "if": { "factor": "facing", "eq": "northEast" },
+                "do": [{ "teleport": "startNorthEast" }, { "display": "on" }, { "freeze": false }],
+                "goto": "secondHalf"
+              },
+              {
+                "if": { "factor": "facing", "eq": "east" },
+                "do": [{ "teleport": "startEast" }, { "display": "on" }, { "freeze": false }],
+                "goto": "secondHalf"
+              },
+              {
+                "if": { "factor": "facing", "eq": "southEast" },
+                "do": [{ "teleport": "startSouthEast" }, { "display": "on" }, { "freeze": false }],
+                "goto": "secondHalf"
+              },
+              {
+                "if": { "factor": "facing", "eq": "south" },
+                "do": [{ "teleport": "startSouth" }, { "display": "on" }, { "freeze": false }],
+                "goto": "secondHalf"
+              },
+              {
+                "if": { "factor": "facing", "eq": "southWest" },
+                "do": [{ "teleport": "startSouthWest" }, { "display": "on" }, { "freeze": false }],
+                "goto": "secondHalf"
+              },
+              {
+                "if": { "factor": "facing", "eq": "west" },
+                "do": [{ "teleport": "startWest" }, { "display": "on" }, { "freeze": false }],
+                "goto": "secondHalf"
+              },
+              {
+                "if": { "factor": "facing", "eq": "northWest" },
+                "do": [{ "teleport": "startNorthWest" }, { "display": "on" }, { "freeze": false }],
+                "goto": "secondHalf"
+              }
+            ]
+          }
+        },
+        "secondHalf": {
+          "on": {
+            "enter:hub": [{ "do": [{ "set": { "fromHub": true } }] }],
+            "enter:arm1End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm1Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm1Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm2End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm2Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm2Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm3End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm3Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm3Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm4End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm4Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm4Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm5End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm5Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm5Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm6End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm6Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm6Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm7End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm7Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm7Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ],
+            "enter:arm8End": [
+              {
+                "if": { "all": ["isChoice", { "var": "arm8Visited", "eq": false }] },
+                "do": [
+                  { "reward": { "durationMs": 80 } },
+                  { "set": { "arm8Visited": true, "fromHub": false } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              },
+              {
+                "if": "isChoice",
+                "do": [
+                  { "set": { "fromHub": false } },
+                  { "set": { "returns": { "add": 1 } } },
+                  { "set": { "visits": { "add": 1 } } }
+                ]
+              }
+            ]
+          },
+          "always": [
+            {
+              "if": { "all": ["halfIsOver", { "var": "returns", "eq": 0 }] },
+              "do": [{ "trial": { "end": "perfect" } }],
+              "goto": "interval"
+            },
+            {
+              "if": "halfIsOver",
+              "do": [{ "trial": { "end": "withReturns" } }],
+              "goto": "interval"
+            }
+          ]
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "interval", "duration": 8 } }
+          ],
+          "on": { "timer:interval": [{ "goto": "changeWorld" }] }
+        }
+      }
+    },
+    "end": { "maxDuration": 5400 },
+    "record": { "perTrial": ["firstArms", "facing", "returns"] }
+  }
+}

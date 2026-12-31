@@ -1,0 +1,14 @@
+{
+  "type": "event",
+  "t": 9311020,
+  "data": {
+    "kind": "reward",
+    "seq": 2031,
+    "epoch": 3,
+    "t_dev_us": 9124000,
+    "world": "hallway",
+    "source": "operator",
+    "trial": 2,
+    "duration_ms": 70
+  }
+}

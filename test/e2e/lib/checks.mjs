@@ -2,10 +2,12 @@
 //
 // Session scenarios read: summary.json (harness/main.cjs), monitor.json (harness/monitor.py),
 // runner.json (run.mjs), ws.jsonl (the page's WebSocket frames), backend.log, and the simulated
-// rig's own logs in sim/ (serial.jsonl, daq.jsonl, sim.jsonl, VirmenData/). The rig's logs are
+// rig's own logs in sim/ (serial.jsonl, daq.jsonl, sim.jsonl, three-maze-data/). The rig's logs are
 // written by the backend process itself, so they survive an Electron crash.
 import fs from 'node:fs'
 import path from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
+import { isDeepStrictEqual } from 'node:util'
 
 // ---------------------------------------------------------------- reading
 export function readJson (file, fallback = null) {
@@ -223,26 +225,23 @@ const spans = (list) => { // [1,2,3,7] -> '1-3, 7'
 
 /**
  * One data row per serial sample. The rows carry the Teensy timestamp, which the simulated Teensy
- * sets to seq * period, so each row names the sample it was logged with. Counting starts at the
- * first sample the backend read (seq 1), not at the first row, and is split in two ranges:
+ * sets to seq * period, so each row names the sample it was logged with.
  *
- * - session_start: the samples read before experiment_start (seq 1 to firstAfterStart - 1). The
- *   backend is busy registering the experiment then, so the renderer's position_updates for them
- *   queue up and reach the experiment together when registration ends. v0.3 logs the first of them
- *   with the newest sample's timestamp and skips the rest as duplicates: the session-start backlog
- *   (KNOWN_V03_SESSION_START_BACKLOG). Its signature: the first row was logged by the session's first
- *   update, which the renderer sent before experiment_start, with a newer sample than its own; the
- *   samples without a row are the ones before the first row's.
- * - session: from the first sample read after experiment_start (firstAfterStart) to the last row's
- *   sample. Every sample must have exactly one row. Around a trial end, two things are allowed: the
- *   reset row (logged after the reward pulse with the newest sample) may share the trial-end row's
- *   sample, and the samples read during the pulse, between the trial-end row and the reset row, have
- *   no row (the renderer's updates for them are stale and the backend drops them). Every other
- *   sample without a row is classed by what happened to its update (MISSING_SAMPLE_CLASSES).
+ * - start: the backend reads samples while it is still registering the experiment. The window answers
+ *   none of them; once its experiment is registered it answers the newest one that it has, and that
+ *   answer makes the first row (data_rows_session_start). By then the backend may have read the next
+ *   sample, whose timestamp the row carries then.
+ * - session: from the first row's sample to the last row's, or from the first sample read after
+ *   experiment_start if that is older than the first row's. Every sample must have exactly one row.
+ *   Around a trial end, two things are allowed: the reset row (logged after the reward pulse with the
+ *   newest sample) may share the trial-end row's sample, and the samples read during the pulse,
+ *   between the trial-end row and the reset row, have no row (the renderer's updates for them are
+ *   stale and the backend drops them). Every other sample without a row is classed by what happened to
+ *   its update (MISSING_SAMPLE_CLASSES).
  *
- * In both ranges, a sample the renderer lost (RENDERER_LOSS_CLASSES) is listed in renderer_loss with
- * its window; data_rows_reset_frame_loss and data_rows_overwritten_between_frames judge those, and
- * the two data-row checks judge every other sample (unexplained_without_row and checked_without_row
+ * A sample the renderer lost (RENDERER_LOSS_CLASSES) is listed in renderer_loss with its window;
+ * data_rows_reset_frame_loss and data_rows_overwritten_between_frames judge those, and
+ * data_rows_one_per_sample judges every other sample (unexplained_without_row and checked_without_row
  * leave them out).
  *
  * skipped_after_late_update, the low-frame-rate defect at a lag of two samples or more (frames longer
@@ -255,8 +254,8 @@ const spans = (list) => { // [1,2,3,7] -> '1-3, 7'
  *
  * Every row except the reset rows must also match an update (rows_without_update). Of those that do
  * not, rows_after_capture counts the ones after the last row that matched, each logged with a sample
- * newer than the last update in ws.jsonl: after a crash, their updates can be missing from ws.jsonl
- * because its capture ends with Electron.
+ * newer than the last update in ws.jsonl: their updates can be missing there because its capture
+ * ends with Electron, or with the scene window.
  *
  * updates: the renderer's position_updates in send order, each { seq, x, z, theta, before_start,
  * newest_received } (newest_received: the newest serial_data the page had received when it sent
@@ -269,7 +268,7 @@ export function sampleCoverage (rows, periodUs, lastReadSeq, updates = [], first
     pulse_window_samples: [], position_updates: updates.length,
     position_updates_before_start: updates.filter(u => u.before_start).length, rows_matched_to_updates: 0,
     rows_without_update: null, rows_without_update_examples: [], rows_after_capture: null, rows_after_capture_examples: [],
-    session_start: null, session: null
+    start: null, session: null
   }
   if (!rows.length || !periodUs) return c
   const seq = rows.map(r => Number.isInteger(r.ts / periodUs) && r.ts > 0 ? r.ts / periodUs : null)
@@ -347,32 +346,11 @@ export function sampleCoverage (rows, periodUs, lastReadSeq, updates = [], first
     else addMissing(r, missing(s), s, losses.get(s))
   }
 
-  // Session start: the samples read before experiment_start
-  const start = firstAfterStart ?? 1
-  if (firstAfterStart !== null) {
-    const b = newRange(1, Math.min(firstAfterStart - 1, c.last_sample))
-    const j0 = rowUpdate.get(0)
-    const firstRow = j0 === undefined ? null : { sample: seq[0], update_seq: updates[j0].seq, update_is_first: j0 === 0, update_sent_before_start: !!updates[j0].before_start }
-    // The backlog's signature (see above)
-    b.first_row = firstRow ?? { sample: seq[0], update_seq: null }
-    b.backlog_signature = !!firstRow && firstRow.update_is_first && firstRow.update_sent_before_start && firstRow.sample > firstRow.update_seq
-    b.without_row.session_start_backlog = 0
-    b.without_row_examples.session_start_backlog = []
-    const backlog = []
-    for (let s = b.first_sample; s <= b.last_sample; s++) {
-      tally(b, s, (x) => {
-        if (b.backlog_signature && x < seq[0]) { backlog.push(x); return 'session_start_backlog' }
-        return missingClass(x)
-      })
-    }
-    b.backlog_samples = backlog.length
-    b.backlog_spans = spans(backlog)
-    b.checked_without_row = b.samples_without_row - b.renderer_loss_samples
-    b.unexplained_without_row = b.checked_without_row - b.backlog_samples
-    c.session_start = b
-  }
+  // The start: the first row is the window's first answer
+  c.start = { first_row_sample: seq[0], first_answered_sample: updates[0]?.seq ?? null, first_row_is_first_answer: rowUpdate.get(0) === 0 }
 
-  // The session: from the first sample read after experiment_start
+  // The session: from the first row on, or from the first sample read after experiment_start if that was before
+  const start = Math.min(seq[0], firstAfterStart ?? seq[0])
   const m = newRange(start, c.last_sample)
   for (let s = m.first_sample; s <= m.last_sample; s++) tally(m, s, missingClass)
   m.fraction_without_row = m.samples ? round(m.samples_without_row / m.samples, 3) : null
@@ -434,7 +412,11 @@ export function analyzeSession (dir) {
     cleanup_complete: grep(/CLEANUP COMPLETE/).map(l => l.ms),
     watchdog: grep(/Shutdown did not finish in time/).length,
     experiment_started: grep(/Experiment started:/).length,
-    register_error: grep(/Error registering experiment: /).map(l => l.text.replace(/^.*Error registering experiment: /, ''))
+    register_error: grep(/Error registering experiment: /).map(l => l.text.replace(/^.*Error registering experiment: /, '')),
+    experiment_lines: grep(/ - experiments\./).length,
+    rehearsal_lines: grep(/ - experiments\.\S+ - \w+ - \[rehearsal_hallway04_experiment\] /).length,
+    dry_pulses_ms: grep(/The valve would have been open for \d+ ms/).map(l => Number(/(\d+) ms/.exec(l.text)[1])),
+    totals: grep(/Total (trials|rewards): \d+/).map(l => Number(/\d+$/.exec(l.text)[0]))
   }
 
   // ---- simulated rig
@@ -523,8 +505,27 @@ export function analyzeSession (dir) {
     renderer_status_out: of('out', 'renderer_status').length
   }
 
+  // ---- a rehearsal: what was done in it, and the messages with which the keys move the animal
+  if (s.rehearsal) {
+    const at = Object.fromEntries(s.rehearsal.steps.map(({ what, t_ms: t }) => [what, t]))
+    const drives = of('out', 'drive')
+    // From 0.7 s after the key was let go, since a message holds for 0.5 s, until the walker was asked for
+    const atStart = pu.filter(r => r.t_ms > at['key up'] + 700 && r.t_ms < at['walker asked'])
+    F.rehearsal = {
+      ...s.rehearsal,
+      drives: drives.length,
+      first_drive_ms: drives[0]?.t_ms ?? null,
+      last_drive_ms: drives[drives.length - 1]?.t_ms ?? null,
+      driven: [...new Set(drives.map(r => JSON.stringify(r.msg?.data)))],
+      stood_at: [...new Set(atStart.map(r => round(r.z, 2)))],
+      looked_to: [...new Set(atStart.map(r => Math.round(r.theta * 180 / Math.PI)))], // degrees to the left, in this order
+      data_folder: fs.existsSync(path.join(simDir, 'three-maze-data')) ? fs.readdirSync(path.join(simDir, 'three-maze-data')) : []
+    }
+    F.serial.last_read_seq = seqs[seqs.length - 1] ?? null // the stand-in for the ball keeps no log of its own
+  }
+
   // ---- data file and renderer-status sidecar
-  const vd = path.join(simDir, 'VirmenData')
+  const vd = path.join(simDir, 'three-maze-data', s.rehearsal ? 'rehearsals' : '')
   const listing = fs.existsSync(vd) ? fs.readdirSync(vd) : []
   F.data_files = listing.filter(f => f.endsWith('.txt') && !f.endsWith('.renderer.jsonl'))
   F.sidecars = listing.filter(f => f.endsWith('.renderer.jsonl'))
@@ -570,9 +571,23 @@ export function analyzeSession (dir) {
     }
   }
 
+  // ---- what was said of the animal: the record beside the data file, and whether a log has any of it
+  if (s.animal) {
+    const { id, notes } = s.animal.said, files = listing.filter(f => f.endsWith('.operator.jsonl'))
+    F.animal = {
+      ...s.animal,
+      files,
+      recorded: files.flatMap(f => readJsonl(path.join(vd, f))).filter(({ action }) => action === 'animal'),
+      // What the program writes. The bench itself notes all that goes between its processes (ipc.log, ws.jsonl)
+      logs_with_it: ['backend.log', 'renderer.log', 'main.log', 'network.log'].filter(name => [id, notes].some(word => readText(path.join(dir, name)).includes(word)))
+    }
+  }
+
   // ---- page, quit, rendering
-  const dom = s.dom || []
-  F.page = { error_overlay: dom.length ? dom[dom.length - 1].errorOverlay : null, info_panel: dom.length ? dom[dom.length - 1].infoPanel : null }
+  // Each time the page was looked at (harness/main.cjs pageState), and what the last one says
+  const states = s.dom || []
+  const page = states[states.length - 1]
+  F.page = { states, error_overlay: page?.errorOverlay ?? null, pointer: page?.pointer ?? null }
   F.quit = {
     requested_ms: s.quit?.requested_ms ?? null,
     duration_ms: s.quit?.duration_ms ?? null,
@@ -584,19 +599,75 @@ export function analyzeSession (dir) {
   F.render = {
     component: s.renderer?.component ?? null,
     paints_per_s_median: median(pps),
-    shots: (s.shots || []).map(x => ({ name: x.name, std: x.scene_region?.std ?? null, blank: x.blank, error: x.error || x.reason || null })),
+    shots: (s.shots || []).map(x => ({
+      name: x.name, std: x.scene_region?.std ?? null, blank: x.blank, error: x.error || x.reason || null,
+      brightest: x.brightest ?? null, upper_right: x.upper_right?.max ?? null
+    })),
     webgl: s.gpu?.webgl?.renderer ?? null,
     frame_clock_warnings: s.renderer?.frame_clock_warnings ?? null
   }
+
+  // ---- the stimulus blanked: what the page received and sent while it was, and at other times
+  if (s.blank?.length === 2) {
+    const [from, to] = s.blank.map(step => step.t_ms)
+    const during = (test) => ({
+      samples: sd.filter(test).length,
+      positions: pu.filter(test).length,
+      frame_rates: of('out', 'renderer_status').filter(test).map(r => round(r.msg?.data?.details?.effectiveHz, 2))
+    })
+    F.blank = { steps: s.blank, operator: s.operator.map(answer => answer.error ?? answer.type), blanked: during(r => r.t_ms >= from && r.t_ms < to), else: during(r => r.t_ms < from || r.t_ms >= to) }
+  }
+
+  // ---- gate mode's bundle (plan item REN-14), when the session ran in gate mode
+  if (fs.existsSync(path.join(dir, 'gate'))) F.gate = analyzeGateBundle(path.join(dir, 'gate'))
+
+  // ---- what the scene window requested (network.log: "<iso> +<ms>ms <status|ERROR ...> <method> <type> <url>[ (cache)]")
+  F.requests = readText(path.join(dir, 'network.log')).split(/\r?\n/).filter(Boolean).map(l => {
+    const parts = l.replace(/ \(cache\)$/, '').split(' ')
+    return parts[parts.length - 1]
+  })
   return F
+}
+
+/**
+ * Rig mode (plan item REN-26): the harness served the build as electron/main.js does in rig mode, and
+ * the scene window loaded only that build. Every http(s) request went to the served build's origin,
+ * none to a localhost URL (the Vite dev server's), none to a dev-server path (the HMR client
+ * /@vite/client, /@id/, /@fs/, node_modules), and every request found its file; the page's only
+ * WebSocket is the backend's.
+ */
+export function rigModeFacts (F) {
+  const b = F.summary.build || {}
+  let origin = null
+  try { origin = new URL(b.url).origin } catch {}
+  const parsed = F.requests.map(u => { try { return new URL(u) } catch { return null } })
+  const web = parsed.filter(u => u && (u.protocol === 'http:' || u.protocol === 'https:'))
+  const devPath = /\/@vite\/|\/@id\/|\/@fs\/|\/node_modules\/|[?&]t=\d/
+  const backendPort = String(F.summary.ports?.ws ?? '')
+  const sockets = (F.summary.ws?.sockets || []).map(x => x.url)
+  return {
+    kind: b.kind ?? null,
+    sha256: b.sha256 ?? null,
+    files: b.files ?? null,
+    served: b.requests?.served ?? null,
+    not_found: b.requests?.not_found ?? null,
+    requests: F.requests.length,
+    http_requests: web.length,
+    localhost: web.filter(u => u.hostname === 'localhost').map(u => u.href),
+    other_origin: web.filter(u => u.origin !== origin).map(u => u.href),
+    dev_server_paths: web.filter(u => devPath.test(u.pathname + u.search)).map(u => u.href),
+    sockets,
+    other_sockets: sockets.filter(u => { try { return new URL(u).port !== backendPort } catch { return true } }),
+    unparsed: F.requests.filter((u, i) => !parsed[i]).slice(0, 5)
+  }
 }
 
 // ---------------------------------------------------------------- checks
 // A check result is { name, ok, detail }. A failing check whose failure is expected in this run (a
 // known product defect) also carries known_failure: the reason, and the runner reports it on its own
-// line as KNOWN FAILURE instead of failing the scenario. A passing check never carries it.
-function makeChecks () {
-  const list = []
+// line as KNOWN FAILURE instead of failing the scenario. A passing check never carries it. A scenario that is
+// another one and more adds its checks to that one's `list`.
+function makeChecks (list = []) {
   const check = (name, ok, detail = '', { knownFailure = null } = {}) => {
     const rec = { name, ok: !!ok, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }
     if (!ok && knownFailure) rec.known_failure = knownFailure
@@ -606,10 +677,10 @@ function makeChecks () {
   return { list, check }
 }
 
-// The four known v0.3 data-logging defects (test/e2e/README.md, Known limits), each with its own check
-// so that a change in any of them shows: two in the backend (the low-frame-rate defect and the
-// session-start backlog) and two in the renderer (the reset-frame loss and the overwrite between
-// frames). Phase 1 removes all four code paths; then all four checks must pass.
+// The three known v0.3 data-logging defects (test/e2e/README.md, Known limits), each with its own check
+// so that a change in any of them shows: one in the backend (the low-frame-rate defect) and two in the
+// renderer (the reset-frame loss and the overwrite between frames). Phase 1 removes all three code
+// paths; then all three checks must pass.
 //
 // The low-frame-rate defect shows with software rendering (16-26 frames/s): the run used
 // --software-gl, or Chromium fell back to SwiftShader. With a GPU it is an ordinary failure
@@ -618,11 +689,6 @@ export const KNOWN_V03_LOGGING_DEFECT = 'v0.3 low-frame-rate defect in experimen
   "that newer sample's timestamp and the next update is skipped as a duplicate, so the update's own sample gets no " +
   "data row; when it is logged two or more samples late, the skipped update's sample gets none either " +
   '(test/e2e/README.md, Known limits)'
-// The session-start backlog shows in every run, GPU or not
-export const KNOWN_V03_SESSION_START_BACKLOG = 'v0.3 session-start backlog in experiments/hallway04_experiment.py:447-486, ' +
-  'expected in every run: the position_updates the renderer sends while the backend registers the experiment reach it ' +
-  "together when registration ends; the first is logged with the newest sample's timestamp and the rest are skipped " +
-  'as duplicates, so the samples read before experiment_start get no data row (test/e2e/README.md, Known limits)'
 // The renderer's two losses show in every rendering mode: a reset arrives with a sample only now and
 // then, and a stalled main thread lets two samples arrive between frames on a GPU too
 export const KNOWN_V03_RESET_FRAME_LOSS = 'v0.3 reset-frame loss in src/scenes/serial/PythonCustomScene.vue:214, ' +
@@ -648,14 +714,13 @@ const rendererLossNote = (r) => r && r.renderer_loss_samples
   : {}
 
 /**
- * data_rows_one_per_sample: one row per sample from the first sample read after experiment_start
- * (the samples before it are data_rows_session_start_backlog's), except the samples the renderer
- * lost (RENDERER_LOSS_CLASSES), which their own checks judge. A known failure only with software
- * rendering, and only if every sample it judges without a row has one of the low-frame-rate defect's
- * two signatures (LOW_FRAME_RATE_CLASSES: its update was logged with a newer sample's timestamp, or
- * skipped after an older update was logged two or more samples late): any other sample without a
- * row, any sample with several rows, and any other problem make it an ordinary failure, in every
- * rendering mode
+ * data_rows_one_per_sample: one row per sample from the start of the session on (sampleCoverage),
+ * except the samples the renderer lost (RENDERER_LOSS_CLASSES), which their own checks judge. A known
+ * failure only with software rendering, and only if every sample it judges without a row has one of
+ * the low-frame-rate defect's two signatures (LOW_FRAME_RATE_CLASSES: its update was logged with a
+ * newer sample's timestamp, or skipped after an older update was logged two or more samples late):
+ * any other sample without a row, any sample with several rows, and any other problem make it an
+ * ordinary failure, in every rendering mode
  */
 function dataRowsCheck (F, check, opts) {
   const c = F.data?.coverage
@@ -711,19 +776,22 @@ function dataRowsCheck (F, check, opts) {
   check('data_rows_one_per_sample', ok, detail, { knownFailure: reason })
 }
 
+/** Whether the page was gone before the backend stopped: after a crash, or because its window was closed */
+const pageGoneFirst = (F, afterCrash) => afterCrash || F.summary.quit?.path === 'close-window'
+
 /**
  * data_rows_match_position_updates: every data row except the reset rows was logged by a
  * position_update the renderer sent (same x, y and theta, matched in order). The v0.3 backend writes
  * rows only for position_updates and the reset row, so a row without one is an ordinary failure in
- * every rendering mode. One exception, after a crash only (afterCrash): the rows after the last row
- * that matched, each logged with a sample newer than the last update in ws.jsonl, are not judged
- * (rows_after_capture), because ws.jsonl's capture ends with Electron while the backend still logs
- * the last updates it received
+ * every rendering mode. One exception, after a crash (afterCrash) and after a quit by closing the scene
+ * window: the rows after the last row that matched, each logged with a sample newer than the last
+ * update in ws.jsonl, are not judged (rows_after_capture). ws.jsonl's capture ends with Electron or with
+ * the window, whose page answers samples while it closes, and the backend still logs those updates
  */
-function rowsFromUpdatesCheck (F, check, { afterCrash = false } = {}) {
+export function rowsFromUpdatesCheck (F, check, { afterCrash = false } = {}) {
   const c = F.data?.coverage
   const readable = rowsReadable(c)
-  const excused = readable && afterCrash ? c.rows_after_capture : 0
+  const excused = readable && pageGoneFirst(F, afterCrash) ? c.rows_after_capture : 0
   const judged = readable ? c.rows_without_update - excused : null
   const ok = readable && judged === 0
   check('data_rows_match_position_updates', ok, !c
@@ -739,7 +807,7 @@ function rowsFromUpdatesCheck (F, check, { afterCrash = false } = {}) {
           ? {
               rows_after_capture: excused,
               rows_after_capture_note: 'not judged: logged after the last row that matched, with a sample newer than the last ' +
-                `update in ws.jsonl (${c.last_update_in_ws}), whose capture ended with Electron`,
+                `update in ws.jsonl (${c.last_update_in_ws}), whose capture had ended`,
               rows_after_capture_examples: c.rows_after_capture_examples
             }
           : {}),
@@ -749,53 +817,33 @@ function rowsFromUpdatesCheck (F, check, { afterCrash = false } = {}) {
 }
 
 /**
- * data_rows_session_start_backlog: every sample read before experiment_start has its own row,
- * except the samples the renderer lost (RENDERER_LOSS_CLASSES), which their own checks judge. In
- * v0.3 it fails in every run (KNOWN_V03_SESSION_START_BACKLOG); it is a known failure only with the
- * backlog's signature (sampleCoverage) and no other sample without a row, or with several rows,
- * among those samples. The size of the backlog is in the known-failure line
+ * data_rows_session_start: the window answered no sample before experiment_start, while the backend was
+ * still registering its experiment. Then it answered the newest one that it had, or one that came after
+ * that, and the first data row is that answer
  */
-function sessionStartCheck (F, check) {
+export function sessionStartCheck (F, check) {
   const c = F.data?.coverage
-  const b = c?.session_start
-  const readable = rowsReadable(c) && !!b
-  const ok = readable && b.checked_without_row === 0 && b.samples_with_several_rows === 0
-  const known = !ok && readable && b.backlog_signature && b.backlog_samples > 0 && b.unexplained_without_row === 0 &&
-    b.samples_with_several_rows === 0
-  const detail = !c
+  const first = c?.start
+  const ok = rowsReadable(c) && c.first_sample_after_start !== null && c.position_updates_before_start === 0 &&
+    first.first_row_is_first_answer && first.first_answered_sample >= c.first_sample_after_start - 1 &&
+    first.first_row_sample >= first.first_answered_sample
+  check('data_rows_session_start', ok, !c
     ? { data_files: F.data_files }
-    : !b
-        ? { first_sample_after_start: c.first_sample_after_start, experiment_start_sent: F.ws.start_out.length, unmapped_timestamps: c.unmapped_timestamps }
-        : {
-            samples_read_before_start: b.samples,
-            backlog_samples: b.backlog_samples,
-            backlog: b.backlog_spans,
-            samples_without_row: b.samples_without_row,
-            without_row: b.without_row,
-            ...rendererLossNote(b),
-            samples_with_several_rows: b.samples_with_several_rows,
-            backlog_signature: b.backlog_signature,
-            first_row: b.first_row,
-            position_updates_sent_before_start: c.position_updates_before_start,
-            first_sample_after_start: c.first_sample_after_start,
-            without_row_examples: b.without_row_examples,
-            several_rows_examples: b.several_rows_examples,
-            unmapped_timestamps: c.unmapped_timestamps
-          }
-  const reason = known
-    ? `session-start backlog of ${plural(b.backlog_samples, 'sample')} (${b.backlog_spans}) without a row, of ` +
-      `${b.samples} read before experiment_start; the first row is update ${b.first_row.update_seq} logged with ` +
-      `sample ${b.first_row.sample}'s timestamp: ${KNOWN_V03_SESSION_START_BACKLOG}`
-    : null
-  check('data_rows_session_start_backlog', ok, detail, { knownFailure: reason })
+    : {
+        ...first,
+        first_sample_after_start: c.first_sample_after_start,
+        position_updates_sent_before_start: c.position_updates_before_start,
+        experiment_start_sent: F.ws.start_out.length,
+        unmapped_timestamps: c.unmapped_timestamps
+      })
 }
 
 /**
  * data_rows_reset_frame_loss and data_rows_overwritten_between_frames: the renderer lost no sample
- * of the counted ranges (both data-row checks' samples) with this loss's signature (rendererLosses).
- * Each fails only on such samples, and then as a known failure in every rendering mode; its line
- * gives the count and every sample number. A sample without a position_update but without either
- * signature is no_position_update, an ordinary failure of the data-row check of its range
+ * of the session with this loss's signature (rendererLosses). Each fails only on such samples, and
+ * then as a known failure in every rendering mode; its line gives the count and every sample number.
+ * A sample without a position_update but without either signature is no_position_update, an ordinary
+ * failure of data_rows_one_per_sample
  */
 const RENDERER_LOSS_CHECKS = {
   reset_frame_loss: {
@@ -817,7 +865,7 @@ function rendererLossCheck (F, check, cls) {
   const spec = RENDERER_LOSS_CHECKS[cls]
   const c = F.data?.coverage
   const readable = rowsReadable(c)
-  const lost = readable ? [...(c.session_start?.renderer_loss[cls] || []), ...c.session.renderer_loss[cls]] : []
+  const lost = readable ? c.session.renderer_loss[cls] : []
   const ok = readable && lost.length === 0
   const samples = lost.map(w => w.sample)
   const detail = !c
@@ -830,7 +878,7 @@ function rendererLossCheck (F, check, cls) {
         resets_received: F.ws.resets_in,
         serial_data_in: F.ws.serial_data_in,
         position_update_out: F.ws.position_update_out,
-        counted_from_sample: c.session_start ? 1 : c.session?.first_sample ?? null,
+        counted_from_sample: c.session?.first_sample ?? null,
         counted_to_sample: c.last_sample,
         unmapped_timestamps: c.unmapped_timestamps
       }
@@ -857,12 +905,31 @@ function harnessChecks (F, check, { expectFinished = true } = {}) {
       F.runner.electron_exit?.code === 0 && !F.runner.electron_killed_by_runner,
     { result: s.result, electron_exit: F.runner.electron_exit, killed_by_runner: F.runner.electron_killed_by_runner })
   }
-  // The harness builds the scene window from its own copy of createSceneWindow (route, display
-  // choice, web preferences, load order). These flags record that electron/main.js still does what
-  // the copy does; a change there must be mirrored in harness/main.cjs
-  const sw = s.main_js?.scene_window
-  check('harness_matches_main_js', !!sw && Object.keys(sw).length > 0 && Object.values(sw).every(v => v === true),
-    { scene_window: sw ?? null, not_matching: sw ? Object.keys(sw).filter(k => sw[k] !== true) : null, main_js: s.main_js?.file ?? null })
+  // The harness repeats the order in which electron/main.js starts. These flags record that main.js still has it: a
+  // change there must be mirrored in harness/main.cjs
+  const rm = s.main_js?.rig_mode
+  const gm = s.main_js?.gate_mode
+  const prefixed = (name, o) => Object.entries(o || {}).map(([k, v]) => [`${name}.${k}`, v])
+  const flags = [...prefixed('rig_mode', rm), ...prefixed('gate_mode', gm)]
+  check('harness_matches_main_js', !!rm && !!gm && flags.every(([, v]) => v === true),
+    { rig_mode: rm ?? null, gate_mode: gm ?? null, not_matching: flags.filter(([, v]) => v !== true).map(([k]) => k), main_js: s.main_js?.file ?? null })
+  // The window that the program asks for (electron/sceneWindows.cjs), which the harness paints offscreen: all of a
+  // screen, but for a rehearsal on a PC with one
+  const asked = s.window?.asked_for
+  const isBeside = !!s.rehearsal && s.window?.displays?.length === 1
+  check('stimulus_window_fills_its_screen', !!asked && s.window.told_to_show_ms > 0 && asked.fullscreen === !isBeside && (isBeside ||
+    (s.window.told_full_screen === true && asked.bounds.join() === Object.values(s.window.target_display.bounds).join())),
+  { asked_for: asked ?? null, told_full_screen: s.window?.told_full_screen, told_to_show_ms: s.window?.told_to_show_ms, screen: s.window?.target_display ?? null })
+  const r = rigModeFacts(F)
+  check('rig_mode_built_renderer', r.kind === 'rig' && /^[0-9a-f]{64}$/.test(r.sha256 || '') && r.served > 0 && r.not_found === 0 &&
+    r.http_requests > 0 && r.localhost.length === 0 && r.other_origin.length === 0 && r.dev_server_paths.length === 0 &&
+    r.other_sockets.length === 0 && r.unparsed.length === 0, r)
+  // Zooming the control window, before the scene window opens and after, leaves the stimulus as it is
+  const zoom = s.window?.zoom
+  const ratio = F.page.states[0]?.device_pixel_ratio
+  check('zoom_of_the_control_window_stays_there', zoom?.control.join() === '1,2' && zoom.scene.join() === '0,0' &&
+    ratio === s.window.offscreen_device_scale_factor,
+  { zoom_levels: zoom ?? null, device_pixel_ratio: ratio ?? null, of_the_display: s.window?.offscreen_device_scale_factor })
   const spawn = s.backend?.spawn
   check('backend_started_detached_pythonw', s.backend?.ready === true && /pythonw\.exe$/i.test(spawn?.command || '') &&
     spawn?.detached === true && spawn?.stdio?.[0] === 'pipe' && Object.values(spawn?.extra_env_in_spawn || {}).every(Boolean),
@@ -915,12 +982,32 @@ function serialClosedCheck (F, check) {
     { open: F.serial.open, close: F.serial.close, stream_stop: F.serial.stream_stop })
 }
 
-function dataFileCheck (F, check, maxSamplesShort) {
+/**
+ * data_file_complete: one data file of whole rows, up to the last samples that the backend read. Rows are
+ * written per position_update, so they stop with the page. If it is gone first, the backend still reads
+ * samples until it notices that (after a crash by a poll every 0.2 s) and has closed the port
+ */
+export function dataFileCheck (F, check, { afterCrash = false } = {}) {
   const d = F.data
+  const maxSamplesShort = pageGoneFirst(F, afterCrash) ? 10 : 3
   check('data_file_complete', F.data_files.length === 1 && d && d.rows > 0 && d.bad_rows === 0 && d.ends_with_crlf &&
     d.lf_only === 0 && d.ts_non_decreasing && d.samples_after_last_row !== null && d.samples_after_last_row >= 0 &&
     d.samples_after_last_row <= maxSamplesShort,
   d ? { file: d.file, rows: d.rows, bad_rows: d.bad_rows, bad_examples: d.bad_examples, ends_with_crlf: d.ends_with_crlf, lf_only: d.lf_only, samples_after_last_row: d.samples_after_last_row, max: maxSamplesShort } : { data_files: F.data_files })
+}
+
+function registrationCheck (F, check) {
+  check('registration_ok', F.ws.registered_in.length === 1 && F.ws.start_out.length === 1 &&
+    F.ws.start_out[0] >= F.ws.registered_in[0] && F.ws.errors_in.length === 0 && !F.page.error_overlay,
+  { registered_ms: F.ws.registered_in, start_ms: F.ws.start_out, errors: F.ws.errors_in, overlay: F.page.error_overlay })
+}
+
+function noErrorsCheck (F, check) {
+  const r = F.summary.renderer || {}
+  check('no_errors_or_tracebacks', F.log.tracebacks === 0 && F.log.errors.length === 0 && r.error_count === 0 &&
+    !r.gone && !(r.failed_loads || []).length && !(r.network_errors || []).length && !(r.preload_errors || []).length &&
+    !(F.summary.main_process?.console_errors || []).length && !(F.summary.main_process?.uncaught || []).length,
+  { tracebacks: F.log.tracebacks, backend_errors: F.log.errors, renderer_errors: r.errors, network_errors: r.network_errors, main_errors: F.summary.main_process })
 }
 
 /**
@@ -946,20 +1033,39 @@ export function pairTrialsAndRewards (F) {
   return { trials, stray, unrewarded: unrewarded.map(t => t.trial), lastCutByQuit, ok: stray.length === 0 && (unrewarded.length === 0 || lastCutByQuit) }
 }
 
+/**
+ * The scene window shows the animal the stimulus and nothing else: whenever the bench looked at the page, the canvas
+ * was all there was to see and lay on top everywhere, without a mouse pointer; and nothing in the page changed from its
+ * first frame to the last look, by an observer that had seen the page being built. In the pictures nothing is brighter
+ * than the walls of the hallway, about 115 of 255, as writing would be, and at least one shows a wall in full light in the
+ * upper right corner, which a box over it would darken. The pictures are not looked at if the maze has a sky, which is as
+ * bright as writing
+ */
+export function stimulusChecks (F, check, { sky = false } = {}) {
+  const states = F.page.states
+  const last = states[states.length - 1]
+  check('nothing_but_the_stimulus_in_the_page', !!last && last.first_frame_ms > 0 && last.changes_before > 0 && last.changes === 0 &&
+    states.every(s => s.others?.length === 0 && s.text === '' && s.on_top.join() === 'canvas' && s.pointer.join() === 'none'),
+  states.map(({ name, others, text, on_top: onTop, pointer, first_frame_ms: firstFrame, changes_before: before, changes, examples, error }) =>
+    ({ name, others, text, on_top: onTop, pointer, first_frame_ms: firstFrame, changes_before: before, changes, examples, error })))
+  if (sky) return
+  const shots = F.render.shots
+  check('upper_right_corner_shows_the_maze', shots.every(x => x.brightest > 0 && x.brightest <= 130) && shots.some(x => x.upper_right >= 100), shots)
+}
+
 /** S1: a session against the simulated Teensy (also used for the close-window quit path) */
-export function checkSessionOk (F, { minTrials = 1, softwareGl = false } = {}) {
+export function checkSessionOk (F, { minTrials = 1, softwareGl = false, sky = false } = {}) {
   const { list, check } = makeChecks()
   harnessChecks(F, check)
   simActiveCheck(F, check, 'ok')
-  check('registration_ok', F.ws.registered_in.length === 1 && F.ws.start_out.length === 1 &&
-    F.ws.start_out[0] >= F.ws.registered_in[0] && F.ws.errors_in.length === 0 && !F.page.error_overlay,
-  { registered_ms: F.ws.registered_in, start_ms: F.ws.start_out, errors: F.ws.errors_in, overlay: F.page.error_overlay })
+  registrationCheck(F, check)
   // A shot taken right at the end of a trial shows little but the plain end wall and looks "blank";
   // so: every shot was captured, and at least one shows the textured hallway
   check('scene_rendered', F.render.component === 'PythonCustomScene' && F.render.shots.length >= 2 &&
     F.render.shots.every(x => !x.error && x.std !== null) && F.render.shots.some(x => x.blank === false) &&
     F.render.paints_per_s_median > 0,
   { component: F.render.component, shots: F.render.shots, paints_per_s_median: F.render.paints_per_s_median, webgl: F.render.webgl })
+  stimulusChecks(F, check, { sky })
   // The renderer sends one position_update per frame that consumed a sample (frames drive the data,
   // ADR-0003), so the ratio falls with the frame rate: 0.5 still passes at about 10 frames/s
   const sr = F.serial
@@ -991,20 +1097,241 @@ export function checkSessionOk (F, { minTrials = 1, softwareGl = false } = {}) {
     })
   outputsSafeCheck(F, check, { pulses: minTrials > 0 ? 'some' : 'any' })
   serialClosedCheck(F, check)
-  dataFileCheck(F, check, 3)
+  dataFileCheck(F, check)
   dataRowChecks(F, check, { softwareGl })
   check('data_file_closed_by_backend', F.log.data_closed === 1 && F.log.serial_closed === 1 && F.log.daq_closed === 1,
     { data_file_closed: F.log.data_closed, serial_port_closed: F.log.serial_closed, daq_task_closed: F.log.daq_closed })
   const sc = F.sidecar
   check('renderer_status_sidecar', !!sc && sc.lines >= 1 && sc.bad_lines === 0 && sc.lines <= F.ws.renderer_status_out,
     sc ? { ...sc, renderer_status_sent: F.ws.renderer_status_out } : { sidecars: F.sidecars, renderer_status_sent: F.ws.renderer_status_out })
+  animalCheck(F, check)
   gracefulQuitCheck(F, check)
-  const r = F.summary.renderer || {}
-  check('no_errors_or_tracebacks', F.log.tracebacks === 0 && F.log.errors.length === 0 && r.error_count === 0 &&
-    !r.gone && !(r.failed_loads || []).length && !(r.network_errors || []).length && !(r.preload_errors || []).length &&
-    !(F.summary.main_process?.console_errors || []).length && !(F.summary.main_process?.uncaught || []).length,
-  { tracebacks: F.log.tracebacks, backend_errors: F.log.errors, renderer_errors: r.errors, network_errors: r.network_errors, main_errors: F.summary.main_process })
+  noErrorsCheck(F, check)
   windowAndProcessChecks(F, check)
+  return list
+}
+
+/**
+ * All that was said of the animal is once in the record beside the data file, under the name of that, and nothing of it
+ * is in a log. The program hears once that it has run: from then on it is one of those that can be chosen.
+ */
+function animalCheck (F, check) {
+  const { said, ran, files, recorded, logs_with_it: logs } = F.animal
+  check('animal_is_recorded_beside_the_data_and_in_no_log',
+    files.join() === F.data_files.map(file => file.replace(/\.txt$/, '.operator.jsonl')).join() && isDeepStrictEqual(recorded.map(line => line.arguments), [said]) &&
+    isDeepStrictEqual(ran, [said]) && !logs.length, F.animal)
+}
+
+/**
+ * The stimulus blanked for some seconds: the screenshot in the middle, which is taken meanwhile, is black in every
+ * pixel, and no other is; and it was black, and the maze again, within half a second. Most of that is the way of the
+ * message and of the offscreen picture: on a loaded PC they took 0.2 s. While it is black the page sends positions for as
+ * many of the samples as otherwise (the data-row checks look at each), and its frame clock reports the same frame rate.
+ * It reports every 300 frames: with software rendering that is too rare to be sure of a report. The backend answers
+ * that the operator's two steps are done
+ */
+export function blankChecks (F, check, { softwareGl = false } = {}) {
+  const pictures = F.render.shots.map(({ name, brightest }) => ({ name, brightest }))
+  const { steps, operator, blanked, else: otherwise } = F.blank ?? {}
+  check('operator_steps_done', operator?.join() === 'observing,operator_done,operator_done', operator ?? 'the stimulus was not blanked')
+  check('blanked_picture_is_black', pictures.length > 1 && pictures.every(x => (x.brightest === 0) === (x.name === 'mid')) && !!steps &&
+    steps.every(step => step.painted_after_ms !== null && step.painted_after_ms <= 500), { pictures, steps: steps ?? null })
+  check('session_goes_on_while_blanked', blanked?.samples > 0 &&
+    blanked.positions / blanked.samples >= 0.8 * otherwise.positions / otherwise.samples &&
+    (blanked.frame_rates.length > 0 || softwareRendering(F, { softwareGl })) &&
+    Math.min(...blanked.frame_rates) >= 0.9 * Math.min(...otherwise.frame_rates),
+  F.blank ?? 'the stimulus was not blanked')
+}
+
+/** S1 under a sky, with the stimulus blanked for some seconds */
+export function checkSessionBlank (F, options = {}) {
+  const { list, check } = makeChecks(checkSessionOk(F, { ...options, sky: true }))
+  blankChecks(F, check, options)
+  return list
+}
+
+/**
+ * Calls onEvent with each event of a Chromium JSON trace ({"traceEvents": [...], ...} or a bare
+ * array), reading the file in chunks of chunkBytes. A gate session's trace outgrows the longest
+ * string V8 holds (2^29 - 24 characters, about 512 MiB: some 5 minutes of the S1 scene at about
+ * 1.7 MB of trace per second), so it cannot be read as one string with JSON.parse. The scan follows
+ * the JSON's strings and brackets and does not depend on the file's lines. Returns the number of
+ * events; throws if the file has no events array or ends inside it (a trace cut short).
+ */
+export function forEachTraceEvent (file, onEvent, { chunkBytes = 4 << 20 } = {}) {
+  const fd = fs.openSync(file, 'r')
+  const decoder = new StringDecoder('utf8')
+  const buffer = Buffer.allocUnsafe(chunkBytes)
+  let head = '' // the text before the events array, until its '[' is found
+  let inArray = false
+  let done = false
+  let depth = 0
+  let inString = false
+  let escaped = false
+  let pending = '' // the start of an event that the chunk read before ended inside
+  let events = 0
+  const scan = (text) => {
+    if (!inArray) {
+      head += text
+      const start = /^\s*\[/.exec(head) || /"traceEvents"\s*:\s*\[/.exec(head)
+      if (!start) {
+        if (head.length > 1 << 20) throw new Error('no traceEvents array in the first MiB')
+        return
+      }
+      inArray = true
+      text = head.slice(start.index + start[0].length)
+      head = ''
+    }
+    let from = depth > 0 ? 0 : -1
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i)
+      if (inString) {
+        if (escaped) escaped = false
+        else if (c === 92) escaped = true // backslash
+        else if (c === 34) inString = false // quotation mark
+        continue
+      }
+      if (c === 34) {
+        inString = true
+      } else if (c === 123 || c === 91) { // '{' or '['
+        if (depth === 0) from = i
+        depth++
+      } else if (c === 125 || c === 93) { // '}' or ']'
+        if (depth === 0) { // the events array's own ']'
+          done = true
+          return
+        }
+        depth--
+        if (depth === 0) {
+          const json = pending + text.slice(from, i + 1)
+          pending = ''
+          from = -1
+          onEvent(JSON.parse(json))
+          events++
+        }
+      }
+    }
+    if (depth > 0) pending += text.slice(Math.max(from, 0))
+  }
+  try {
+    for (;;) {
+      const n = fs.readSync(fd, buffer, 0, chunkBytes, null)
+      if (n === 0) break
+      scan(decoder.write(n === chunkBytes ? buffer : buffer.subarray(0, n)))
+      if (done) break
+    }
+    if (!done) scan(decoder.end())
+  } finally {
+    fs.closeSync(fd)
+  }
+  if (!inArray) throw new Error('the trace has no traceEvents array')
+  if (!done) throw new Error(`the trace ends inside its events array (after ${events} events)`)
+  return events
+}
+
+/**
+ * The gate bundle of a session in gate mode (plan item REN-14; electron/gateMode.cjs): gate.json, the
+ * process events, the GPU information, the rig information and the trace, with the scene renderer's
+ * main-thread tasks counted in it (the trace's toplevel and devtools.timeline events of the scene
+ * window's renderer process, on its thread CrRendererMain), and what a frame costs that thread and the
+ * GPU process, which draws for every window. The trace is read event by event (forEachTraceEvent), so
+ * a trace of any length can be checked.
+ */
+export function analyzeGateBundle (dir) {
+  const G = { dir, exists: fs.existsSync(path.join(dir, 'gate.json')) }
+  if (!G.exists) return G
+  G.summary = readJson(path.join(dir, 'gate.json'), {})
+  G.events = readJsonl(path.join(dir, 'process-events.jsonl'))
+  G.kinds = G.events.map(e => e.kind)
+  G.gpu = readJson(path.join(dir, 'gpu.json'), null)
+  G.rigInfo = readJson(path.join(dir, 'rig-info.json'), null)
+  const scenePage = G.events.find(e => e.kind === 'page-loaded' && e.role === 'scene')
+  G.scenePid = scenePage?.os_process_id ?? null
+  const traceFile = path.join(dir, 'trace.json')
+  G.trace = { file: fs.existsSync(traceFile), bytes: fs.existsSync(traceFile) ? fs.statSync(traceFile).size : null, parsed: false, error: null }
+  if (G.trace.file) {
+    try {
+      const t0 = Date.now()
+      const processes = new Set()
+      const categories = new Set()
+      const threadNames = new Map() // '<pid>:<tid>' -> name
+      const threads = new Map() // '<pid>:<tid>' -> what the thread did
+      const none = () => ({ events: 0, tasks: 0, frames: 0, first: Infinity, last: -Infinity, seconds: new Map() })
+      G.trace.events = forEachTraceEvent(traceFile, e => {
+        if (e.cat) for (const c of e.cat.split(',')) categories.add(c)
+        const id = `${e.pid}:${e.tid}`
+        if (e.ph === 'M') {
+          if (e.name === 'process_name') processes.add(e.args?.name)
+          if (e.name === 'thread_name') threadNames.set(id, e.args?.name)
+          return
+        }
+        let t = threads.get(id)
+        if (!t) threads.set(id, t = none())
+        t.events++
+        if (e.ph !== 'X') return
+        const task = /^(ThreadControllerImpl::RunTask|RunTask)$/.test(e.name)
+        const frame = /^(FireAnimationFrame|AnimationFrame::FireCallback)$/.test(e.name)
+        if (task) t.tasks++
+        if (frame) t.frames++
+        if (typeof e.ts === 'number') {
+          t.first = Math.min(t.first, e.ts)
+          t.last = Math.max(t.last, e.ts + (e.dur || 0))
+          const second = Math.floor(e.ts / 1e6)
+          const sums = t.seconds.get(second) ?? { task_ms: 0, frames: 0 }
+          t.seconds.set(second, sums)
+          if (task) sums.task_ms += (e.dur || 0) / 1000
+          if (frame) sums.frames++
+        }
+      })
+      G.trace.parsed = true
+      G.trace.read_ms = Date.now() - t0
+      const mainId = [...threadNames].find(([id, name]) => name === 'CrRendererMain' && id.startsWith(`${G.scenePid}:`))?.[0]
+      const main = mainId === undefined ? null : threads.get(mainId) ?? none()
+      const gpu = threads.get([...threadNames].find(([, name]) => name === 'CrGpuMain')?.[0])
+      // The time of a thread's tasks per frame of the scene: the median over the seconds with at least 10 frames,
+      // for which the loading of the scene and a pause now and then count little
+      const perFrame = (thread) => round(median([...main?.seconds ?? []].filter(([, { frames }]) => frames >= 10)
+        .map(([second, { frames }]) => (thread?.seconds.get(second)?.task_ms ?? 0) / frames)), 2)
+      G.trace.ms_per_frame = { renderer_main_thread: perFrame(main), gpu_main_thread: gpu ? perFrame(gpu) : null }
+      G.trace.processes = [...processes].sort()
+      G.trace.categories = [...categories].sort().slice(0, 40)
+      G.trace.renderer_main_thread = main ? { pid: G.scenePid, tid: Number(mainId.split(':')[1]) } : null
+      G.trace.renderer_main_events = main ? main.events : 0
+      G.trace.renderer_main_tasks = main ? main.tasks : 0
+      G.trace.animation_frames = main ? main.frames : 0
+      G.trace.span_s = main && main.last >= main.first ? round((main.last - main.first) / 1e6, 2) : null
+    } catch (error) {
+      G.trace.error = String(error.message || error).slice(0, 300)
+    }
+  }
+  return G
+}
+
+/** S1 in gate mode: S1's checks, and the gate bundle */
+export function checkSessionGate (F, options = {}) {
+  const { list, check } = makeChecks(checkSessionOk(F, options))
+  const G = F.gate || {}
+  const sceneS = F.summary.window?.scene_s ?? 0
+  const t = G.trace || {}
+  // scene-gpu (the default): the scene window's renderer and the GPU process only
+  const onlyTraced = G.summary?.options?.trace_processes !== 'scene-gpu' ||
+    (t.processes || []).every(name => name === 'Renderer' || name === 'GPU Process')
+  check('gate_trace_written', G.exists && G.summary?.trace?.state === 'stopped' && t.parsed && t.bytes > 0 && onlyTraced &&
+    !(G.summary?.errors || []).length && (G.summary?.trace?.buffer_usage?.percentage ?? 1) < 1,
+  { exists: G.exists, trace: G.summary?.trace ?? null, options: G.summary?.options ?? null, file: t, errors: G.summary?.errors ?? null })
+  // The scene renderer's main thread worked through the session: its tasks and its animation frames
+  check('gate_trace_has_renderer_main_thread_tasks', !!t.renderer_main_thread && t.renderer_main_tasks >= 10 * sceneS &&
+    t.animation_frames >= 10 * sceneS && t.span_s >= 0.8 * sceneS,
+  { scene_pid: G.scenePid, main_thread: t.renderer_main_thread ?? null, tasks: t.renderer_main_tasks ?? null, animation_frames: t.animation_frames ?? null, span_s: t.span_s ?? null, scene_s: sceneS, categories: t.categories ?? null })
+  const kinds = G.kinds || []
+  const order = ['gate-started', 'rig-info', 'window-created', 'page-loaded', 'trace-started', 'trace-stopped', 'gate-finished']
+  const at = order.map(k => kinds.indexOf(k))
+  check('gate_process_events', at.every(i => i >= 0) && at.every((i, n) => n === 0 || i > at[n - 1]) &&
+    !kinds.includes('render-process-gone') && !kinds.includes('unresponsive'),
+  { kinds: Object.fromEntries([...new Set(kinds)].map(k => [k, kinds.filter(x => x === k).length])), expected_order: order })
+  check('gate_rig_and_gpu_info', G.rigInfo?.schema === 'three-maze/rig-info@1' && Array.isArray(G.rigInfo?.displays) &&
+    !!G.gpu?.feature_status && !!G.gpu?.feature_status_at_trace_stop && G.summary?.build?.kind === 'rig',
+  { rig_info_schema: G.rigInfo?.schema ?? null, displays: G.rigInfo?.displays?.length ?? null, gpu: G.gpu ? Object.keys(G.gpu) : null, build: G.summary?.build ?? null })
   return list
 }
 
@@ -1018,12 +1345,16 @@ export function checkSessionMissingTeensy (F) {
     { open: F.serial.open, open_failed: F.serial.open_failed })
   check('registration_failed_with_port_error', F.log.register_error.length >= 1 && F.log.register_error.every(e => COM.test(e)),
     { register_error: F.log.register_error })
-  check('error_overlay_shown', /Failed to load experiment/.test(F.page.error_overlay || '') && COM.test(F.page.error_overlay || ''),
-    { error_overlay: F.page.error_overlay, info_panel: F.page.info_panel })
+  // With a mouse pointer, to close the window with
+  check('error_overlay_shown', /Failed to load experiment/.test(F.page.error_overlay || '') && COM.test(F.page.error_overlay || '') &&
+    String(F.page.pointer) === 'default',
+  { error_overlay: F.page.error_overlay, pointer: F.page.pointer })
   check('no_experiment_start', F.ws.start_out.length === 0 && F.log.experiment_started === 0,
     { experiment_start_sent: F.ws.start_out.length, backend_experiment_started: F.log.experiment_started })
   outputsSafeCheck(F, check, { pulses: 'none' })
   check('no_data_rows', !F.data || F.data.rows === 0, { data_files: F.data_files, rows: F.data?.rows })
+  // It can be chosen for the next try as it was typed
+  check('animal_counts_as_none_that_has_run', !F.animal.ran.length && !F.animal.files.length && !F.animal.logs_with_it.length, F.animal)
   const r = F.summary.renderer || {}
   check('only_the_expected_errors', (r.errors || []).length >= 1 && (r.errors || []).every(e => /Failed to register experiment/.test(e.message) && COM.test(e.message)) &&
     F.log.errors.every(e => COM.test(e)) && F.log.tracebacks <= 1 && !r.gone && !(r.network_errors || []).length &&
@@ -1044,6 +1375,7 @@ export function checkSessionCrash (F, { softwareGl = false } = {}) {
   simActiveCheck(F, check, 'ok')
   check('electron_was_killed', F.runner.crashed_at_s !== undefined && F.proc.root && F.proc.root.exit_time !== null && F.summary.result?.finished !== true,
     { crashed_at_s: F.runner.crashed_at_s, electron_exit: F.runner.electron_exit })
+  stimulusChecks(F, check)
   const interp = F.proc.interpreter
   check('backend_cleaned_up_by_itself', !!interp && interp.exit_code === 0 && !interp.terminated_by_monitor &&
     F.proc.interpreter_exit_after_electron_s !== null && F.proc.interpreter_exit_after_electron_s >= 0 &&
@@ -1051,9 +1383,7 @@ export function checkSessionCrash (F, { softwareGl = false } = {}) {
   { backend: F.proc.backend, interpreter_exit_after_electron_s: F.proc.interpreter_exit_after_electron_s })
   outputsSafeCheck(F, check, { pulses: 'any' })
   serialClosedCheck(F, check)
-  // Rows are written per position_update, which stop with the renderer, while the backend still reads
-  // samples until the broken pipe is noticed (0.2 s poll) and the port is closed
-  dataFileCheck(F, check, 10)
+  dataFileCheck(F, check, { afterCrash: true })
   dataRowChecks(F, check, { softwareGl, afterCrash: true })
   windowAndProcessChecks(F, check)
   return list
@@ -1064,8 +1394,8 @@ export function checkSessionRegisterTimeout (F) {
   const { list, check } = makeChecks()
   harnessChecks(F, check)
   simActiveCheck(F, check, 'ok')
-  check('timeout_overlay_shown', /Request timeout: experiment_register/.test(F.page.error_overlay || ''),
-    { error_overlay: F.page.error_overlay })
+  check('timeout_overlay_shown', /Request timeout: experiment_register/.test(F.page.error_overlay || '') && String(F.page.pointer) === 'default',
+    { error_overlay: F.page.error_overlay, pointer: F.page.pointer })
   const reg = F.ws.registered_in[0]
   const stop = F.ws.stop_out[0]
   check('late_experiment_stopped', reg !== undefined && reg - (F.summary.window?.load_started_ms || 0) >= 30000 &&
@@ -1085,36 +1415,81 @@ export function checkSessionRegisterTimeout (F) {
   return list
 }
 
+/**
+ * rehearsal: the experiment without ball and valve. The rig, where both are missing, was asked for neither. W ran the
+ * animal to its first reward; then it stood at the start, where the arrow turned it to the left, until the walker ran
+ * it to the others. What was counted is the same in the log, in its totals and in the data file, which lies in the folder of the rehearsals and
+ * has the rows of a session
+ */
+export function checkSessionRehearsal (F, { minTrials = 1, softwareGl = false } = {}) {
+  const { list, check } = makeChecks()
+  harnessChecks(F, check)
+  simActiveCheck(F, check, 'missing')
+  check('no_port_and_no_daq_asked_for', F.serial.open === 0 && F.serial.open_failed.length === 0 && F.daq.tasks.length === 0 &&
+    F.daq.create_failed === 0 && !F.sim.patched.includes('nidaqmx'),
+  { port: F.serial.open_failed, daq: { tasks: F.daq.tasks, create_failed: F.daq.create_failed }, libraries_loaded: F.sim.patched })
+  registrationCheck(F, check)
+  const R = F.rehearsal || { steps: [], stood_at: [], looked_to: [] }
+  check('window_and_every_line_of_the_log_say_rehearsal', R.title === 'Rehearsal: hallway04_experiment.py' &&
+    F.log.experiment_lines > 0 && F.log.rehearsal_lines === F.log.experiment_lines,
+  { title: R.title, lines_of_the_experiment: F.log.experiment_lines, with_rehearsal: F.log.rehearsal_lines })
+  const [down, up, , arrowUp, walker] = R.steps.map(step => step.t_ms)
+  const ends = F.log.trial_end.map(t => t.ms)
+  check('a_key_ran_to_the_first_reward', !R.error && R.steps.map(step => step.what).join() === 'key down,key up,arrow down,arrow up,walker asked,walker_done' &&
+    R.driven.join() === '{"forward":0.6,"left":0,"turn":0,"look":0},{"forward":0,"left":0,"turn":0,"look":0},{"forward":0,"left":0,"turn":1,"look":0}' && R.drives >= 10 &&
+    R.first_drive_ms >= down - 100 && R.last_drive_ms <= arrowUp + 500 && ends[0] > down && ends[0] < up, { ...R, trial_ends_ms: ends })
+  check('then_stood_at_the_start', R.stood_at.length === 1 && Math.abs(R.stood_at[0]) < 10, { stood_at: R.stood_at, resets: F.ws.resets_in })
+  // For 0.2 s at 120 degrees a second, and more if the PC is busy
+  const turned = R.looked_to[R.looked_to.length - 1]
+  check('the_arrow_turned_it_to_the_left', R.looked_to[0] === 0 && R.looked_to.every((to, i, all) => i === 0 || to > all[i - 1]) &&
+    turned >= 10 && turned < 180, { looked_to: R.looked_to })
+  check('the_walker_ran_to_the_others', ends.length >= minTrials && ends.slice(1).every(t => t > walker), { walker_ms: walker, trial_ends_ms: ends })
+
+  // A pulse of 70 ms lasts about 50 to 80 ms, as in a session (test/e2e/README.md, Known limits)
+  const pairing = pairTrialsAndRewards(F)
+  const [trials, rewards, pulses] = [ends.length, F.log.rewards.length, F.log.dry_pulses_ms.length]
+  check('trials_and_rewards_match', trials >= minTrials && pairing.ok && (pulses === rewards || (pairing.lastCutByQuit && pulses === rewards + 1)) &&
+    F.log.dry_pulses_ms.slice(0, rewards).every(pulse => pulse >= 35) && F.data?.trial_end_rows === trials && F.log.totals.join() === [trials, rewards].join(),
+  { trials, rewards, dry_pulses_ms: F.log.dry_pulses_ms, data_trial_end_rows: F.data?.trial_end_rows, totals: F.log.totals, unrewarded_trials: pairing.unrewarded })
+  check('data_only_among_the_rehearsals', R.data_folder?.join() === 'rehearsals' && F.data_files.length === 1 && F.sidecars.length === 1 &&
+    [F.data_files[0], F.sidecars[0]].every(name => name.startsWith('rehearsal_hallway04_experiment-')),
+    { data_folder: R.data_folder, data_files: F.data_files, sidecars: F.sidecars })
+  dataFileCheck(F, check, 3)
+  dataRowChecks(F, check, { softwareGl })
+  gracefulQuitCheck(F, check)
+  noErrorsCheck(F, check)
+  windowAndProcessChecks(F, check)
+  return list
+}
+
 /** One-line facts for the console report */
 export function sessionFacts (F) {
   const parts = []
   if (F.summary.window?.scene_s) parts.push(`scene ${F.summary.window.scene_s} s`)
   if (F.render.paints_per_s_median !== null) parts.push(`${F.render.paints_per_s_median} frames/s`)
   if (F.render.webgl) parts.push(`WebGL ${F.render.webgl}`)
+  const build = F.summary.build
+  if (build) parts.push(build.kind === 'rig' ? `rig mode, dist ${String(build.sha256).slice(0, 12)}` : `renderer from ${build.url}`)
   parts.push(`serial ${F.serial.sent} sent/${F.serial.read} read`)
   if (F.ws.registered_in.length) parts.push(`registered at ${(F.ws.registered_in[0] / 1000).toFixed(1)} s`)
   parts.push(`trials ${F.log.trial_end.length}, rewards ${F.log.rewards.length}, pulses ${F.daq.pulses.length}${F.daq.pulses.length ? ` (${F.daq.pulse_widths_ms.join('/')} ms)` : ''}`)
+  if (F.rehearsal) parts.push(`rehearsal: ${F.rehearsal.drives} messages of the keys, stood at ${F.rehearsal.stood_at}, dry pulses ${F.log.dry_pulses_ms.join('/')} ms`)
   if (F.data) {
     const c = F.data.coverage
-    const b = c?.session_start
     const m = c?.session
-    const startClasses = b
-      ? [...(b.backlog_samples ? [`${b.backlog_samples} session-start backlog`] : []),
-          ...MISSING_SAMPLE_CLASSES.filter(k => b.without_row[k]).map(k => `${b.without_row[k]} ${k}`)]
-      : []
-    const startPart = b ? `; before experiment_start: ${b.samples_without_row} of ${b.samples} samples without a row` +
-      (startClasses.length ? ` (${startClasses.join(', ')})` : '') +
-      (b.samples_with_several_rows ? `, ${b.samples_with_several_rows} with several rows` : '') : ''
     const classes = m ? MISSING_SAMPLE_CLASSES.filter(k => m.without_row[k]).map(k => `${m.without_row[k]} ${k}`) : []
     const sessionPart = m && m.samples
-      ? `; from sample ${m.first_sample}: ${m.samples_without_row} of ${m.samples} samples without a row` +
+      ? `; from sample ${m.first_sample} on ${m.samples_without_row} of ${m.samples} samples without a row` +
         (classes.length ? ` (${classes.join(', ')})` : '') +
         (m.samples_with_several_rows ? `, ${m.samples_with_several_rows} with several rows` : '')
       : ''
     const orphanPart = c?.rows_without_update ? `; ${plural(c.rows_without_update, 'row')} without a position_update in ws.jsonl` : ''
-    parts.push(`data ${F.data.rows} rows (${F.data.samples_after_last_row} samples short${startPart}${sessionPart}${orphanPart})`)
+    parts.push(`data ${F.data.rows} rows (${F.data.samples_after_last_row} samples short${sessionPart}${orphanPart})`)
   }
   if (F.sidecar) parts.push(`sidecar ${F.sidecar.lines} lines`)
+  const cost = F.gate?.trace?.ms_per_frame
+  if (cost) parts.push(`a frame takes ${cost.renderer_main_thread} ms of the scene window's main thread and ${cost.gpu_main_thread} ms of the GPU process's`)
+  if (F.blank) parts.push(`black after ${F.blank.steps[0].painted_after_ms} ms, the maze again after ${F.blank.steps[1].painted_after_ms} ms`)
   if (F.quit.duration_ms !== null) parts.push(`quit ${F.quit.duration_ms} ms`)
   if (F.proc.interpreter_exit_after_electron_s !== null) parts.push(`backend exit ${F.proc.interpreter_exit_after_electron_s} s after Electron`)
   if (F.page.error_overlay) parts.push(`overlay "${F.page.error_overlay.slice(0, 90)}"`)
@@ -1122,15 +1497,21 @@ export function sessionFacts (F) {
 }
 
 // ---------------------------------------------------------------- lifecycle
-export function analyzeLifecycle (dir) {
+// runtime: 'v03' (lifecycle/child_backend.py, the step-0 backend) or 'v1' (lifecycle/child_runtime.py,
+// the v1 rig runtime running a session on the simulated rig, plan item DPR-06c)
+const V1_SESSION = 'lifecycle' // the session id child_runtime.py gives its session
+const V1_TABLES = ['samples.tsv', 'pose.tsv', 'events.jsonl', 'commands.jsonl', 'trials.tsv', 'frames.tsv', 'longtasks.jsonl',
+  'link.jsonl', 'raw/ball.tsv', 'raw/valve.tsv', 'sim/ball.jsonl', 'sim/valve.jsonl']
+
+export function analyzeLifecycle (dir, runtime = 'v03') {
   const mon = readJson(path.join(dir, 'monitor.json'), null)
   const runner = readJson(path.join(dir, 'runner.json'), {})
   const log = readText(path.join(dir, 'lifecycle.log')).split(/\r?\n/).filter(Boolean)
   const marker = readText(path.join(dir, 'marker.txt')).split(/\r?\n/).filter(Boolean).map(l => l.replace(/^\S+ pid=\d+ /, ''))
   const at = (re) => log.findIndex(l => re.test(l))
   const msOf = (re) => { const l = log.find(x => re.test(x)); const m = l && /\+(\d+)ms\]/.exec(l); return m ? Number(m[1]) : null }
-  return {
-    dir, monitor: mon, runner, log, marker, proc: processFacts(mon),
+  const L = {
+    dir, runtime, monitor: mon, runner, log, marker, proc: processFacts(mon),
     idx: {
       launch: at(/launch pythonw\.exe detached=true/),
       quit1: at(/app\.quit\(\) #1/),
@@ -1142,10 +1523,49 @@ export function analyzeLifecycle (dir) {
     willQuitCount: log.filter(l => /will-quit/.test(l)).length,
     quit1Ms: msOf(/app\.quit\(\) #1/),
     willQuitMs: msOf(/will-quit/),
-    terminateBegin: marker.filter(l => l === 'terminate begin').length,
-    terminateEnd: marker.filter(l => l === 'terminate end').length,
-    mainReturned: marker.includes('main returned'),
     startedPythonw: marker.some(l => /^started exe=pythonw\.exe/.test(l))
+  }
+  if (runtime === 'v1') {
+    // The cleanup's begin and end: the end of the session, which closes its files (child_runtime.py)
+    L.terminateBegin = marker.filter(l => l.startsWith('shutdown begin ')).length
+    L.terminateEnd = marker.filter(l => l.startsWith('shutdown end ')).length
+    L.mainReturned = marker.some(l => l.startsWith('main returned '))
+    L.v1 = v1Session(dir, marker, log)
+  } else {
+    L.terminateBegin = marker.filter(l => l === 'terminate begin').length
+    L.terminateEnd = marker.filter(l => l === 'terminate end').length
+    L.mainReturned = marker.includes('main returned')
+  }
+  return L
+}
+
+// What the v1 runtime left: its port report, how it ended the session, and the session folder
+function v1Session (dir, marker, log) {
+  const value = (prefix) => { const l = marker.find(x => x.startsWith(prefix)); return l === undefined ? null : l.slice(prefix.length) }
+  const folder = path.join(dir, 'data', V1_SESSION)
+  const record = readJson(path.join(folder, 'session.json'), null)
+  const tables = {}
+  for (const name of V1_TABLES) {
+    const file = path.join(folder, name)
+    const text = readText(file)
+    tables[name] = { exists: fs.existsSync(file), bytes: text.length, whole_lines: text === '' || text.endsWith('\n'), lines: text.split('\n').length - 1 }
+  }
+  const portLine = log.find(l => /port report: \d+/.test(l))
+  return {
+    folder,
+    ready_port: value('ready port='),
+    reported_port: portLine ? /port report: (\d+)/.exec(portLine)[1] : null,
+    shutdown: value('shutdown begin '),
+    end_state: value('shutdown end '),
+    main_returned: value('main returned '),
+    record: record && {
+      status: record.status,
+      state: record.state,
+      abort_reason: record.abort_reason,
+      recording_closed: !!record.recording,
+      recording_errors: record.recording ? record.recording.errors : null
+    },
+    tables
   }
 }
 
@@ -1184,16 +1604,44 @@ export function checkLifecycle (name, L) {
       !!interp && !interp.terminated_by_monitor && p.interpreter_exit_after_electron_s !== null && p.interpreter_exit_after_electron_s <= 1,
     { quit_to_will_quit_ms: quitToWillQuit, marker: L.marker, backend: p.backend, log: L.log })
   }
+  if (L.runtime === 'v1') checkV1Session(name, L, check)
   const mon = L.monitor
   check('no_visible_or_console_window', !!mon && mon.visible_windows_of_tree.length === 0 && mon.new_console_windows.length === 0,
     mon ? { visible: mon.visible_windows_of_tree, new_consoles: mon.new_console_windows } : 'no monitor.json')
   check('nothing_left_running', !!mon && p.leftovers.length === 0 && p.not_exited.length === 0 && p.killed_by_monitor.length === 0 &&
     !L.runner.electron_killed_by_runner && !L.runner.monitor_killed_by_runner,
   { leftovers: p.leftovers, not_exited: p.not_exited, killed_by_monitor: p.killed_by_monitor, tracked: p.procs.length })
+  // Nothing of the case holds the backend's port once it is over (run.mjs checks after each case)
+  check('port_released', L.runner.port_taken_after === null, { port_taken_after: L.runner.port_taken_after })
   return list
+}
+
+// The v1 runtime's own checks (plan item DPR-06c): its port report, how the session ended, and the
+// session's files. After a graceful quit the session is complete, after a crash aborted; either way
+// the recorder's files and the session record are closed. When the cleanup hangs the record stays
+// running (the next session on the data root marks it crashed), and every table still ends with a
+// whole line: the writer flushes about every second, and at the self-deadline the runtime closes
+// the files itself.
+function checkV1Session (name, L, check) {
+  const v = L.v1
+  const r = v.record
+  check('port_report', v.ready_port === '8795' && v.reported_port === '8795', { ready_port: v.ready_port, reported_port: v.reported_port })
+  check('session_files_whole', Object.values(v.tables).every(t => t.exists && t.whole_lines) && v.tables['samples.tsv'].lines > 1,
+    { folder: v.folder, tables: v.tables })
+  const closed = !!r && r.recording_closed && Array.isArray(r.recording_errors) && r.recording_errors.length === 0
+  if (name === 'quit' || name === 'double') {
+    check('session_complete', v.shutdown === 'graceful' && v.end_state === 'complete' && v.main_returned === '0' &&
+      !!r && r.status === 'complete' && r.state === 'complete' && closed, { marker: L.marker, record: r })
+  } else if (name === 'crash') {
+    check('session_aborted_and_closed', v.shutdown === 'abort' && v.end_state === 'aborted' && v.main_returned === '0' &&
+      !!r && r.status === 'aborted' && /pipe to the runtime broke/.test(r.abort_reason || '') && closed, { marker: L.marker, record: r })
+  } else {
+    check('session_left_running', v.end_state === null && !!r && r.status === 'running', { marker: L.marker, record: r })
+  }
 }
 
 export function lifecycleFacts (L) {
   const b = L.proc.backend.map(x => `${x.role} exit ${x.exit_code} at ${x.exit_after_electron_s ?? '?'} s`).join(', ')
-  return `electron exit ${L.proc.electron_exit_code}; backend ${b || 'not seen'}; marker: ${L.marker.join(' | ')}`
+  const session = L.v1 ? `; session.json ${L.v1.record ? L.v1.record.status : 'missing'}, ${L.v1.tables['samples.tsv'].lines - 1} samples.tsv rows` : ''
+  return `electron exit ${L.proc.electron_exit_code}; backend ${b || 'not seen'}${session}; marker: ${L.marker.join(' | ')}`
 }

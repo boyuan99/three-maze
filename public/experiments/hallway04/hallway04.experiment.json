@@ -1,0 +1,105 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "hallway04",
+    "description": "A 40 cm wide hallway with walls all around and water at both ends. The experiment of v0.3 in its own maze: hallway01 at twice the width. A trial ends where the floor turns blue, 70 cm ahead of the start or behind it, with 70 ms of water."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 1 },
+  "worlds": {
+    "hallway": {
+      "fall": "gravity",
+      "lights": [
+        { "type": "ambient", "intensity": 0.5 },
+        { "type": "point", "intensity": 1, "position": [0, 5, 0], "distance": 50, "decay": 2 },
+        { "type": "point", "intensity": 1, "position": [0, 5, -50], "distance": 50, "decay": 2 },
+        { "type": "point", "intensity": 1, "position": [0, 5, 50], "distance": 50, "decay": 2 }
+      ],
+      "textures": { "chessPattern": { "image": "assets/Chess_Pattern.png", "period": [100, 100] } },
+      "materials": {
+        "chessPattern": { "shading": "standard", "texture": "chessPattern" },
+        "blue": { "shading": "standard", "color": "#0000ff", "roughness": 0.7, "metalness": 0.2 }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "mainFloor", "size": [40, 1, 140], "position": [0, -0.5, 0],
+          "material": "chessPattern"
+        },
+        { "type": "box", "id": "frontBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, 85], "material": "blue" },
+        { "type": "box", "id": "backBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, -85], "material": "blue" },
+        {
+          "type": "box", "id": "leftWall", "size": [1, 10, 140], "position": [-20.5, 5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "rightWall", "size": [1, 10, 140], "position": [20.5, 5, 0],
+          "material": "chessPattern"
+        },
+        {
+          "type": "box", "id": "leftFrontBlueWall", "size": [1, 10, 30], "position": [-20.5, 5, 85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "rightFrontBlueWall", "size": [1, 10, 30], "position": [20.5, 5, 85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "leftBackBlueWall", "size": [1, 10, 30], "position": [-20.5, 5, -85],
+          "material": "blue"
+        },
+        {
+          "type": "box", "id": "rightBackBlueWall", "size": [1, 10, 30], "position": [20.5, 5, -85],
+          "material": "blue"
+        },
+        { "type": "box", "id": "frontWall", "size": [40, 10, 1], "position": [0, 5, 100.5], "material": "blue" },
+        { "type": "box", "id": "backWall", "size": [40, 10, 1], "position": [0, 5, -100.5], "material": "blue" }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
+      "zones": {
+        "rewardAhead": {
+          "position": [0, 5, -85], "size": [40, 10, 30],
+          "edges": { "+z": { "var": "trialEndCm", "times": -1 } }
+        },
+        "rewardBehind": {
+          "position": [0, 5, 85], "size": [40, 10, 30],
+          "edges": { "-z": { "var": "trialEndCm" } }
+        }
+      }
+    }
+  },
+  "initialWorld": "hallway",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 40, "max": 300, "applies": "nextTrial" }
+      },
+      "trialEndCm": {
+        "initial": 70,
+        "setting": { "label": "Trial ends at", "unit": "cm", "min": 20, "max": 90, "applies": "nextTrial" }
+      }
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:rewardAhead": [{ "goto": "water" }],
+            "enter:rewardBehind": [{ "goto": "water" }]
+          }
+        },
+        "water": {
+          "entry": [
+            { "reward": { "durationMs": { "var": "rewardMs" } } },
+            { "trial": { "end": "rewarded" } },
+            { "timer": { "start": "pulse", "durationMs": { "var": "rewardMs" } } }
+          ],
+          "on": { "timer:pulse": [{ "do": [{ "teleport": "start" }], "goto": "run" }] }
+        }
+      }
+    },
+    "record": { "perTrial": ["rewardMs", "trialEndCm"] }
+  }
+}

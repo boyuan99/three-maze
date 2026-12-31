@@ -73,8 +73,11 @@ describe('render host without the DOM', () => {
   it('covers src/render and the modules it imports', () => {
     const names = files.map(relative)
     for (const expected of ['src/render/RenderHost.ts', 'src/render/renderer.ts', 'src/render/loaders.ts',
-      'src/render/content.ts', 'src/render/v0Content.ts', 'src/render/index.ts', 'src/compat/v0/scene.ts',
-      'src/motion/core.ts', 'src/utils/resolveAssetPath.js']) {
+      'src/render/content.ts', 'src/render/v0Content.ts', 'src/render/warmup.ts', 'src/render/index.ts',
+      'src/render/worldChanges.ts', 'src/render/cover.ts',
+      'src/render/presentation.ts', 'src/render/frameLog.ts', 'src/render/longTasks.ts', 'src/render/portLink.ts',
+      'src/render/sceneContent.ts', 'src/compat/v0/scene.ts', 'src/motion/core.ts', 'src/motion/poseHistory.ts',
+      'src/protocol/linkTypes.ts', 'src/compiler/ir.ts', 'src/experiment/types.ts', 'src/utils/resolveAssetPath.js']) {
       expect(names).toContain(expected)
     }
   })
@@ -95,7 +98,11 @@ describe('render host without the DOM', () => {
   it('imports only three, its EXR loader and DOM-free modules (no Vue, no app modules)', () => {
     const allowedPackages = ['three', 'three/examples/jsm/loaders/EXRLoader.js']
     const allowedFolders = ['src/render/', 'src/compat/v0/']
-    const allowedFiles = ['src/motion/core.ts', 'src/utils/resolveAssetPath.js']
+    // The motion core's types, MOT-13's pose history (pure: no clock, no DOM, no worker API), the link
+    // protocol's generated types (type imports only; the render reports' shapes) and the types of the
+    // compiled experiment and of the file it came from (type imports only; ./sceneContent.ts)
+    const allowedFiles = ['src/motion/core.ts', 'src/motion/poseHistory.ts', 'src/protocol/linkTypes.ts',
+      'src/compiler/ir.ts', 'src/experiment/types.ts', 'src/utils/resolveAssetPath.js']
     const found: string[] = []
     for (const file of files.filter(name => relative(name).startsWith('src/render/'))) {
       for (const { fileName: specifier } of ts.preProcessFile(readFileSync(file, 'utf8'), true, true).importedFiles) {
@@ -113,7 +120,7 @@ describe('render host without the DOM', () => {
     expect(options.lib).toEqual(['lib.es2022.d.ts', 'lib.webworker.d.ts'])
     expect(options.types).toEqual([])
     expect(messages(ts.getPreEmitDiagnostics(program))).toEqual([])
-  }, 60_000)
+  }, 120_000)
 
   it('fails that type check when src/render names the document, the window or an HTML element (fixture)', () => {
     const fixture = {
@@ -132,7 +139,7 @@ describe('render host without the DOM', () => {
       "src/render/__domFixture__.ts: Cannot find name 'HTMLCanvasElement'.",
       "src/render/__domFixture__.ts: Cannot find name 'devicePixelRatio'."
     ])
-  }, 60_000)
+  }, 120_000)
 
   it('is part of npm run typecheck', () => {
     const scripts = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).scripts

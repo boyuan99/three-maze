@@ -6,7 +6,13 @@
 //   npm run test:stall                                    50 and 100 ms x main and worker, 3 runs each
 //   node --experimental-strip-types test/perf/stall/run.mjs [--stalls 50,100] [--modes main,worker]
 //        [--repeats 3] [--seconds 20] [--every 1000] [--warm 60] [--window offscreen|visible]
-//        [--osr-hz 60] [--gpu high|low|default] [--software-gl] [--out DIR] [--no-wait] [--lock-wait S]
+//        [--osr-hz 60] [--gpu high|low|default] [--software-gl] [--trace off|on|both] [--keep-traces]
+//        [--out DIR] [--no-wait] [--lock-wait S]
+//
+// --trace on records every run as gate mode does (electron/gateMode.cjs, plan item REN-14: a Chromium
+// trace of TRACE_CATEGORIES, until full), --trace both every condition with and without, in turns:
+// tracing's overhead on the frames. The traces are deleted after each run unless --keep-traces; their
+// size and buffer use are kept in the run's file.
 //
 // Each run is one Electron process (main.cjs) with a fresh profile; the conditions take turns
 // (repeat 1: 50 main, 50 worker, 100 main, 100 worker; then repeat 2, ...), so that a change of the
@@ -36,7 +42,8 @@ export const NOMINAL_HZ = 60
 function parseArgs (argv) {
   const a = {
     stalls: [50, 100], modes: ['main', 'worker'], repeats: 3, seconds: 20, every: 1000, warm: 60,
-    window: 'offscreen', osrHz: 60, gpu: 'high', softwareGl: false, out: null, noWait: false, lockWait: 3600
+    window: 'offscreen', osrHz: 60, gpu: 'high', softwareGl: false, trace: 'off', keepTraces: false, out: null, noWait: false,
+    lockWait: 3600
   }
   const list = (value) => value.split(',').map(s => s.trim()).filter(Boolean)
   for (let i = 0; i < argv.length; i++) {
@@ -52,6 +59,8 @@ function parseArgs (argv) {
     else if (arg === '--osr-hz') a.osrHz = Number(next())
     else if (arg === '--gpu') a.gpu = next()
     else if (arg === '--software-gl') a.softwareGl = true
+    else if (arg === '--trace') a.trace = next()
+    else if (arg === '--keep-traces') a.keepTraces = true
     else if (arg === '--out') a.out = next()
     else if (arg === '--no-wait') a.noWait = true
     else if (arg === '--lock-wait') a.lockWait = Number(next())
@@ -63,6 +72,7 @@ function parseArgs (argv) {
   if (!(a.seconds > 0 && a.every > 0 && Number.isInteger(a.warm) && a.warm >= 1)) fail('--seconds and --every > 0, --warm >= 1')
   if (!['offscreen', 'visible'].includes(a.window)) fail('--window: offscreen or visible')
   if (!['high', 'low', 'default'].includes(a.gpu)) fail('--gpu: high, low or default')
+  if (!['off', 'on', 'both'].includes(a.trace)) fail('--trace: off, on or both')
   return a
 }
 
@@ -197,7 +207,8 @@ function saveLoad (outDir, name, snapshot) {
 }
 
 async function runOne (args, condition, outDir, lock) {
-  const name = `${condition.stallMs}ms-${condition.mode}-${condition.repeat}`
+  const name = `${condition.stallMs}ms-${condition.mode}${condition.traced ? '-traced' : ''}-${condition.repeat}`
+  const traceDir = path.join(outDir, `${name}.gate`)
   const resultFile = path.join(outDir, `${name}.raw.json`)
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'three-maze-stall-profile-'))
   const loadBefore = await machineLoad()
@@ -210,7 +221,8 @@ async function runOne (args, condition, outDir, lock) {
       STALL_OUT: resultFile, STALL_MODE: condition.mode, STALL_MS: String(condition.stallMs), STALL_EVERY_MS: String(args.every),
       STALL_FRAMES: String(frames), STALL_WARM: String(args.warm), STALL_WINDOW: args.window, STALL_OSR_HZ: String(args.osrHz),
       STALL_GPU: args.gpu, STALL_SOFTWARE_GL: args.softwareGl ? '1' : '0', STALL_USER_DATA: userData,
-      STALL_TIMEOUT_S: String(Math.ceil(args.seconds * 4 + 120))
+      STALL_TIMEOUT_S: String(Math.ceil(args.seconds * 4 + 120)),
+      ...(condition.traced ? { STALL_TRACE: '1', STALL_TRACE_DIR: traceDir } : {})
     })
   })
   const timeoutMs = (args.seconds * 4 + 180) * 1000
@@ -219,7 +231,12 @@ async function runOne (args, condition, outDir, lock) {
     console.error(`stall suite: ${name}: Electron did not finish within ${timeoutMs / 1000} s; stopped it`)
   }
   const cpuDuring = sampler.stop()
-  fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  try {
+    fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  } catch (error) {
+    // A process of a run that had to be stopped may still hold a file: left in the temp folder
+    console.error(`stall suite: ${name}: profile not removed: ${error.message}`)
+  }
   let raw
   try {
     raw = JSON.parse(fs.readFileSync(resultFile, 'utf8'))
@@ -231,7 +248,7 @@ async function runOne (args, condition, outDir, lock) {
   const record = {
     schema: SCHEMA,
     run: name,
-    condition: { stallMs: condition.stallMs, everyMs: args.every, mode: condition.mode, repeat: condition.repeat },
+    condition: { stallMs: condition.stallMs, everyMs: args.every, mode: condition.mode, traced: condition.traced, repeat: condition.repeat },
     params: { seconds: args.seconds, frames, warm: args.warm, window: args.window, osrHz: args.window === 'offscreen' ? args.osrHz : null, gpu: args.gpu, softwareGl: args.softwareGl },
     error: raw.error ?? null,
     versions: raw.harness ? { electron: raw.harness.electron, chrome: raw.harness.chrome, node: raw.harness.node } : null,
@@ -261,6 +278,7 @@ async function runOne (args, condition, outDir, lock) {
       gpuFeatureStatus: raw.harness.gpuFeatureStatus,
       preventDisplaySleep: raw.harness.preventDisplaySleep,
       renderProcessGone: raw.harness.renderProcessGone,
+      trace: raw.harness.trace,
       consoleErrors: raw.harness.consoleMessages.filter(m => m.level === 'error'),
       // Raw times of every frame, warm-up included, ms from the first rAF timestamp (0.001 ms)
       raw: {
@@ -273,6 +291,7 @@ async function runOne (args, condition, outDir, lock) {
       }
     })
   }
+  if (condition.traced && !args.keepTraces) fs.rmSync(path.join(traceDir, 'trace.json'), { force: true })
   fs.writeFileSync(path.join(outDir, `${name}.json`), JSON.stringify(record) + '\n')
   const log = path.join(outDir, `${name}.electron.log`)
   if (fs.existsSync(log) && !fs.readFileSync(log, 'utf8').trim()) fs.rmSync(log)
@@ -295,7 +314,7 @@ function line (r) {
 export function summarize (records) {
   const groups = new Map()
   for (const r of records.filter(x => !x.error)) {
-    const key = `${r.condition.stallMs}ms-${r.condition.mode}`
+    const key = `${r.condition.stallMs}ms-${r.condition.mode}${r.condition.traced ? '-traced' : ''}`
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(r)
   }
@@ -315,7 +334,10 @@ export function summarize (records) {
     missedEntryPct: spread(runs.map(r => r.counts.entry.missedPct)),
     maxRafIntervalMs: spread(runs.map(r => r.counts.raf.maxIntervalMs)),
     maxEntryIntervalMs: spread(runs.map(r => r.counts.entry.maxIntervalMs)),
-    netDeficit: spread(runs.map(r => r.counts.netDeficit))
+    netDeficit: spread(runs.map(r => r.counts.netDeficit)),
+    spreadMs: spread(runs.map(r => r.counts.spreadMs)),
+    callbackP99Ms: spread(runs.map(r => r.counts.callbackMs?.p99 ?? null)),
+    traceBytes: runs[0].condition.traced ? spread(runs.map(r => r.trace?.bytes ?? null)) : null
   }))
 }
 
@@ -339,9 +361,11 @@ async function main () {
   fs.mkdirSync(outDir, { recursive: true })
   const conditions = []
   for (let repeat = 1; repeat <= args.repeats; repeat++) {
-    for (const stallMs of args.stalls) for (const mode of args.modes) conditions.push({ stallMs, mode, repeat })
+    const traced = args.trace === 'both' ? [false, true] : [args.trace === 'on']
+    for (const stallMs of args.stalls) for (const mode of args.modes) for (const t of traced) conditions.push({ stallMs, mode, traced: t, repeat })
   }
-  console.log(`stall suite: ${conditions.length} runs (${args.stalls.join(', ')} ms x ${args.modes.join(', ')} x ${args.repeats}), ` +
+  console.log(`stall suite: ${conditions.length} runs (${args.stalls.join(', ')} ms x ${args.modes.join(', ')}` +
+    `${args.trace === 'off' ? '' : args.trace === 'on' ? ', traced' : ' x untraced, traced'} x ${args.repeats}), ` +
     `${args.seconds} s each, window ${args.window}${args.softwareGl ? ', SwiftShader' : ''}; output ${outDir}`)
   const loadAtStart = await machineLoad()
   saveLoad(outDir, 'start', loadAtStart)
@@ -367,6 +391,7 @@ async function main () {
     machine_load: { start: condenseLoad(loadAtStart), end: condenseLoad(loadAtEnd) },
     runs: records.map(r => r.error ? { run: r.run, error: r.error } : {
       run: r.run, clock: r.clock, hz: r.counts.hz, spreadMs: r.counts.spreadMs, raf: r.counts.raf, entry: r.counts.entry,
+      callbackMs: r.counts.callbackMs, trace: r.trace ? { bytes: r.trace.bytes, buffer_usage: r.trace.buffer_usage, state: r.trace.state } : null,
       netDeficit: r.counts.netDeficit, stalls: r.stalls, mainThreadTasks: r.mainThreadTasks, cpuDuringPct: r.machine_load.cpu_during
     }),
     conditions: summarize(records)

@@ -1,0 +1,9 @@
+{
+  "type": "error",
+  "t": 514412350,
+  "re": "c7",
+  "data": {
+    "code": "no_answer",
+    "message": "The motion worker has not answered within 1 s: nobody knows whether this was done."
+  }
+}

@@ -1,0 +1,209 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Optic-flow corridor",
+    "description": "The walls come closer and draw apart again; to the mouse, the same running speed looks faster where it is narrow. Separates running speed from optic flow, after the narrowing tunnels in which honeybees slow down: for speed control, for speed cells, and for visual cortex, where the two signals meet. Every stretch is a zone, so the log has the time spent in each."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "corridor": {
+      "fall": "none",
+      "environment": { "background": "#afaba3" },
+      "textures": {
+        "dots24mm": { "image": "assets/dots-2.4cm-40pct-every-20cm-seed-6-d8d4ca-2f2e2b.png", "period": [20, 20] }
+      },
+      "materials": {
+        "dots": { "texture": "dots24mm" },
+        "plain": { "color": "#afaba3" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [21.2, 1, 378.8], "position": [0, -0.5, 0], "material": "plain" },
+        {
+          "type": "group", "id": "walls",
+          "children": [
+            {
+              "type": "wall", "id": "wide1Left", "from": [-10.1, 188.4], "to": [-10.1, 128.4],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "wide1Right", "from": [10.1, 128.4], "to": [10.1, 188.4],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend1Left", "from": [-10.08, 128.26], "to": [-4.48, 109.06],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend1Right", "from": [4.48, 109.06], "to": [10.08, 128.26],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "narrow1Left", "from": [-4.5, 109.2], "to": [-4.5, 49.2],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "narrow1Right", "from": [4.5, 49.2], "to": [4.5, 109.2],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend2Left", "from": [-4.48, 49.34], "to": [-10.08, 30.14],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend2Right", "from": [10.08, 30.14], "to": [4.48, 49.34],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "wide2Left", "from": [-10.1, 30], "to": [-10.1, -30],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "wide2Right", "from": [10.1, -30], "to": [10.1, 30],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend3Left", "from": [-10.08, -30.14], "to": [-4.48, -49.34],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend3Right", "from": [4.48, -49.34], "to": [10.08, -30.14],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "narrow2Left", "from": [-4.5, -49.2], "to": [-4.5, -109.2],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "narrow2Right", "from": [4.5, -109.2], "to": [4.5, -49.2],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend4Left", "from": [-4.48, -109.06], "to": [-10.08, -128.26],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "bend4Right", "from": [10.08, -128.26], "to": [4.48, -109.06],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "wide3Left", "from": [-10.1, -128.4], "to": [-10.1, -188.4],
+              "height": 13, "material": "dots"
+            },
+            {
+              "type": "wall", "id": "wide3Right", "from": [10.1, -188.4], "to": [10.1, -128.4],
+              "height": 13, "material": "dots"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "posts",
+          "children": [
+            {
+              "type": "cylinder", "id": "post1Left", "radius": 0.45, "height": 13,
+              "position": [-10.095, 6.4, 128.3293], "material": "plain"
+            },
+            {
+              "type": "cylinder", "id": "post1Right", "radius": 0.45, "height": 13,
+              "position": [10.095, 6.4, 128.3293], "material": "plain"
+            },
+            {
+              "type": "cylinder", "id": "post4Left", "radius": 0.45, "height": 13,
+              "position": [-10.095, 6.4, 30.0707], "material": "plain"
+            },
+            {
+              "type": "cylinder", "id": "post4Right", "radius": 0.45, "height": 13,
+              "position": [10.095, 6.4, 30.0707], "material": "plain"
+            },
+            {
+              "type": "cylinder", "id": "post5Left", "radius": 0.45, "height": 13,
+              "position": [-10.095, 6.4, -30.0707], "material": "plain"
+            },
+            {
+              "type": "cylinder", "id": "post5Right", "radius": 0.45, "height": 13,
+              "position": [10.095, 6.4, -30.0707], "material": "plain"
+            },
+            {
+              "type": "cylinder", "id": "post8Left", "radius": 0.45, "height": 13,
+              "position": [-10.095, 6.4, -128.3293], "material": "plain"
+            },
+            {
+              "type": "cylinder", "id": "post8Right", "radius": 0.45, "height": 13,
+              "position": [10.095, 6.4, -128.3293], "material": "plain"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "ends",
+          "children": [
+            {
+              "type": "wall", "id": "farEnd", "from": [-10.6, -188.9], "to": [10.6, -188.9],
+              "height": 13, "material": "plain"
+            },
+            {
+              "type": "wall", "id": "nearEnd", "from": [10.6, 188.9], "to": [-10.6, 188.9],
+              "height": 13, "material": "plain"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 182.4], "heading": 0 } },
+      "zones": {
+        "wide1": { "position": [0, 6.5, 158.4], "size": [19.2, 13, 60] },
+        "narrow1": { "position": [0, 6.5, 79.2], "size": [8, 13, 60] },
+        "wide2": { "position": [0, 6.5, 0], "size": [19.2, 13, 60] },
+        "narrow2": { "position": [0, 6.5, -79.2], "size": [8, 13, 60] },
+        "wide3": { "position": [0, 6.5, -158.4], "size": [19.2, 13, 60] },
+        "lapEnd": { "position": [0, 6.5, -182.4], "size": [19.2, 13, 12] }
+      }
+    }
+  },
+  "initialWorld": "corridor",
+  "task": {
+    "variables": {
+      "rewardMs": {
+        "initial": 60,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "trials": {
+      "seed": 11, "seedPerSession": true,
+      "factors": { "interval": { "uniform": [1.5, 3] } },
+      "blocks": [{ "id": "laps", "trials": 120 }]
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }, { "timer": { "start": "lapTime", "duration": 90 } }],
+          "on": {
+            "enter:lapEnd": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ],
+            "timer:lapTime": [{ "do": [{ "trial": { "end": "tooSlow" } }], "goto": "interval" }]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": { "factor": "interval" } } }
+          ],
+          "on": {
+            "timer:interval": [{ "do": [{ "display": "on" }, { "freeze": false }], "goto": "run" }]
+          }
+        }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["interval"] }
+  }
+}

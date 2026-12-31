@@ -29,5 +29,5 @@
   "safety": {
     "reward": { "maxPulseMs": 300, "minIntervalMs": 250, "maxTotalMsPerSession": 60000 }
   },
-  "motion": { "eyeHeight": 3.7 }
+  "motion": { "eyeHeight": 3.7, "displayMode": "smooth" }
 }

@@ -1,16 +1,18 @@
 """Releasing the active experiment: exactly once, and never left running.
 
-The last client disconnecting, an experiment_stop message and a backend shutdown can all release
-the experiment, also at the same time. terminate() (which zeroes the outputs and closes the data
-file) must run once per experiment, a shutdown must wait for a release that is still running,
-requests arriving during a shutdown are refused, and an
-experiment released while it is still initializing is terminated again once initialize()
-returns, because initialize() may have opened the DAQ task or the data file after the first
-terminate().
+Its window disconnecting, an experiment_stop message and a backend shutdown can all release the
+experiment, also at the same time. terminate() (which zeroes the outputs and closes the data file)
+must run once per experiment, a shutdown must wait for a release that is still running, a
+registration arriving during a shutdown is refused, and an experiment released while it is still
+initializing is terminated again once initialize() returns, because initialize() may have opened the
+DAQ task or the data file after the first terminate(). If its window leaves meanwhile, initialize()
+is broken off.
 """
 import asyncio
+import json
 
 import pytest
+import websockets
 
 
 def test_disconnect_and_shutdown_terminate_once(new_server, counting_experiment, run):
@@ -87,11 +89,29 @@ def test_shutdown_release_waits_for_release_in_progress(new_server, run, wait_un
     assert server.active_experiment is None
 
 
+def test_an_experiment_is_out_at_once_while_the_one_before_it_still_ends(new_server, counting_experiment, run):
+    """Its own end has to wait. Until then no position may reach it: that could end a trial and open the valve."""
+    server = new_server()
+
+    async def two_ends():
+        server.active_experiment = counting_experiment()
+        first = asyncio.create_task(server._release_session("the end of its window"))
+        await asyncio.sleep(0)
+        experiment = server.active_experiment = counting_experiment()
+        second = asyncio.create_task(server._release_session("the end of its window"))
+        await asyncio.sleep(0)
+        assert (server.active_experiment, experiment.terminated) == (None, 0)
+        await asyncio.gather(first, second)
+        assert experiment.terminated == 1
+
+    run(two_ends())
+
+
 def test_shutting_down_rejects_experiment_register(new_server, run):
     server = new_server()
     server._shutting_down = True
 
-    def must_not_load(filename, mode):
+    def must_not_load(filename):
         raise AssertionError("the experiment was loaded during a shutdown")
     server.experiment_loader.load_experiment = must_not_load
 
@@ -101,22 +121,12 @@ def test_shutting_down_rejects_experiment_register(new_server, run):
     assert server.active_experiment is None
 
 
-def test_shutting_down_rejects_water_deliver(new_server, run):
-    server = new_server()
-    server._shutting_down = True
-
-    reply = run(server._handle_water_deliver({"amount": 1}))
-    assert reply["type"] == "water_error"
-    assert "shutting down" in reply["data"]["error"]
-
-
 @pytest.fixture
 def gated_experiment():
-    """A standalone experiment class whose initialize() waits until the test opens its gate,
+    """An experiment class whose initialize() waits until the test opens its gate,
     like an experiment opening the serial port, the DAQ task and the data file."""
 
     class GatedExperiment:
-        HARDWARE_MODE = "standalone"
         instances = []
 
         def __init__(self, experiment_id, config, hardware_manager=None, event_callback=None):
@@ -141,7 +151,7 @@ def gated_experiment():
 def register_gated(server, experiment_cls, wait_until, during_initialize):
     """Register experiment_cls; run during_initialize(experiment) while its initialize() waits,
     then let initialize() finish. Returns (experiment, reply)."""
-    server.experiment_loader.load_experiment = lambda filename, mode: experiment_cls
+    server.experiment_loader.load_experiment = lambda filename: experiment_cls
 
     async def scenario():
         register = asyncio.create_task(
@@ -192,3 +202,32 @@ def test_experiment_stop_during_initialize_terminates_again(new_server, gated_ex
     assert reply["type"] == "experiment_error"
     assert experiment.terminated == 2
     assert server.active_experiment is None
+
+
+def test_an_experiment_that_never_finishes_loading_ends_with_its_window(new_server, gated_experiment, run):
+    """For example one that waits for a device that does not answer. It would keep out every other one until three-maze
+    is restarted. With real connections, and another client that stays."""
+    server, loading = new_server(), gated_experiment.instances
+    server.experiment_loader.load_experiment = lambda filename: gated_experiment
+
+    async def until(condition):
+        while not condition():
+            await asyncio.sleep(0.005)
+
+    async def visits():
+        async with websockets.serve(server.handle_client, "127.0.0.1", 0) as listening:
+            url = f"ws://127.0.0.1:{listening.sockets[0].getsockname()[1]}"
+            try:
+                async with asyncio.timeout(5), websockets.connect(url):
+                    for n in (1, 2):
+                        async with websockets.connect(url) as window:
+                            await window.send(json.dumps({"type": "experiment_register", "data": {"filename": "x.py"}}))
+                            await until(lambda: len(loading) == n)
+                        await until(lambda: server.console.session.is_over)
+                        assert (server.active_experiment, server.console.session.state) == (None, "ended")
+            finally:
+                for experiment in loading:
+                    experiment.gate.set()  # the server waits for whoever still waits for this
+
+    run(visits())
+    assert [experiment.terminated for experiment in loading] == [1, 1]

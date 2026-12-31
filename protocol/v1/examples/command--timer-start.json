@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 513421904,
+  "id": "op-7",
+  "data": { "action": { "timer": { "start": "interval", "duration": 2.5 } } }
+}

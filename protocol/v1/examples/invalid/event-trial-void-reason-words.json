@@ -1,0 +1,13 @@
+{
+  "type": "event",
+  "t": 513482990,
+  "data": {
+    "kind": "trial_void",
+    "seq": 2028,
+    "epoch": 3,
+    "t_dev_us": 9112000,
+    "world": "hallway",
+    "trial": 12,
+    "reason": "the picture stood still"
+  }
+}

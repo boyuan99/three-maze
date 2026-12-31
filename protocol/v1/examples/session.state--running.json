@@ -29,7 +29,10 @@
       "frames": 487,
       "late_frames": 0,
       "clock_check": "pass",
-      "pose": { "seq": 2028, "x": -0.42, "z": -96.1, "yaw": 0.07 }
+      "pose": { "seq": 2028, "world": "hallway", "x": -0.42, "z": -96.1, "yaw": 0.07 },
+      "task": { "world": "hallway", "state": "run", "trial": 4, "block": "training" },
+      "valve": { "available": true, "open": false },
+      "water": { "open_us": 210011, "volume_ul": 13.8, "rewards": 3, "manual": 0 }
     }
   }
 }

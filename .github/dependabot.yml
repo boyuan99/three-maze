@@ -8,10 +8,11 @@
 # be held back on its own: electron, three, @dimforge/rapier3d-compat and ajv (npm), and every pin
 # in requirements.txt (pip). Ajv decides which link-protocol messages, and later which experiment
 # files, are accepted (phase-1 plan, decision D3). Before merging, run the checks CI does not run:
-# `npm run test:e2e` (Electron, three.js), ADR-0003's tests 1 and 5 once phase 1 builds them
-# (Electron) and ADR-0001's Validation suite (Rapier; until it is in CI, phase 1, leave Rapier pull
-# requests open). For Ajv and jsonschema, CI's protocol tests are the check: both validators must
-# still report exactly the problems listed in protocol/v1/examples/expected-errors.json.
+# `npm run test:e2e` (Electron, three.js) and ADR-0003's tests 1 and 5 once phase 1 builds them
+# (Electron). Leave Rapier pull requests open: CI's motion suite compares with numbers archived on
+# 0.14.0, so it fails on every other release until it is based on one (test/motion/README.md, Rules).
+# For Ajv and jsonschema, CI's protocol tests are the check: both validators must still report
+# exactly the problems listed in protocol/v1/examples/expected-errors.json.
 # Everything else (development tools, user-interface libraries, test tools, actions) arrives
 # grouped. Dependabot sets labels per ecosystem, not per dependency: the behaviour-critical pull
 # requests are the ungrouped ones, and each title names its package.
@@ -71,7 +72,8 @@ updates:
       #   update-types: ["version-update:semver-major", "version-update:semver-minor",
       #                  "version-update:semver-patch"]
 
-  # requirements.txt (backend runtime, one pull request per pin) and requirements-dev.txt (pytest)
+  # requirements.txt (backend runtime, one pull request per pin) and requirements-dev.txt (pytest
+  # and pytest-xdist with what they pull in, together)
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
@@ -84,7 +86,7 @@ updates:
       include: "scope"
     groups:
       test-tools:
-        patterns: ["pytest", "iniconfig", "pluggy", "pygments"]
+        patterns: ["pytest", "pytest-xdist", "execnet", "iniconfig", "pluggy", "pygments"]
     # FREEZE (holds pytest back too)
     # ignore:
     #   - dependency-name: "*"

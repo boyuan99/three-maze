@@ -12,25 +12,48 @@ A profile does three things for the reader of one device (threemaze/devices/seri
 - it says what the stream guarantees (section 8): record() gives the fields of the session record
   (section 8.3) and link_device() the motion device's entry of the link protocol's welcome.
 
-Phase 1 reads two profiles (owner, 2026-10-09; three-maze-notes decision log DEC-039): v1 (device
-protocol v1, profiles/v1.py) and legacy-v0.3 (the v0.3 device stream, plan item DPR-04). A
-configurable text-line profile and drivers written by rig builders follow in phase 2 (DPR-28).
+There are two: v1, device protocol v1 (v1.py), and legacy-v0.3, the stream that the Teensy of a v0.3
+rig sends (legacy_v03.py; section 10). A configurable text-line profile and drivers written by rig
+builders follow in phase 2 (DPR-28).
 """
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar, Protocol
 
 from ...core.records import Record, StopReport
 
-#: Counters of the session record (device-v1.md section 8.3); `ignored` is the legacy profile's
+#: Counters of the session record (device-v1.md section 8.3) of a device that speaks protocol v1
 COUNTERS = ("lines", "samples", "seq_gaps", "samples_lost", "seq_regressions", "crc_errors",
             "parse_errors", "overflow", "unknown", "dt_mismatch", "late_events")
+
+Matrix = tuple[tuple[float, ...], ...]
+
+
+def as_matrix(rows: Sequence[Sequence[float]] | None) -> Matrix | None:
+    """The calibration C of the rig file, in double precision; None for a device without one."""
+    return tuple(tuple(float(c) for c in row) for row in rows) if rows else None
+
+
+def displacement(matrix: Matrix, raw: Sequence[float]) -> tuple[float, float, float]:
+    """d_i = sum over j ascending of C_ij * raw_j, in double precision, from 0.0 (section 7.2: the
+    same bits in every run)."""
+    out = []
+    for row in matrix:
+        acc = 0.0
+        for c, count in zip(row, raw):
+            acc += c * count
+        out.append(acc)
+    return out[0], out[1], out[2]
 
 
 class Host(Protocol):
     """What a profile may do with its device's port (implemented by SerialLineSource)."""
 
-    name: str
+    title: str
+    """How a message names the device: as the rig file does, and where it is."""
+
+    unfinished: bytes
+    """What has come since the last line end."""
 
     def write(self, data: bytes) -> None:
         """Send bytes to the device (logged in the raw-line log)."""
@@ -41,6 +64,10 @@ class Host(Protocol):
     def restart(self, data: bytes) -> None:
         """On the reader thread: drop everything received so far, call begin_stream(), send data
         (rule H4: nothing received before the start command enters the stream)."""
+
+    def begin(self) -> None:
+        """On the reader thread: call begin_stream() for a device that streams already. The lines
+        received so far belong to the time before, and none is cut in two."""
 
     def end_stream(self) -> None:
         """On the reader thread: end the stream without a stop report (end_stream())."""
@@ -57,9 +84,13 @@ class Host(Protocol):
 class Profile(ABC):
     name: ClassVar[str]           # as the rig file and the session record name it
     seq_source: ClassVar[str]     # "device" or "host" (device-v1.md section 7.2)
+    max_line: ClassVar[int]       # bytes of a line before its CR LF; the reader cuts off longer ones
+    counted: ClassVar[tuple[str, ...]] = COUNTERS
+    lick_timing: ClassVar[str]    # how fine the times of its licks are: "edge" or "sample" (8.5)
+    pulse_answer_s: float | None = None   # how long after its end a pulse is answered; None: never
 
     def __init__(self) -> None:
-        self.counters: dict[str, int] = dict.fromkeys(COUNTERS, 0)
+        self.counters: dict[str, int] = dict.fromkeys(self.counted, 0)
         # Beyond the session record's counters, for diagnostics and the tests
         self.stats: dict[str, int] = {}
 
@@ -76,7 +107,7 @@ class Profile(ABC):
 
     @abstractmethod
     def begin_stream(self) -> None:
-        """The host is about to start a stream; everything received before was discarded."""
+        """A stream begins: no line received before belongs to it."""
 
     @abstractmethod
     def end_stream(self, t_host_ns: int) -> list[Record]:
@@ -96,13 +127,19 @@ class Profile(ABC):
     def stop(self, host: Host) -> StopReport | None:
         """End the stream; the stop report, or None if none arrived."""
 
-    def stop_outputs(self, host: Host) -> None:
-        """Put every output in its safe state (a device that drives outputs)."""
+    def stop_outputs(self, host: Host) -> bool:
+        """Close every output of a device that drives some; whether it says that it has."""
+        raise NotImplementedError(f"profile {self.name} drives no outputs")
 
     def pulse(self, host: Host, cmd_id: int, channel: int, width_us: int) -> None:
         raise NotImplementedError(f"profile {self.name} drives no outputs")
 
     # --- what the session records -------------------------------------------------------------
+
+    @property
+    def lick_channels(self) -> int:
+        """How many lick channels the device has, as far as is known by now."""
+        return 0
 
     @abstractmethod
     def record(self) -> dict[str, Any]:
@@ -114,4 +151,4 @@ class Profile(ABC):
         (protocol/v1/common.schema.json, MotionDevice)."""
 
 
-__all__ = ["COUNTERS", "Host", "Profile"]
+__all__ = ["COUNTERS", "Host", "Matrix", "Profile", "as_matrix", "displacement"]

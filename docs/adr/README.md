@@ -5,10 +5,10 @@ These records fix the design choices that three-maze v1.0 is built on. Each one 
 | ADR | Decision | Status | Date |
 |---|---|---|---|
 | [0001](0001-player-mover.md) | Move the player per device sample with a hover kinematic character controller on compiler-partitioned colliders | Accepted; amended 2026-10-09 | 2026-10-08 |
-| [0002](0002-task-engine-location.md) | Interpret declarative tasks in the motion worker; the Python rig runtime serves devices, supervises and hosts code tasks | Accepted; amended 2026-10-09 | 2026-10-08 |
+| [0002](0002-task-engine-location.md) | Interpret declarative tasks in the motion worker; the Python rig runtime serves devices, supervises and hosts code tasks | Accepted; amended 2026-10-09 and 2026-12-25 | 2026-10-08 |
 | [0003](0003-render-worker-priority.md) | OffscreenCanvas rendering is P1 behind a week-6 promotion gate; everything that protects data is P0 | Accepted; amended 2026-10-09, 2026-10-22 | 2026-10-08 |
 | [0004](0004-dependency-versions.md) | Pin exactly only the dependencies that change experimental behaviour; update everything through monthly, tested pull requests | Accepted; amended 2026-10-09, 2026-10-22 | 2026-10-08 |
-| [0005](0005-experiment-file-format.md) | Write each experiment as one versioned JSON file that holds its world and its task, leaves rig facts to the rig file, and stays within ADR-0002's action budget | Accepted (2026-10-22) | 2026-10-09 |
+| [0005](0005-experiment-file-format.md) | Write each experiment as one versioned JSON file that holds its world and its task, leaves rig facts to the rig file, and stays within ADR-0002's action budget | Accepted (2026-10-22); amended 2026-12-24, 2026-12-25 | 2026-10-09 |
 
 ## Statuses
 
@@ -24,7 +24,7 @@ These records fix the design choices that three-maze v1.0 is built on. Each one 
 3. Cite code as `path:line` at a named commit, and give every number a source.
 4. Never rewrite the decision of an accepted record, that is, the option it chose. Write a new record that supersedes it, and update the status line of both. Smaller changes that keep the decision are amendments (next section).
 
-The prototypes and raw measurements behind 0001-0003 come from the 2026-10 design review and live outside the repository. The tests listed under each record's Validation bring the relevant cases into the repository.
+The prototypes and raw measurements behind 0001-0003 come from the 2026-10 design review, whose working papers are not published with three-maze. On 2026-12-30 the paths into them were taken out of the records, earlier amendment notes included; no decision was touched. The tests listed under each record's Validation bring the relevant cases into the repository.
 
 ## Amending a record
 

@@ -3,27 +3,9 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import { createPinia } from 'pinia'
 import App from './App.vue'
 import { generateRoutes } from './scenes'
-import { useScenesStore } from './stores/scenes'
+import { watchPageLoads } from './pageLoads.js'
 
-async function initApp() {
-  const app = createApp(App)
+const router = createRouter({ history: createWebHashHistory(), routes: generateRoutes() })
+watchPageLoads(router)
 
-  // Create and use Pinia
-  const pinia = createPinia()
-  app.use(pinia)
-
-  // Load stored scenes before creating router
-  const scenesStore = useScenesStore()
-  await scenesStore.loadStoredScenes()
-
-  // Create router after scenes are loaded
-  const router = createRouter({
-    history: createWebHashHistory(),
-    routes: generateRoutes()
-  })
-
-  app.use(router)
-  app.mount('#app')
-}
-
-initApp()
+createApp(App).use(createPinia()).use(router).mount('#app')

@@ -1,0 +1,46 @@
+{
+  "$schema": "schema/rig-v1.schema.json",
+  "format": "three-maze-rig",
+  "version": 1,
+  "name": "sim-v03",
+  "description": "Simulated rig that speaks as a v0.3 rig does, to try at a desk what rigs/example-v03-rig.json describes: the ball sends the stream of v0.3's Teensy (profile legacy-v0.3), 13 numbers a line and 20 lines a second, and runs, stops, licks and turns as in rigs/sim-gate.json. The valve is the simulated one of rigs/sim.json. See docs/rig-file-v1.md.",
+  "devices": {
+    "ball": {
+      "driver": "simulated",
+      "profile": "legacy-v0.3",
+      "deviceId": "sim-teensy",
+      "periodUs": 50000,
+      "sensor": { "cmPerCount": 0.0349, "radPerCount": 0.05 },
+      "trajectory": {
+        "kind": "segments",
+        "segments": [
+          { "durationS": 4, "forwardCmPerS": 11.168 },
+          { "durationS": 2, "forwardCmPerS": 22.336 },
+          { "durationS": 2, "lick": 1 },
+          { "durationS": 1, "yawDegPerS": 45 },
+          { "durationS": 3, "forwardCmPerS": 11.168 },
+          { "durationS": 1, "forwardCmPerS": 5.584, "yawDegPerS": -45 },
+          { "durationS": 1.5, "lick": 1 },
+          { "durationS": 0.5 }
+        ]
+      }
+    },
+    "valve": { "driver": "simulated", "deviceId": "sim-valve", "outputs": 1 }
+  },
+  "bindings": { "motion": "ball", "reward": "valve", "lick": "ball" },
+  "calibration": {
+    "ball": {
+      "matrix": [
+        [0, 0.0349, 0],
+        [0.0349, 0, 0],
+        [0, 0, 0.05]
+      ],
+      "note": "v0.3's mapping, as in rigs/example-v03-rig.json"
+    }
+  },
+  "dataRoot": "../data",
+  "safety": {
+    "reward": { "maxPulseMs": 300, "minIntervalMs": 250, "maxTotalMsPerSession": 60000 }
+  },
+  "motion": { "eyeHeight": 3.7, "displayMode": "smooth" }
+}

@@ -1,0 +1,13 @@
+{
+  "type": "event",
+  "t": 61200462,
+  "data": {
+    "kind": "task_fault",
+    "seq": 15001,
+    "epoch": 9,
+    "t_dev_us": 61004000,
+    "world": "open_field",
+    "message": "The parameter \"rewardMs\" has no value: trial 8 is not a planned one, and world \"open_field\" gives none either.",
+    "state": "run"
+  }
+}

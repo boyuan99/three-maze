@@ -1,0 +1,6 @@
+{
+  "type": "ack",
+  "t": 513483112,
+  "re": "c11",
+  "data": { "applied_seq": 2031, "cmd_id": 7, "outcome": "done", "width_us": 70004 }
+}

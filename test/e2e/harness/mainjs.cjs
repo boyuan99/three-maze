@@ -41,14 +41,4 @@ function grab (src, start, optional = false) {
   return blockAt(src, i)
 }
 
-// Every top-level ipcMain.handle / ipcMain.on registration
-function ipcBlocks (src) {
-  const out = []
-  src.lines.forEach((l, i) => {
-    const m = /^ipcMain\.(handle|on)\('([^']+)'/.exec(l)
-    if (m) out.push({ kind: m[1], channel: m[2], code: blockAt(src, i) })
-  })
-  return out
-}
-
-module.exports = { readMainJs, grab, ipcBlocks }
+module.exports = { readMainJs, grab }

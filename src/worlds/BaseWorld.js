@@ -2,6 +2,12 @@ import * as THREE from 'three'
 import RAPIER from '@dimforge/rapier3d-compat'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 
+/**
+ * The start of the physics engine, once for every world: two of them can begin at the same time, and a second
+ * start before the first is done takes away the memory in which the first one's objects are
+ */
+let rapier = null
+
 export class BaseWorld {
   constructor(canvas, options = {}) {
     // First create default configurations
@@ -71,6 +77,7 @@ export class BaseWorld {
     this.scene = new THREE.Scene()
     this.objects = new Map()
     this.isActive = true
+    this.listeners = new AbortController() // dispose() aborts it: its signal ends every listener
     this.controls = null
     this.physics = null
     this.lights = new Map()
@@ -97,7 +104,6 @@ export class BaseWorld {
     }
     return output
   }
-
 
   // Initialize THREE.js renderer
   initRenderer() {
@@ -158,14 +164,14 @@ export class BaseWorld {
     await this.setupScene()
 
     if (this.canvas) {
-      window.addEventListener('resize', this.onWindowResize.bind(this))
+      window.addEventListener('resize', () => this.onWindowResize(), { signal: this.listeners.signal })
       this.animate()
     }
   }
 
   // Initialize physics engine
   async initPhysics() {
-    await RAPIER.init()
+    await (rapier ??= RAPIER.init())
     this.physics = new RAPIER.World(this.options.physicsConfig.gravity)
   }
 
@@ -360,16 +366,12 @@ export class BaseWorld {
     this.renderer.render(this.scene, this.camera)
   }
 
-  getPreviewRender(width = 300, height = 200) {
-    const canvas = document.createElement('canvas')
-    canvas.width = width
-    canvas.height = height
-
-    const previewRenderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true
-    })
-    previewRenderer.setSize(width, height)
+  // A thumbnail as a PNG data URL. `renderer` is the thumbnail batch's, reused for every scene of it
+  // (src/thumbnails.ts, plan item REN-7); without one, a renderer of its own is made and its
+  // WebGL context released at once (createPreviewRenderer, releaseRenderer)
+  getPreviewRender(width = 300, height = 200, renderer = null) {
+    const previewRenderer = renderer || createPreviewRenderer(width, height)
+    previewRenderer.setSize(width, height, false)
 
     const previewCamera = this.camera.clone()
     previewCamera.aspect = width / height
@@ -379,8 +381,8 @@ export class BaseWorld {
     previewRenderer.render(this.scene, previewCamera)
     this.restoreMainState()
 
-    const dataURL = canvas.toDataURL('image/png')
-    previewRenderer.dispose()
+    const dataURL = previewRenderer.domElement.toDataURL('image/png')
+    if (!renderer) releaseRenderer(previewRenderer)
 
     return dataURL
   }
@@ -412,13 +414,11 @@ export class BaseWorld {
 
   dispose() {
     this.isActive = false
+    this.listeners.abort()
     if (this.physics) this.physics.free()
-    if (this.renderer) {
-      window.removeEventListener('resize', this.onWindowResize)
-      if (this.controls) {
-        this.controls.dispose()
-        this.controls = null
-      }
+    if (this.controls) {
+      this.controls.dispose()
+      this.controls = null
     }
 
     this.objects.forEach(object => {
@@ -431,9 +431,7 @@ export class BaseWorld {
     this.objects.clear()
     this.lights.clear()
 
-    if (this.renderer) {
-      this.renderer.dispose()
-    }
+    if (this.renderer) releaseRenderer(this.renderer)
   }
 
   setupScene() {
@@ -472,6 +470,24 @@ export class BaseWorld {
       this.objects.delete(name)
     }
   }
+}
+
+// A renderer for one thumbnail, on a canvas of its own (when no batch renderer is given)
+export function createPreviewRenderer(width, height) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return new THREE.WebGLRenderer({
+    canvas,
+    antialias: true
+  })
+}
+
+// Frees a renderer and releases its WebGL context now, not when it is collected: Chromium keeps a
+// limited number of contexts, in the GPU process the stimulus window shares (ADR-0003 1b)
+export function releaseRenderer(renderer) {
+  renderer.dispose()
+  renderer.forceContextLoss()
 }
 
 function isObject(item) {

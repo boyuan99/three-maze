@@ -8,7 +8,7 @@
   5. frozen-while-running rows: ball moved but VR did not (false 'falls' in hallway02, movement lock)
 
 Usage (PowerShell or cmd, from the repository folder; the quotes keep the shell from touching the pattern):
-    .venv\\Scripts\\python tools\\retro_gain_check.py "D:\\VirmenData\\*.txt" --csv out\\audit.csv
+    .venv\\Scripts\\python tools\\retro_gain_check.py "D:\\three-maze-data\\*.txt" --csv out\\audit.csv
     .venv\\Scripts\\python tools\\retro_gain_check.py file1.txt [file2.txt ...] [--k-lin 0.0349] [--period-us 50000]
 
 Each argument is a file or a glob pattern (* ? [..] and ** for subfolders), expanded here because cmd and
@@ -19,9 +19,9 @@ Exit code: 0 every file analysed, 1 some files failed (CSV still complete), 2 ba
 Read-only: data files are only opened for reading, and the CSV may not be written into a folder that holds
 an audited file.
 
-The analysis (load, wrap, analyse) is the design review's prototype, unchanged
-(proto/motion_core/retro_gain_check.py in the separate three-maze-notes repository); this copy adds
-the pattern expansion and per-file error handling (plan item REL-02).
+The analysis (load, wrap, analyse) is the design review's prototype
+(proto/motion_core/retro_gain_check.py, not published), but for where trials
+begin (trial_starts); this copy also adds the pattern expansion and per-file error handling (plan item REL-02).
 """
 import argparse
 import csv
@@ -29,6 +29,7 @@ import glob
 import os
 import sys
 import warnings
+from collections import Counter
 
 import numpy as np
 
@@ -56,6 +57,24 @@ def wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
 
 
+def trial_starts(x, z, th, l_vr, samples):
+    """The rows at the place where trials begin, and those with which one begins: the end of the last one puts the animal
+    there, and it may stand there for a while. The place is 0, 0, or the START of the experiment if no row is at 0, 0:
+    where the animal gets faster than the ball can move it, or, as a long pulse of water leaves out the samples before
+    that row, where a jump ends more than once, to a thousandth of a cm."""
+    at_start = np.hypot(x, z) < 1e-9
+    if not at_start.any():
+        rows = list(zip(x, z, th))
+        # At 60 Hz a sample moves it by up to 7 cm. After a gap that can show a row later. The first step does not count:
+        # the samples that came while the experiment was loading share the row before it
+        jumps = [(row, way > 8 * (before + n)) for row, way, before, n in zip(rows[2:], l_vr[1:], samples, samples[1:])
+                 if way > 8]
+        often = Counter(row for row, _ in jumps)
+        starts = {row for row, is_sure in jumps if is_sure or often[row] > 1}
+        at_start = np.array([row in starts for row in rows])
+    return at_start, at_start & ~np.append(True, at_start[:-1])
+
+
 def analyse(path, k_lin=0.0349, period_us=50_000, win=20, tol=0.25):
     x, z, th, rx, ry, ts = load(path)
     out = {"rows": len(ts)}
@@ -78,8 +97,8 @@ def analyse(path, k_lin=0.0349, period_us=50_000, win=20, tol=0.25):
     dx, dz = np.diff(x), np.diff(z)
     l_vr = np.hypot(dx, dz)
     l_ball = np.hypot(rx[1:], ry[1:]) * k_lin
-    at_origin = np.hypot(x, z) < 1e-9                        # reset rows written after a trial end
-    teleport = at_origin[1:] | at_origin[:-1] | (l_vr > 20 * np.maximum(l_ball, 0.05))
+    at_start, begins = trial_starts(x, z, th, l_vr, dts / per)
+    teleport = at_start[1:] | at_start[:-1] | (l_vr > 20 * np.maximum(l_ball, 0.05))
     one_period = np.abs(dts - per) <= tol * per
     ok = one_period & ~teleport
     # windowed gain over `win` consecutive clean steps with real running
@@ -109,7 +128,7 @@ def analyse(path, k_lin=0.0349, period_us=50_000, win=20, tol=0.25):
     fwd = ok & (ry[1:] > 2 * np.abs(rx[1:])) & (l_ball > 0.5) & (l_vr > 0.2)
     phi = np.arctan2(-dx, -dz)                               # forward = (-sin th, -cos th) in this codebase
     dev = wrap(phi - th[1:])
-    trial_id = np.cumsum(at_origin)[1:]
+    trial_id = np.cumsum(begins)[1:]
     per_trial = []
     for t in np.unique(trial_id[fwd]):
         dd = dev[fwd & (trial_id == t)]
@@ -120,8 +139,8 @@ def analyse(path, k_lin=0.0349, period_us=50_000, win=20, tol=0.25):
     if len(pt):
         out["heading_offset_trials_gt_2deg"] = int((pt > np.deg2rad(2)).sum())
         out["heading_offset_max_deg"] = float(np.rad2deg(pt.max()))
-    out["trials_total"] = int(at_origin.sum())
-    t_reset = ts[at_origin]
+    out["trials_total"] = int(begins.sum())
+    t_reset = ts[begins]
     if len(t_reset) > 1:                                     # double trial ends (stale-pose race) show up as
         iti = np.diff(t_reset) / 1e6                         # implausibly short trials
         out["trials_shorter_than_1s"] = int((iti < 1.0).sum())
@@ -184,7 +203,7 @@ def fmt(v):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Audit v0.3 data files (see the module docstring).")
-    ap.add_argument("files", nargs="+", help="data files or glob patterns, e.g. \"D:\\VirmenData\\*.txt\"")
+    ap.add_argument("files", nargs="+", help="data files or glob patterns, e.g. \"D:\\three-maze-data\\*.txt\"")
     ap.add_argument("--k-lin", type=float, default=0.0349)
     ap.add_argument("--period-us", type=int, default=50_000)
     ap.add_argument("--csv")

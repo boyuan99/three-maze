@@ -9,16 +9,17 @@ only to be sent; nothing is merged, reordered or dropped (S1).
 The queue has a bound, `limit`. When more samples wait than that, the motion client (or its
 connection) is falling behind the device, and the stream raises a session alarm, once, through
 on_alarm; it keeps every sample, and the alarm clears when the backlog is back under half the
-bound. A sample the server took but could not send, because the connection closed, is counted as
-undelivered and reported the same way: never silently.
+bound. A sample that cannot be sent is counted as undelivered and reported the same way: never
+silently. Once the motion client has gone (close()) samples are counted and no longer kept.
 
 The stream also sums the displacements it sent, sample by sample in seq order, so that a receiver
-can check that the sum it received is the same, bit for bit (plan item DPR-06b, acceptance).
+can check that the sum it received is the same, bit for bit.
 """
 import asyncio
+import contextlib
 import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from ..core.records import DeviceSample
@@ -51,6 +52,9 @@ class SampleStream:
         self.max_backlog = 0
         self.alarms = 0
         self.alarmed = False
+        self._closed = False
+        self._unsent = 0                          # given up and not reported yet, with the
+        self._unsent_seqs = (0, 0)                # first and the last seq
         self.last_sent_seq: int | None = None
         self.sum_d_sent = [0.0, 0.0, 0.0]
 
@@ -60,8 +64,9 @@ class SampleStream:
 
     @property
     def pending(self) -> int:
-        """Samples not yet sent or reported undelivered: waiting, or in a batch being sent."""
-        return len(self._queue) + self.in_flight
+        """Samples not yet sent or reported undelivered: waiting, given up, or in a batch being
+        sent."""
+        return len(self._queue) + self._unsent + self.in_flight
 
     def _events(self) -> tuple[asyncio.Event, asyncio.Event]:
         if self._ready is None:  # made on the event loop, at first use
@@ -73,9 +78,12 @@ class SampleStream:
         """Samples in the order the reader accepted them; on the event loop."""
         if not samples:
             return
+        self.pushed += len(samples)
+        if self._closed:
+            self._give_up(samples)
+            return
         ready, drained = self._events()
         self._queue.extend(samples)
-        self.pushed += len(samples)
         ready.set()
         drained.clear()
         backlog = len(self._queue)
@@ -86,7 +94,7 @@ class SampleStream:
             self.alarms += 1
             self._alarm(f"{backlog} samples wait for the motion client, more than the bound"
                         f" of {self.limit}: it, or its connection, falls behind the device; no"
-                        " sample is dropped", backlog=backlog, limit=self.limit)
+                        " sample is dropped", code="samples_wait", backlog=backlog, limit=self.limit)
 
     async def take(self, max_samples: int = MAX_BATCH) -> list[DeviceSample]:
         """The samples waiting now, up to max_samples, oldest first; waits for at least one."""
@@ -116,8 +124,8 @@ class SampleStream:
         """A batch from take() could not be sent: counted and reported, never silently lost."""
         self.in_flight -= len(batch)
         self.undelivered += len(batch)
-        self._alarm(f"{len(batch)} samples not delivered ({why})", first_seq=batch[0].seq,
-                    last_seq=batch[-1].seq, undelivered=self.undelivered)
+        self._alarm(f"{len(batch)} samples not delivered ({why})", code="samples_undelivered",
+                    first_seq=batch[0].seq, last_seq=batch[-1].seq, undelivered=self.undelivered)
         self._settle()
 
     def _settle(self) -> None:
@@ -128,30 +136,40 @@ class SampleStream:
             _, drained = self._events()
             drained.set()
 
-    async def drained(self, timeout_s: float) -> bool:
-        """Wait until every sample pushed so far was sent (or reported undelivered), the batch
-        being sent included."""
+    async def drained(self, timeout_s: float) -> None:
+        """Wait at most timeout_s until every sample pushed so far was sent (or reported
+        undelivered), the batch being sent included, or the motion client has gone."""
         _, drained = self._events()
-        if not self.pending:
-            return True
-        try:
+        with contextlib.suppress(asyncio.TimeoutError):
             await asyncio.wait_for(drained.wait(), timeout_s)
-        except asyncio.TimeoutError:
-            return False
-        return True
 
-    def abandon(self, why: str) -> int:
-        """Give up the samples still waiting (the session is over and no client takes them);
-        returns how many, which are reported as undelivered."""
-        n = len(self._queue)
-        if n:
-            first, last = self._queue[0].seq, self._queue[-1].seq
-            self._queue.clear()
+    def close(self) -> None:
+        """The motion client has gone, and no other may take its place (rule C3): the samples that
+        wait and those to come are only counted, until abandon() reports them."""
+        self._closed = True
+        self._give_up(self._queue)
+        self._queue.clear()
+        _, drained = self._events()
+        drained.set()
+
+    def _give_up(self, samples: Sequence[DeviceSample]) -> None:
+        if samples:
+            first = self._unsent_seqs[0] if self._unsent else samples[0].seq
+            self._unsent_seqs = (first, samples[-1].seq)
+            self._unsent += len(samples)
+
+    def abandon(self, why: str) -> None:
+        """Give up the samples still waiting: with those given up before, they are reported as
+        undelivered."""
+        self._give_up(self._queue)
+        self._queue.clear()
+        if self._unsent:
+            n, self._unsent = self._unsent, 0
             self.undelivered += n
-            self._alarm(f"{n} samples never sent ({why})", first_seq=first, last_seq=last,
+            self._alarm(f"{n} samples never sent ({why})", code="samples_undelivered",
+                        first_seq=self._unsent_seqs[0], last_seq=self._unsent_seqs[1],
                         undelivered=self.undelivered)
         self._settle()
-        return n
 
     def _alarm(self, reason: str, **fields: Any) -> None:
         log.error("link: %s", reason)

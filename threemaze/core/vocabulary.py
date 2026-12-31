@@ -28,11 +28,27 @@ ACTIONS = {
     "switchWorld": "switch_world",
 }
 
-#: Actions an experiment file of format 1.0 may use (JSON names)
-PHASE1_ACTIONS = ("reward", "teleport", "freeze", "display", "timer", "trial", "set", "endSession")
+#: Actions an experiment file may use (JSON names)
+PHASE1_ACTIONS = (
+    "reward",
+    "teleport",
+    "freeze",
+    "display",
+    "timer",
+    "trial",
+    "set",
+    "endSession",
+    "switchWorld",
+)
 
 #: Actions reserved for later versions (JSON names)
-RESERVED_ACTIONS = ("setGain", "setCue", "emit", "switchWorld")
+RESERVED_ACTIONS = ("setGain", "setCue", "emit")
+
+#: The actions and event categories that need a later version of the format than 1.0
+SINCE = {
+    "switchWorld": "1.1",
+    "world": "1.1",
+}
 
 #: Operations of the merged actions
 ACTION_OPERATIONS = {
@@ -44,11 +60,11 @@ ACTION_OPERATIONS = {
 #: Task-event categories, phase 2 included; an event is "<category>:<name>"
 EVENT_CATEGORIES = ("enter", "exit", "timer", "input", "message", "world")
 
-#: Task-event categories of format 1.0
-PHASE1_EVENT_CATEGORIES = ("enter", "exit", "timer")
+#: Task-event categories an experiment file may use
+PHASE1_EVENT_CATEGORIES = ("enter", "exit", "timer", "world")
 
 #: Task-event categories reserved for later versions
-RESERVED_EVENT_CATEGORIES = ("input", "message", "world")
+RESERVED_EVENT_CATEGORIES = ("input", "message")
 
 #: Earlier action names (v0.3, designs, prototypes) -> the action that replaces each
 FORMER_ACTION_NAMES = {

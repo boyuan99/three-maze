@@ -1,0 +1,1345 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "The closed gate",
+    "description": "The mouse runs straight to the goal, until a gate closes the short way and it has to go round; then the same again in the mirror image of the garden. Tolman's detour: whether the animal takes the shorter way round at once, as if it had a map of the garden, or tries one way after the other. From the junction neither looks shorter. The way it tries first in the first run at a closed gate is the one that tells: who always turns to one side is right in one garden only, and who guesses is right in both one time in four. Let the animal explore both gardens on the days before."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "open": {
+      "fall": "none",
+      "environment": { "background": "#b4b0a6", "skybox": { "image": "assets/clouds-noon.exr" } },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.5 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.9, "position": [-60, 100, 50] }
+      ],
+      "textures": {
+        "lawn": { "image": "assets/grass-30cm-seed-5-768458-84925f-6a784f-909c6b.png", "period": [30, 30] },
+        "paths": { "image": "assets/terrazzo-30cm-seed-4-b3ab9b-c6bfb0-a19987-beb6a7.png", "period": [30, 30] },
+        "hedge": { "image": "assets/foliage-20cm-seed-2-3a4830-4a5a3b-58694a-435236-66774f.png", "period": [20, 20] }
+      },
+      "materials": {
+        "lawn": { "shading": "lambert", "texture": "lawn" },
+        "paths": { "shading": "lambert", "texture": "paths" },
+        "hedge": { "shading": "lambert", "texture": "hedge" },
+        "stone": { "shading": "lambert", "color": "#ece9e2" },
+        "goal": { "shading": "lambert", "color": "#2f5f8f" },
+        "bark": { "shading": "lambert", "color": "#5b4a3c" },
+        "crowns": { "shading": "lambert", "color": "#5c6f44" }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "ground", "size": [800, 1, 800], "position": [0, -1.5, 0],
+          "material": "lawn", "collider": "none"
+        },
+        { "type": "box", "id": "paths", "size": [113, 1, 155], "position": [12, -0.5, 0], "material": "paths" },
+        {
+          "type": "group", "id": "lawns",
+          "children": [
+            {
+              "type": "box", "id": "lawnNearLeft", "size": [36, 0.6, 24],
+              "position": [-26.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnNearRight", "size": [60, 0.6, 24],
+              "position": [38.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarLeft", "size": [36, 0.6, 24],
+              "position": [-26.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarRight", "size": [60, 0.6, 24],
+              "position": [38.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnBend", "size": [24, 0.6, 18], "position": [56.5, 0.3, 44.5],
+              "material": "lawn"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hedges",
+          "children": [
+            {
+              "type": "wall", "id": "goalEnd", "from": [-6, -76.25], "to": [8.5, -76.25],
+              "height": 7, "thickness": 2.5, "material": "goal"
+            },
+            {
+              "type": "wall", "id": "goalRight", "from": [7.25, -75], "to": [7.25, -53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farRight", "from": [6, -52.25], "to": [68.5, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightOuter", "from": [67.25, -51], "to": [67.25, 35.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendNear", "from": [66, 34.25], "to": [44.5, 34.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendRight", "from": [43.25, 33], "to": [43.25, 53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearRight", "from": [42, 52.25], "to": [8.5, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startRight", "from": [7.25, 51], "to": [7.25, 77.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startEnd", "from": [6, 76.25], "to": [-8.5, 76.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startLeft", "from": [-7.25, 75], "to": [-7.25, 53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearLeft", "from": [-6, 52.25], "to": [-44.5, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftOuter", "from": [-43.25, 51], "to": [-43.25, -53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farLeft", "from": [-42, -52.25], "to": [-8.5, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "goalLeft", "from": [-7.25, -51], "to": [-7.25, -77.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "smallIsland",
+          "children": [
+            {
+              "type": "wall", "id": "leftHedgeLeft", "from": [-28.75, -39], "to": [-28.75, 36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeNear", "from": [-30, 37.75], "to": [-8.5, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeRight", "from": [-7.25, 39], "to": [-7.25, -36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeFar", "from": [-6, -37.75], "to": [-27.5, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "leftLawn", "size": [19, 0.6, 73], "position": [-18, 0.3, 0], "material": "lawn" },
+            {
+              "type": "group", "id": "leftTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree1Trunk", "radius": 0.9, "height": 7,
+                  "position": [-18, 3.5, 24], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree1Crown", "radius": 5,
+                  "position": [-18, 10.2, 24], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "leftTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree2Trunk", "radius": 0.99, "height": 7.7,
+                  "position": [-18, 3.85, -20], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree2Crown", "radius": 5.5,
+                  "position": [-18, 11.22, -20], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "largeIsland",
+          "children": [
+            {
+              "type": "wall", "id": "rightHedgeLeft", "from": [7.25, -39], "to": [7.25, 36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeNear", "from": [6, 37.75], "to": [27.5, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBend", "from": [28.75, 39], "to": [28.75, 18.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBehindBend", "from": [30, 19.75],
+              "to": [51.5, 19.75], "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeRight", "from": [52.75, 21], "to": [52.75, -36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeFar", "from": [54, -37.75], "to": [8.5, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "rightLawn", "size": [43, 0.6, 55], "position": [30, 0.3, -9], "material": "lawn" },
+            {
+              "type": "box", "id": "rightLawnNear", "size": [19, 0.6, 18],
+              "position": [18, 0.3, 27.5], "material": "lawn"
+            },
+            {
+              "type": "cylinder", "id": "basin", "radius": 11, "height": 2.5,
+              "position": [30, 1.25, -4], "material": "stone"
+            },
+            { "type": "sphere", "id": "basinBall", "radius": 5, "position": [30, 7.5, -4], "material": "stone" },
+            {
+              "type": "group", "id": "rightTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree1Trunk", "radius": 1.17, "height": 9.1,
+                  "position": [18, 4.55, -28], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree1Crown", "radius": 6.5,
+                  "position": [18, 13.26, -28], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree2Trunk", "radius": 1.26, "height": 9.8,
+                  "position": [43, 4.9, -27], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree2Crown", "radius": 7,
+                  "position": [43, 14.28, -27], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree3",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree3Trunk", "radius": 1.44, "height": 11.2,
+                  "position": [18, 5.6, 26], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree3Crown", "radius": 8,
+                  "position": [18, 16.32, 26], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree4",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree4Trunk", "radius": 1.08, "height": 8.4,
+                  "position": [44, 4.2, 13], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree4Crown", "radius": 6,
+                  "position": [44, 12.24, 13], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "gate",
+          "children": [
+            {
+              "type": "box", "id": "gatePostLeft", "size": [3, 13, 3],
+              "position": [-7.25, 6.5, -18], "material": "stone"
+            },
+            {
+              "type": "box", "id": "gatePostRight", "size": [3, 13, 3],
+              "position": [7.25, 6.5, -18], "material": "stone"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "goalTower",
+          "children": [
+            { "type": "box", "id": "towerShaft", "size": [8, 30, 8], "position": [0, 14, -84], "material": "stone" },
+            { "type": "box", "id": "towerTop", "size": [9.5, 6, 9.5], "position": [0, 32, -84], "material": "goal" }
+          ]
+        },
+        {
+          "type": "group", "id": "columns",
+          "children": [
+            {
+              "type": "cylinder", "id": "column1", "radius": 2, "height": 22,
+              "position": [-62, 10, -14], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column2", "radius": 2, "height": 22,
+              "position": [-62, 10, 0], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column3", "radius": 2, "height": 22,
+              "position": [-62, 10, 14], "material": "stone"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "steppedWall",
+          "children": [
+            {
+              "type": "box", "id": "steppedWallLow", "size": [6, 12, 26], "position": [86, 5, 10],
+              "material": "stone"
+            },
+            {
+              "type": "box", "id": "steppedWallHigh", "size": [6, 10, 12], "position": [86, 16, 4],
+              "material": "stone"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 70], "heading": 0 } },
+      "zones": {
+        "goal": { "position": [0, 3.5, -68], "size": [12, 7, 14] },
+        "shortWay": { "position": [0, 3.5, -5.75], "size": [12, 7, 23.5] },
+        "middleWay": { "position": [-36, 3.5, 0], "size": [12, 7, 20] },
+        "longWay": { "position": [60, 3.5, 0], "size": [12, 7, 20] },
+        "middleTurn": { "position": [-33, 3.5, 45], "size": [18, 7, 12] },
+        "longTurn": { "position": [33, 3.5, 45], "size": [18, 7, 12] }
+      },
+      "taskParams": { "next": "closed" }
+    },
+    "closed": {
+      "fall": "none",
+      "environment": { "background": "#b4b0a6", "skybox": { "image": "assets/clouds-noon.exr" } },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.5 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.9, "position": [-60, 100, 50] }
+      ],
+      "textures": {
+        "lawn": { "image": "assets/grass-30cm-seed-5-768458-84925f-6a784f-909c6b.png", "period": [30, 30] },
+        "paths": { "image": "assets/terrazzo-30cm-seed-4-b3ab9b-c6bfb0-a19987-beb6a7.png", "period": [30, 30] },
+        "hedge": { "image": "assets/foliage-20cm-seed-2-3a4830-4a5a3b-58694a-435236-66774f.png", "period": [20, 20] },
+        "levelStripes27_5mm": { "image": "assets/stripes-h-2.75cm-16pct-cdb38b-6b4a30.png", "period": [2.75, 2.75] }
+      },
+      "materials": {
+        "lawn": { "shading": "lambert", "texture": "lawn" },
+        "paths": { "shading": "lambert", "texture": "paths" },
+        "hedge": { "shading": "lambert", "texture": "hedge" },
+        "stone": { "shading": "lambert", "color": "#ece9e2" },
+        "goal": { "shading": "lambert", "color": "#2f5f8f" },
+        "bark": { "shading": "lambert", "color": "#5b4a3c" },
+        "crowns": { "shading": "lambert", "color": "#5c6f44" },
+        "planks": { "shading": "lambert", "texture": "levelStripes27_5mm" }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "ground", "size": [800, 1, 800], "position": [0, -1.5, 0],
+          "material": "lawn", "collider": "none"
+        },
+        { "type": "box", "id": "paths", "size": [113, 1, 155], "position": [12, -0.5, 0], "material": "paths" },
+        {
+          "type": "group", "id": "lawns",
+          "children": [
+            {
+              "type": "box", "id": "lawnNearLeft", "size": [36, 0.6, 24],
+              "position": [-26.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnNearRight", "size": [60, 0.6, 24],
+              "position": [38.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarLeft", "size": [36, 0.6, 24],
+              "position": [-26.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarRight", "size": [60, 0.6, 24],
+              "position": [38.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnBend", "size": [24, 0.6, 18], "position": [56.5, 0.3, 44.5],
+              "material": "lawn"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hedges",
+          "children": [
+            {
+              "type": "wall", "id": "goalEnd", "from": [-6, -76.25], "to": [8.5, -76.25],
+              "height": 7, "thickness": 2.5, "material": "goal"
+            },
+            {
+              "type": "wall", "id": "goalRight", "from": [7.25, -75], "to": [7.25, -53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farRight", "from": [6, -52.25], "to": [68.5, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightOuter", "from": [67.25, -51], "to": [67.25, 35.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendNear", "from": [66, 34.25], "to": [44.5, 34.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendRight", "from": [43.25, 33], "to": [43.25, 53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearRight", "from": [42, 52.25], "to": [8.5, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startRight", "from": [7.25, 51], "to": [7.25, 77.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startEnd", "from": [6, 76.25], "to": [-8.5, 76.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startLeft", "from": [-7.25, 75], "to": [-7.25, 53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearLeft", "from": [-6, 52.25], "to": [-44.5, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftOuter", "from": [-43.25, 51], "to": [-43.25, -53.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farLeft", "from": [-42, -52.25], "to": [-8.5, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "goalLeft", "from": [-7.25, -51], "to": [-7.25, -77.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "smallIsland",
+          "children": [
+            {
+              "type": "wall", "id": "leftHedgeLeft", "from": [-28.75, -39], "to": [-28.75, 36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeNear", "from": [-30, 37.75], "to": [-8.5, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeRight", "from": [-7.25, 39], "to": [-7.25, -36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeFar", "from": [-6, -37.75], "to": [-27.5, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "leftLawn", "size": [19, 0.6, 73], "position": [-18, 0.3, 0], "material": "lawn" },
+            {
+              "type": "group", "id": "leftTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree1Trunk", "radius": 0.9, "height": 7,
+                  "position": [-18, 3.5, 24], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree1Crown", "radius": 5,
+                  "position": [-18, 10.2, 24], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "leftTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree2Trunk", "radius": 0.99, "height": 7.7,
+                  "position": [-18, 3.85, -20], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree2Crown", "radius": 5.5,
+                  "position": [-18, 11.22, -20], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "largeIsland",
+          "children": [
+            {
+              "type": "wall", "id": "rightHedgeLeft", "from": [7.25, -39], "to": [7.25, 36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeNear", "from": [6, 37.75], "to": [27.5, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBend", "from": [28.75, 39], "to": [28.75, 18.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBehindBend", "from": [30, 19.75],
+              "to": [51.5, 19.75], "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeRight", "from": [52.75, 21], "to": [52.75, -36.5],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeFar", "from": [54, -37.75], "to": [8.5, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "rightLawn", "size": [43, 0.6, 55], "position": [30, 0.3, -9], "material": "lawn" },
+            {
+              "type": "box", "id": "rightLawnNear", "size": [19, 0.6, 18],
+              "position": [18, 0.3, 27.5], "material": "lawn"
+            },
+            {
+              "type": "cylinder", "id": "basin", "radius": 11, "height": 2.5,
+              "position": [30, 1.25, -4], "material": "stone"
+            },
+            { "type": "sphere", "id": "basinBall", "radius": 5, "position": [30, 7.5, -4], "material": "stone" },
+            {
+              "type": "group", "id": "rightTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree1Trunk", "radius": 1.17, "height": 9.1,
+                  "position": [18, 4.55, -28], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree1Crown", "radius": 6.5,
+                  "position": [18, 13.26, -28], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree2Trunk", "radius": 1.26, "height": 9.8,
+                  "position": [43, 4.9, -27], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree2Crown", "radius": 7,
+                  "position": [43, 14.28, -27], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree3",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree3Trunk", "radius": 1.44, "height": 11.2,
+                  "position": [18, 5.6, 26], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree3Crown", "radius": 8,
+                  "position": [18, 16.32, 26], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree4",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree4Trunk", "radius": 1.08, "height": 8.4,
+                  "position": [44, 4.2, 13], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree4Crown", "radius": 6,
+                  "position": [44, 12.24, 13], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "gate",
+          "children": [
+            {
+              "type": "box", "id": "gatePostLeft", "size": [3, 13, 3],
+              "position": [-7.25, 6.5, -18], "material": "stone"
+            },
+            {
+              "type": "box", "id": "gatePostRight", "size": [3, 13, 3],
+              "position": [7.25, 6.5, -18], "material": "stone"
+            },
+            { "type": "box", "id": "gateLeaf", "size": [12, 11, 1], "position": [0, 5.5, -18], "material": "planks" }
+          ]
+        },
+        {
+          "type": "group", "id": "goalTower",
+          "children": [
+            { "type": "box", "id": "towerShaft", "size": [8, 30, 8], "position": [0, 14, -84], "material": "stone" },
+            { "type": "box", "id": "towerTop", "size": [9.5, 6, 9.5], "position": [0, 32, -84], "material": "goal" }
+          ]
+        },
+        {
+          "type": "group", "id": "columns",
+          "children": [
+            {
+              "type": "cylinder", "id": "column1", "radius": 2, "height": 22,
+              "position": [-62, 10, -14], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column2", "radius": 2, "height": 22,
+              "position": [-62, 10, 0], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column3", "radius": 2, "height": 22,
+              "position": [-62, 10, 14], "material": "stone"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "steppedWall",
+          "children": [
+            {
+              "type": "box", "id": "steppedWallLow", "size": [6, 12, 26], "position": [86, 5, 10],
+              "material": "stone"
+            },
+            {
+              "type": "box", "id": "steppedWallHigh", "size": [6, 10, 12], "position": [86, 16, 4],
+              "material": "stone"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 70], "heading": 0 } },
+      "zones": {
+        "goal": { "position": [0, 3.5, -68], "size": [12, 7, 14] },
+        "shortWay": { "position": [0, 3.5, -5.75], "size": [12, 7, 23.5] },
+        "middleWay": { "position": [-36, 3.5, 0], "size": [12, 7, 20] },
+        "longWay": { "position": [60, 3.5, 0], "size": [12, 7, 20] },
+        "middleTurn": { "position": [-33, 3.5, 45], "size": [18, 7, 12] },
+        "longTurn": { "position": [33, 3.5, 45], "size": [18, 7, 12] }
+      },
+      "taskParams": { "next": "openMirrored" }
+    },
+    "openMirrored": {
+      "fall": "none",
+      "environment": { "background": "#b4b0a6", "skybox": { "image": "assets/clouds-noon.exr" } },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.5 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.9, "position": [-60, 100, 50] }
+      ],
+      "textures": {
+        "lawn": { "image": "assets/grass-30cm-seed-5-768458-84925f-6a784f-909c6b.png", "period": [30, 30] },
+        "paths": { "image": "assets/terrazzo-30cm-seed-4-b3ab9b-c6bfb0-a19987-beb6a7.png", "period": [30, 30] },
+        "hedge": { "image": "assets/foliage-20cm-seed-2-3a4830-4a5a3b-58694a-435236-66774f.png", "period": [20, 20] }
+      },
+      "materials": {
+        "lawn": { "shading": "lambert", "texture": "lawn" },
+        "paths": { "shading": "lambert", "texture": "paths" },
+        "hedge": { "shading": "lambert", "texture": "hedge" },
+        "stone": { "shading": "lambert", "color": "#ece9e2" },
+        "goal": { "shading": "lambert", "color": "#2f5f8f" },
+        "bark": { "shading": "lambert", "color": "#5b4a3c" },
+        "crowns": { "shading": "lambert", "color": "#5c6f44" }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "ground", "size": [800, 1, 800], "position": [0, -1.5, 0],
+          "material": "lawn", "collider": "none"
+        },
+        { "type": "box", "id": "paths", "size": [113, 1, 155], "position": [-12, -0.5, 0], "material": "paths" },
+        {
+          "type": "group", "id": "lawns",
+          "children": [
+            {
+              "type": "box", "id": "lawnNearLeft", "size": [36, 0.6, 24],
+              "position": [26.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnNearRight", "size": [60, 0.6, 24],
+              "position": [-38.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarLeft", "size": [36, 0.6, 24],
+              "position": [26.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarRight", "size": [60, 0.6, 24],
+              "position": [-38.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnBend", "size": [24, 0.6, 18],
+              "position": [-56.5, 0.3, 44.5], "material": "lawn"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hedges",
+          "children": [
+            {
+              "type": "wall", "id": "goalEnd", "from": [-8.5, -76.25], "to": [6, -76.25],
+              "height": 7, "thickness": 2.5, "material": "goal"
+            },
+            {
+              "type": "wall", "id": "goalRight", "from": [-7.25, -53.5], "to": [-7.25, -75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farRight", "from": [-68.5, -52.25], "to": [-6, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightOuter", "from": [-67.25, 35.5], "to": [-67.25, -51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendNear", "from": [-44.5, 34.25], "to": [-66, 34.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendRight", "from": [-43.25, 53.5], "to": [-43.25, 33],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearRight", "from": [-8.5, 52.25], "to": [-42, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startRight", "from": [-7.25, 77.5], "to": [-7.25, 51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startEnd", "from": [8.5, 76.25], "to": [-6, 76.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startLeft", "from": [7.25, 53.5], "to": [7.25, 75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearLeft", "from": [44.5, 52.25], "to": [6, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftOuter", "from": [43.25, -53.5], "to": [43.25, 51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farLeft", "from": [8.5, -52.25], "to": [42, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "goalLeft", "from": [7.25, -77.5], "to": [7.25, -51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "smallIsland",
+          "children": [
+            {
+              "type": "wall", "id": "leftHedgeLeft", "from": [28.75, 36.5], "to": [28.75, -39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeNear", "from": [8.5, 37.75], "to": [30, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeRight", "from": [7.25, -36.5], "to": [7.25, 39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeFar", "from": [27.5, -37.75], "to": [6, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "leftLawn", "size": [19, 0.6, 73], "position": [18, 0.3, 0], "material": "lawn" },
+            {
+              "type": "group", "id": "leftTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree1Trunk", "radius": 0.9, "height": 7,
+                  "position": [18, 3.5, 24], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree1Crown", "radius": 5, "position": [18, 10.2, 24],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "leftTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree2Trunk", "radius": 0.99, "height": 7.7,
+                  "position": [18, 3.85, -20], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree2Crown", "radius": 5.5,
+                  "position": [18, 11.22, -20], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "largeIsland",
+          "children": [
+            {
+              "type": "wall", "id": "rightHedgeLeft", "from": [-7.25, 36.5], "to": [-7.25, -39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeNear", "from": [-27.5, 37.75], "to": [-6, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBend", "from": [-28.75, 18.5], "to": [-28.75, 39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBehindBend", "from": [-51.5, 19.75],
+              "to": [-30, 19.75], "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeRight", "from": [-52.75, -36.5], "to": [-52.75, 21],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeFar", "from": [-8.5, -37.75], "to": [-54, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "rightLawn", "size": [43, 0.6, 55], "position": [-30, 0.3, -9], "material": "lawn" },
+            {
+              "type": "box", "id": "rightLawnNear", "size": [19, 0.6, 18],
+              "position": [-18, 0.3, 27.5], "material": "lawn"
+            },
+            {
+              "type": "cylinder", "id": "basin", "radius": 11, "height": 2.5,
+              "position": [-30, 1.25, -4], "material": "stone"
+            },
+            { "type": "sphere", "id": "basinBall", "radius": 5, "position": [-30, 7.5, -4], "material": "stone" },
+            {
+              "type": "group", "id": "rightTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree1Trunk", "radius": 1.17, "height": 9.1,
+                  "position": [-18, 4.55, -28], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree1Crown", "radius": 6.5,
+                  "position": [-18, 13.26, -28], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree2Trunk", "radius": 1.26, "height": 9.8,
+                  "position": [-43, 4.9, -27], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree2Crown", "radius": 7,
+                  "position": [-43, 14.28, -27], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree3",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree3Trunk", "radius": 1.44, "height": 11.2,
+                  "position": [-18, 5.6, 26], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree3Crown", "radius": 8,
+                  "position": [-18, 16.32, 26], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree4",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree4Trunk", "radius": 1.08, "height": 8.4,
+                  "position": [-44, 4.2, 13], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree4Crown", "radius": 6,
+                  "position": [-44, 12.24, 13], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "gate",
+          "children": [
+            {
+              "type": "box", "id": "gatePostLeft", "size": [3, 13, 3], "position": [7.25, 6.5, -18],
+              "material": "stone"
+            },
+            {
+              "type": "box", "id": "gatePostRight", "size": [3, 13, 3],
+              "position": [-7.25, 6.5, -18], "material": "stone"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "goalTower",
+          "children": [
+            { "type": "box", "id": "towerShaft", "size": [8, 30, 8], "position": [0, 14, -84], "material": "stone" },
+            { "type": "box", "id": "towerTop", "size": [9.5, 6, 9.5], "position": [0, 32, -84], "material": "goal" }
+          ]
+        },
+        {
+          "type": "group", "id": "columns",
+          "children": [
+            {
+              "type": "cylinder", "id": "column1", "radius": 2, "height": 22,
+              "position": [62, 10, -14], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column2", "radius": 2, "height": 22,
+              "position": [62, 10, 0], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column3", "radius": 2, "height": 22,
+              "position": [62, 10, 14], "material": "stone"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "steppedWall",
+          "children": [
+            {
+              "type": "box", "id": "steppedWallLow", "size": [6, 12, 26], "position": [-86, 5, 10],
+              "material": "stone"
+            },
+            {
+              "type": "box", "id": "steppedWallHigh", "size": [6, 10, 12], "position": [-86, 16, 4],
+              "material": "stone"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 70], "heading": 0 } },
+      "zones": {
+        "goal": { "position": [0, 3.5, -68], "size": [12, 7, 14] },
+        "shortWay": { "position": [0, 3.5, -5.75], "size": [12, 7, 23.5] },
+        "middleWay": { "position": [36, 3.5, 0], "size": [12, 7, 20] },
+        "longWay": { "position": [-60, 3.5, 0], "size": [12, 7, 20] },
+        "middleTurn": { "position": [33, 3.5, 45], "size": [18, 7, 12] },
+        "longTurn": { "position": [-33, 3.5, 45], "size": [18, 7, 12] }
+      },
+      "taskParams": { "next": "closedMirrored" }
+    },
+    "closedMirrored": {
+      "fall": "none",
+      "environment": { "background": "#b4b0a6", "skybox": { "image": "assets/clouds-noon.exr" } },
+      "lights": [
+        { "type": "ambient", "color": "#ffffff", "intensity": 1.5 },
+        { "type": "directional", "color": "#ffffff", "intensity": 1.9, "position": [-60, 100, 50] }
+      ],
+      "textures": {
+        "lawn": { "image": "assets/grass-30cm-seed-5-768458-84925f-6a784f-909c6b.png", "period": [30, 30] },
+        "paths": { "image": "assets/terrazzo-30cm-seed-4-b3ab9b-c6bfb0-a19987-beb6a7.png", "period": [30, 30] },
+        "hedge": { "image": "assets/foliage-20cm-seed-2-3a4830-4a5a3b-58694a-435236-66774f.png", "period": [20, 20] },
+        "levelStripes27_5mm": { "image": "assets/stripes-h-2.75cm-16pct-cdb38b-6b4a30.png", "period": [2.75, 2.75] }
+      },
+      "materials": {
+        "lawn": { "shading": "lambert", "texture": "lawn" },
+        "paths": { "shading": "lambert", "texture": "paths" },
+        "hedge": { "shading": "lambert", "texture": "hedge" },
+        "stone": { "shading": "lambert", "color": "#ece9e2" },
+        "goal": { "shading": "lambert", "color": "#2f5f8f" },
+        "bark": { "shading": "lambert", "color": "#5b4a3c" },
+        "crowns": { "shading": "lambert", "color": "#5c6f44" },
+        "planks": { "shading": "lambert", "texture": "levelStripes27_5mm" }
+      },
+      "objects": [
+        {
+          "type": "box", "id": "ground", "size": [800, 1, 800], "position": [0, -1.5, 0],
+          "material": "lawn", "collider": "none"
+        },
+        { "type": "box", "id": "paths", "size": [113, 1, 155], "position": [-12, -0.5, 0], "material": "paths" },
+        {
+          "type": "group", "id": "lawns",
+          "children": [
+            {
+              "type": "box", "id": "lawnNearLeft", "size": [36, 0.6, 24],
+              "position": [26.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnNearRight", "size": [60, 0.6, 24],
+              "position": [-38.5, 0.3, 65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarLeft", "size": [36, 0.6, 24],
+              "position": [26.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnFarRight", "size": [60, 0.6, 24],
+              "position": [-38.5, 0.3, -65.5], "material": "lawn"
+            },
+            {
+              "type": "box", "id": "lawnBend", "size": [24, 0.6, 18],
+              "position": [-56.5, 0.3, 44.5], "material": "lawn"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "hedges",
+          "children": [
+            {
+              "type": "wall", "id": "goalEnd", "from": [-8.5, -76.25], "to": [6, -76.25],
+              "height": 7, "thickness": 2.5, "material": "goal"
+            },
+            {
+              "type": "wall", "id": "goalRight", "from": [-7.25, -53.5], "to": [-7.25, -75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farRight", "from": [-68.5, -52.25], "to": [-6, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightOuter", "from": [-67.25, 35.5], "to": [-67.25, -51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendNear", "from": [-44.5, 34.25], "to": [-66, 34.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "bendRight", "from": [-43.25, 53.5], "to": [-43.25, 33],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearRight", "from": [-8.5, 52.25], "to": [-42, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startRight", "from": [-7.25, 77.5], "to": [-7.25, 51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startEnd", "from": [8.5, 76.25], "to": [-6, 76.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "startLeft", "from": [7.25, 53.5], "to": [7.25, 75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "nearLeft", "from": [44.5, 52.25], "to": [6, 52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftOuter", "from": [43.25, -53.5], "to": [43.25, 51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "farLeft", "from": [8.5, -52.25], "to": [42, -52.25],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "goalLeft", "from": [7.25, -77.5], "to": [7.25, -51],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "smallIsland",
+          "children": [
+            {
+              "type": "wall", "id": "leftHedgeLeft", "from": [28.75, 36.5], "to": [28.75, -39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeNear", "from": [8.5, 37.75], "to": [30, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeRight", "from": [7.25, -36.5], "to": [7.25, 39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "leftHedgeFar", "from": [27.5, -37.75], "to": [6, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "leftLawn", "size": [19, 0.6, 73], "position": [18, 0.3, 0], "material": "lawn" },
+            {
+              "type": "group", "id": "leftTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree1Trunk", "radius": 0.9, "height": 7,
+                  "position": [18, 3.5, 24], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree1Crown", "radius": 5, "position": [18, 10.2, 24],
+                  "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "leftTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "leftTree2Trunk", "radius": 0.99, "height": 7.7,
+                  "position": [18, 3.85, -20], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "leftTree2Crown", "radius": 5.5,
+                  "position": [18, 11.22, -20], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "largeIsland",
+          "children": [
+            {
+              "type": "wall", "id": "rightHedgeLeft", "from": [-7.25, 36.5], "to": [-7.25, -39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeNear", "from": [-27.5, 37.75], "to": [-6, 37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBend", "from": [-28.75, 18.5], "to": [-28.75, 39],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeBehindBend", "from": [-51.5, 19.75],
+              "to": [-30, 19.75], "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeRight", "from": [-52.75, -36.5], "to": [-52.75, 21],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            {
+              "type": "wall", "id": "rightHedgeFar", "from": [-8.5, -37.75], "to": [-54, -37.75],
+              "height": 7, "thickness": 2.5, "material": "hedge"
+            },
+            { "type": "box", "id": "rightLawn", "size": [43, 0.6, 55], "position": [-30, 0.3, -9], "material": "lawn" },
+            {
+              "type": "box", "id": "rightLawnNear", "size": [19, 0.6, 18],
+              "position": [-18, 0.3, 27.5], "material": "lawn"
+            },
+            {
+              "type": "cylinder", "id": "basin", "radius": 11, "height": 2.5,
+              "position": [-30, 1.25, -4], "material": "stone"
+            },
+            { "type": "sphere", "id": "basinBall", "radius": 5, "position": [-30, 7.5, -4], "material": "stone" },
+            {
+              "type": "group", "id": "rightTree1",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree1Trunk", "radius": 1.17, "height": 9.1,
+                  "position": [-18, 4.55, -28], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree1Crown", "radius": 6.5,
+                  "position": [-18, 13.26, -28], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree2",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree2Trunk", "radius": 1.26, "height": 9.8,
+                  "position": [-43, 4.9, -27], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree2Crown", "radius": 7,
+                  "position": [-43, 14.28, -27], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree3",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree3Trunk", "radius": 1.44, "height": 11.2,
+                  "position": [-18, 5.6, 26], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree3Crown", "radius": 8,
+                  "position": [-18, 16.32, 26], "material": "crowns"
+                }
+              ]
+            },
+            {
+              "type": "group", "id": "rightTree4",
+              "children": [
+                {
+                  "type": "cylinder", "id": "rightTree4Trunk", "radius": 1.08, "height": 8.4,
+                  "position": [-44, 4.2, 13], "material": "bark"
+                },
+                {
+                  "type": "sphere", "id": "rightTree4Crown", "radius": 6,
+                  "position": [-44, 12.24, 13], "material": "crowns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "gate",
+          "children": [
+            {
+              "type": "box", "id": "gatePostLeft", "size": [3, 13, 3], "position": [7.25, 6.5, -18],
+              "material": "stone"
+            },
+            {
+              "type": "box", "id": "gatePostRight", "size": [3, 13, 3],
+              "position": [-7.25, 6.5, -18], "material": "stone"
+            },
+            { "type": "box", "id": "gateLeaf", "size": [12, 11, 1], "position": [0, 5.5, -18], "material": "planks" }
+          ]
+        },
+        {
+          "type": "group", "id": "goalTower",
+          "children": [
+            { "type": "box", "id": "towerShaft", "size": [8, 30, 8], "position": [0, 14, -84], "material": "stone" },
+            { "type": "box", "id": "towerTop", "size": [9.5, 6, 9.5], "position": [0, 32, -84], "material": "goal" }
+          ]
+        },
+        {
+          "type": "group", "id": "columns",
+          "children": [
+            {
+              "type": "cylinder", "id": "column1", "radius": 2, "height": 22,
+              "position": [62, 10, -14], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column2", "radius": 2, "height": 22,
+              "position": [62, 10, 0], "material": "stone"
+            },
+            {
+              "type": "cylinder", "id": "column3", "radius": 2, "height": 22,
+              "position": [62, 10, 14], "material": "stone"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "steppedWall",
+          "children": [
+            {
+              "type": "box", "id": "steppedWallLow", "size": [6, 12, 26], "position": [-86, 5, 10],
+              "material": "stone"
+            },
+            {
+              "type": "box", "id": "steppedWallHigh", "size": [6, 10, 12], "position": [-86, 16, 4],
+              "material": "stone"
+            }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 70], "heading": 0 } },
+      "zones": {
+        "goal": { "position": [0, 3.5, -68], "size": [12, 7, 14] },
+        "shortWay": { "position": [0, 3.5, -5.75], "size": [12, 7, 23.5] },
+        "middleWay": { "position": [36, 3.5, 0], "size": [12, 7, 20] },
+        "longWay": { "position": [-60, 3.5, 0], "size": [12, 7, 20] },
+        "middleTurn": { "position": [33, 3.5, 45], "size": [18, 7, 12] },
+        "longTurn": { "position": [-33, 3.5, 45], "size": [18, 7, 12] }
+      },
+      "taskParams": { "next": "open" }
+    }
+  },
+  "initialWorld": "open",
+  "task": {
+    "variables": {
+      "runs": { "initial": 0 },
+      "way": { "enum": ["none", "short", "middle", "long"], "initial": "none", "resetEachTrial": true },
+      "firstTried": { "enum": ["none", "middle", "long"], "initial": "none", "resetEachTrial": true },
+      "triesShort": { "initial": 0, "resetEachTrial": true },
+      "rewardMs": {
+        "initial": 70,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": { "worldDone": { "var": "runs", "ge": 10 } },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "display": "on" }, { "freeze": false }, { "trial": "start" }],
+          "on": {
+            "enter:shortWay": [
+              { "do": [{ "set": { "way": "short" } }, { "set": { "triesShort": { "add": 1 } } }] }
+            ],
+            "enter:middleWay": [{ "do": [{ "set": { "way": "middle" } }] }],
+            "enter:longWay": [{ "do": [{ "set": { "way": "long" } }] }],
+            "enter:middleTurn": [
+              {
+                "if": { "var": "firstTried", "eq": "none" },
+                "do": [{ "set": { "firstTried": "middle" } }]
+              }
+            ],
+            "enter:longTurn": [
+              {
+                "if": { "var": "firstTried", "eq": "none" },
+                "do": [{ "set": { "firstTried": "long" } }]
+              }
+            ],
+            "enter:goal": [
+              {
+                "do": [
+                  { "reward": { "durationMs": { "var": "rewardMs" } } },
+                  { "set": { "runs": { "add": 1 } } },
+                  { "trial": { "end": "rewarded" } }
+                ],
+                "goto": "interval"
+              }
+            ]
+          }
+        },
+        "interval": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "teleport": "start" },
+            { "timer": { "start": "interval", "duration": 3 } }
+          ],
+          "on": {
+            "timer:interval": [
+              { "if": "worldDone", "goto": "changeWorld" },
+              { "goto": "run" }
+            ]
+          }
+        },
+        "changeWorld": {
+          "entry": [{ "set": { "runs": 0 } }, { "switchWorld": { "world": { "param": "next" } } }],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        }
+      }
+    },
+    "end": { "maxTrials": 40, "maxDuration": 3600 },
+    "record": { "perTrial": ["firstTried", "way", "triesShort"] }
+  }
+}

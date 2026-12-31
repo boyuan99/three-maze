@@ -20,7 +20,7 @@ INPUT_BUFFER_LIMIT = 1 << 20     # bytes the port buffers before new lines are d
 
 SERIAL_MODES = ("ok", "missing", "busy", "silent")
 PROTOCOLS = ("legacy-v0.3", "v1")
-DAQ_MODES = ("ok", "missing")
+DAQ_MODES = ("ok", "clocked", "missing")
 DATA_MODES = ("ok", "missing")
 
 
@@ -40,7 +40,7 @@ class Settings:
         self.protocol = protocol
         self.device_file = device_file
         self.device = None  # the checked THREEMAZE_SIM_DEVICE entry (devicecfg.load), or None
-        self.virmen_dir = os.path.join(sim_dir, "VirmenData")
+        self.data_dir = os.path.join(sim_dir, "three-maze-data")
         self.serial_log = os.path.join(sim_dir, "serial.jsonl")
         self.daq_log = os.path.join(sim_dir, "daq.jsonl")
         self.sim_log = os.path.join(sim_dir, "sim.jsonl")
@@ -54,7 +54,7 @@ class Settings:
             "daq_mode": self.daq_mode,
             "data_mode": self.data_mode,
             "open_delay_s": self.open_delay_s,
-            "virmen_dir": self.virmen_dir,
+            "data_dir": self.data_dir,
             "forward_counts_per_sample": FORWARD_COUNTS_PER_SAMPLE * self.speed,
             "default_period_ms": DEFAULT_PERIOD_MS,
             "protocol": self.protocol,

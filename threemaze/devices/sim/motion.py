@@ -20,14 +20,11 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..profiles.legacy_v03 import is_skipped, read_fields
 from .frame import int32, unframe
 
 AXES = 3
 Counts = tuple[int, int, int]
-
-# v0.3's parser skips lines containing one of these (experiments/hallway04_experiment.py:341-346)
-_V03_SKIP = ("[CMD]", "[CONFIG]", "[INFO]", "[START]", "[RUNNING]", "[STOP]", "Time(us)",
-             "Data Header", "Data Start", "---", "===")
 
 
 class MotionError(ValueError):
@@ -215,8 +212,8 @@ def _data_lines(path: Path) -> list[tuple[int, str]]:
 def recorded_counts(lines: Iterable[tuple[int, str]], source: str) -> list[tuple[Counts, int]]:
     """Per-sample counts from device lines: v1 S lines (checksum right, three totals; counts are
     the differences of running totals, so samples lost in the recording keep their motion) with L
-    lines for lick channel 0, or v0.3 lines as v0.3 accepted them (fields 7, 8, 9 must be whole
-    numbers; field 10 is the lick level)."""
+    lines for lick channel 0, or v0.3 lines, those that read_fields() takes (fields 7, 8, 9 must be
+    whole numbers; field 10 is the lick level)."""
     out: list[tuple[Counts, int]] = []
     kind = None
     previous = [0] * AXES
@@ -242,21 +239,17 @@ def recorded_counts(lines: Iterable[tuple[int, str]], source: str) -> list[tuple
             elif fields[0] == "L" and len(fields) == 4 and fields[1] == "0":
                 lick = 1 if fields[3] == "1" else 0
             continue
-        if any(p in line for p in _V03_SKIP) or not line[0].isdigit():
+        if is_skipped(line):
             continue
-        fields = line.split(",")
-        if len(fields) < 13:
+        try:
+            numbers = read_fields(line)
+        except ValueError:
             continue
         kind = _same_kind(kind, "v0.3", source, n)
-        try:  # every field as v0.3 parses it (experiments/hallway04_experiment.py:358-374)
-            numbers = {i: float(fields[i]) for i in (1, 2, 3, 4, 5, 6, 7, 8, 9, 11)}
-            level, _ = int(fields[10]), int(fields[12])
-        except ValueError:
-            continue  # v0.3 skipped such a line too (:379-381)
-        values = [numbers[i] for i in (7, 8, 9)]
-        if not all(math.isfinite(v) and v == int(v) for v in values):
+        if not all(v.is_integer() for v in numbers[7:10]):
             raise MotionError(f"{source}:{n}: fields 7 to 9 are not whole counts")
-        out.append(((int(values[0]), int(values[1]), int(values[2])), 1 if level else 0))
+        x, y, turn = map(int, numbers[7:10])
+        out.append(((x, y, turn), 1 if numbers[10] else 0))
     return out
 
 

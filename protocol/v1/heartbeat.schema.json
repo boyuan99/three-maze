@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://three-maze.example/link/v1/heartbeat.schema.json",
   "title": "HeartbeatMessage",
-  "description": "Both directions, on a timer of period heartbeat_ms (20 ms) from welcome until the connection closes (SPEC.md section 6). The runtime's watchdog listens to the motion client's heartbeats.",
+  "description": "Both directions, on a timer of period heartbeat_ms (20 ms) from welcome until the connection closes (SPEC.md section 6). By them each side knows that the other is there (B2).",
   "type": "object",
   "required": ["type", "t", "data"],
   "properties": {
@@ -28,6 +28,27 @@
         "epoch": {
           "description": "From the motion client: its current epoch.",
           "$ref": "common.schema.json#/$defs/epoch"
+        },
+        "drive": { "$ref": "#/$defs/drive" }
+      },
+      "additionalProperties": false
+    },
+    "drive": {
+      "title": "HeartbeatDrive",
+      "description": "From the motion client of a rehearsal: how the ball is to roll for the next 0.5 s, unless the next heartbeat says otherwise, in parts of full speed (SPEC.md, Rehearsal).",
+      "type": "object",
+      "required": ["by", "forward", "left", "turn"],
+      "properties": {
+        "by": {
+          "description": "walker: the walker, which counts only while the session.state says that it is the driver. keys: a person at the window of the stimulus.",
+          "enum": ["walker", "keys"]
+        },
+        "forward": { "$ref": "common.schema.json#/$defs/part" },
+        "left": { "$ref": "common.schema.json#/$defs/part" },
+        "turn": { "$ref": "common.schema.json#/$defs/part" },
+        "look": {
+          "description": "Of a person with the mouse (by keys): what the mouse has turned the agent by in all since the window of the stimulus opened, rad, to the left. The ball turns at once, however far, by what of it is in no sample yet, so that nothing is lost or counted twice.",
+          "type": "number"
         }
       },
       "additionalProperties": false

@@ -1,8 +1,8 @@
 // -------------------------------------------------------------------------------------------------
 // VENDORED REFERENCE: test code, not shipped in the application. Do not edit it to make a test
 //   pass; see test/motion/README.md.
-// Source: proto/verify/inclined/mover_fix/lib/hover.mjs in the separate three-maze-notes
-//   repository (design-review workspace). SHA-256
+// Source: proto/verify/inclined/mover_fix/lib/hover.mjs in the design-review
+//   workspace, which is not published. SHA-256
 //   49244bfe8c2bb0afdb02e57715f5b7d256233ec10d36294b8c1fabbb55a233e7, last modified 2026-10-07
 //   20:44.
 // Copied: 2026-10-09 (roadmap phase 1, MOT-01).
@@ -11,7 +11,8 @@
 //   (eyeHeight 3.7 + 0.45) is the mover ADR-0001 adopts (R3, R4, R6); `fix: false` is the
 //   configuration the ADR first adopted. The TypeScript mover (MOT-03) must reproduce it bit for
 //   bit on Rapier 0.14.0.
-// Changes from the source: none (only this header was added).
+// Changes from the source: this header, and one line in the airborne sweep, marked with the date: a body that
+//   rests on a walkable contact has no falling speed (ADR-0001, amendment 2026-12-25).
 // -------------------------------------------------------------------------------------------------
 // Body-less hover mover, per device sample (ADR-0001 R1, R3, R4, R6), with the fix for inclined faces.
 //
@@ -214,6 +215,8 @@ export function makeHover(R, w, x, z, o = {}) {
             if (n.y >= cos30) { if (seenWall) { mv = cc.translationDeltaApplied; st.airClip++; break } } else if (Math.hypot(n.x, n.z) > epsH) seenWall = true }
           nx += mv.x; nz += mv.z; nf = feet + mv.y }
         const land = probe(nx, nf, nz, 0); let nair = true, nvy = vy
+        // 2026-12-25, not in the source
+        if (vy < 0) for (let i = 0; i < k.numComputedCollisions(); i++) { k.computedCollision(i, cc); if (cc.normal1.y >= cos30) nvy = 0 }
         if (land && vy <= 0 && (!landWalkable || land.ny >= cos30)) { nair = false; nvy = 0; nf = land.y }
         if (hit(nx, nf, nz)) { st.reverts++; st.airReverts++; if (o.onRevert) o.onRevert({ x: nx, y: nf, z: nz, from: { x: p.x, y: feet, z: p.z }, kind: 'air' }) } else { if (!nair) st.lands++; p = { x: nx, z: nz }; feet = nf; air = nair; vy = nvy; col.setTranslation({ x: p.x, y: feet + f2c, z: p.z }) } }
     },

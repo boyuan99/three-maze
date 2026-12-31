@@ -6,7 +6,7 @@ the page's main thread, and by a loop in a dedicated worker on an `OffscreenCanv
 page's main thread is blocked by a busy-wait of 50 or 100 ms once a second (a stand-in for Vue, IPC
 or garbage collection). Missed frames are counted by the gate's rules. The suite is the worker suite
 of the design review's prototype (`proto/rendering/bench.mjs:354-391`, `render-worker.mjs` and
-`main.cjs` in three-maze-notes), ported into the repository and re-run on the pinned Electron
+`main.cjs`, not published), ported into the repository and re-run on the pinned Electron
 44.7.0, as ADR-0003 Validation 5 and its Follow-up ask.
 
 It runs by hand, like the e2e bench: Windows, the Electron binary (`npm ci`, then
@@ -15,19 +15,32 @@ bench lock exclusively (`test/e2e/lib/benchLock.mjs`, DPR-27) and waits while an
 it.
 
 ```sh
-npm run test:stall                     # 50 and 100 ms x main thread and worker, 3 runs each, 20 s each
-npm run test:stall -- --out DIR        # into DIR instead of a new temporary folder
-npm run test:stall -- --software-gl --seconds 3 --repeats 1 --stalls 50    # SwiftShader smoke run
-npm run test:stall -- --window visible # a visible window (below)
+npm run test:stall                         # 50 and 100 ms x main thread and worker, 3 runs each, 20 s each
+npm.cmd run test:stall -- --out DIR        # into DIR instead of a new temporary folder
+npm.cmd run test:stall -- --software-gl --seconds 3 --repeats 1 --stalls 50    # SwiftShader smoke run
+npm.cmd run test:stall -- --window visible # a visible window (below)
 ```
+
+With options it has to be `npm.cmd`: in PowerShell plain `npm` keeps them for itself.
 
 Options: `--stalls 50,100` (ms), `--modes main,worker`, `--repeats 3`, `--seconds 20` (1,200 counted
 frames at 60 Hz), `--every 1000` (ms between stalls), `--warm 60` (frames before the counted ones),
 `--window offscreen|visible`, `--osr-hz 60`, `--gpu high|low|default` (default high:
-`force_high_performance_gpu`, as Evidence 1), `--software-gl`, `--out DIR`, `--no-wait`,
-`--lock-wait S`. `npm run test:stall` is
+`force_high_performance_gpu`, as Evidence 1), `--software-gl`, `--trace off|on|both` and
+`--keep-traces` (below), `--out DIR`, `--no-wait`, `--lock-wait S`. `npm run test:stall` is
 `node --experimental-strip-types test/perf/stall/run.mjs`: the runner imports the gate's counting
 code, a TypeScript file, and Node 22.16 needs the flag to strip its types (plan decision D4).
+
+## Tracing overhead (`--trace`)
+
+`--trace on` records every run as [gate mode](../../../docs/gate-mode.md) records a session
+(`electron/gateMode.cjs`): a Chromium trace of the page's renderer and the GPU process, with gate
+mode's categories, from the page's load until the result is in. `--trace both` runs every condition
+untraced and traced, in turns, so that the two can be compared: whether tracing adds late intervals,
+missed frames or long tasks (the acceptance rule proposed for the gate's dry run, REN-20). Each traced
+run's file records the trace's size, buffer use and the time its writing took (`trace`); the trace
+itself is deleted unless `--keep-traces`. The results so far are on the page on gate mode, under
+[What it costs](../../../docs/gate-mode.md#what-it-costs).
 
 ## Files
 
@@ -146,8 +159,8 @@ programs' names; their machine-load snapshots were condensed again by the presen
 day, and nothing else in them changed.
 
 `results/electron-33.4.11/`: Evidence 1's own result files (`worker-high.json`, 50 ms, and
-`worker-high-100.json`, 100 ms), byte for byte from three-maze-notes `proto/rendering/results/` at
-caba01f: Electron 33.4.11, a visible unfocused window on one of two 4K displays at 175 % scaling
+`worker-high-100.json`, 100 ms), byte for byte as that prototype wrote
+them: Electron 33.4.11, a visible unfocused window on one of two 4K displays at 175 % scaling
 (pixel ratio 1.75), on the fallback clock (about 56.5 Hz), one run per condition, counted by the
 prototype (ADR-0003, Evidence 1).
 

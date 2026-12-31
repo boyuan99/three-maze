@@ -1,0 +1,25 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.0",
+  "meta": { "title": "Simple Room", "description": "A simple room with some basic objects" },
+  "units": { "length": "cm" },
+  "worlds": {
+    "simpleRoom": {
+      "fall": "gravity",
+      "lights": [
+        { "type": "ambient", "intensity": 0.5 },
+        { "type": "directional", "intensity": 1, "position": [5, 5, 5], "castShadow": true }
+      ],
+      "materials": {
+        "floor": { "shading": "standard", "color": "#808080", "roughness": 0.7, "metalness": 0.1 },
+        "sphere": { "shading": "standard", "color": "#ff0000", "roughness": 0.5, "metalness": 0.3 }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [10, 0.1, 10], "position": [0, 0, 0], "material": "floor" },
+        { "type": "sphere", "id": "sphere", "radius": 0.5, "position": [0, 2, 0], "material": "sphere" }
+      ],
+      "spawns": { "start": { "position": [0, 0, -1.1], "heading": 0 } }
+    }
+  },
+  "initialWorld": "simpleRoom"
+}

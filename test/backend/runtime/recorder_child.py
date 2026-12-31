@@ -16,14 +16,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
-from threemaze.record import SessionRecorder  # noqa: E402
+from threemaze.record import FileWriter, SessionRecorder  # noqa: E402
 
 PERIOD_NS = 1_000_000
 
 
 def main(folder: str, seed: int) -> None:
     rng = random.Random(seed)
-    recorder = SessionRecorder(Path(folder), n_axes=3, seq_source="device")
+    recorder = SessionRecorder(FileWriter(folder), n_axes=3, seq_source="device")
     print("ready", flush=True)
     clock = time.perf_counter_ns
     start = clock()
@@ -71,8 +71,9 @@ def main(folder: str, seed: int) -> None:
             stamp = {"seq": seq - 1, "epoch": trial, "t_dev_us": 1000 * (seq - 1)}
             if trial:
                 recorder.event("task", "trial_end", data={"trial": trial - 1,
-                                                         "outcome": "rewarded"}, **stamp)
-            recorder.event("task", "trial_start", data={"trial": trial}, **stamp)
+                                                         "outcome": "rewarded"}, world="hallway",
+                               **stamp)
+            recorder.event("task", "trial_start", data={"trial": trial}, world="hallway", **stamp)
             cmd_id += 1
             recorder.command({"src": "motion", "kind": "request", "action": "reward",
                               "cmd_id": cmd_id, "width_us": 70000, "trial": trial, **stamp})

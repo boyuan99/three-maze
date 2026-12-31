@@ -1,10 +1,12 @@
 # Movement and collision limits
 
-This page lists the limits on how the animal's avatar moves through a scene, and why they exist. Read it before building a scene. The decision record behind it, with the measurements, is [ADR-0001](adr/0001-player-mover.md).
+This page lists the limits on how the animal's avatar moves through a scene **in v1**, and why they exist. Today's experiments run in v0.3, which moves the animal in another way: its rules are in [Adding scenes and experiments](adding-scenes-and-experiments.md). The decision record behind this page, with the measurements, is [ADR-0001](adr/0001-player-mover.md).
 
 Lengths are scene units (1 unit = 1 cm). The values assume the default eye height of 3.7; see [What you can change](#what-you-can-change).
 
-**Not yet in v1.0-rc.** In v1.0-rc, the first release allowed to collect paper data, the scene check rejects walkable ramps, convex hulls and cones; they are supported from phase 2 of the roadmap (project owner, 2026-10-09). Walls, floors, steps and drops built from boxes are not affected, so falls and steps work as described below. The limits marked *phase 2* in the table describe how ramps, hulls and cones will behave once they are supported. Objects that the physics engine moves (dynamic or kinematic bodies) are rejected in v1.0, because collisions with moving objects were never tested.
+The last column of the table says what keeps each limit today. The *scene compiler* is the code that makes a scene's colliders (`src/compiler/physics/`); a scene whose colliders it cannot make is an error. *Planned* marks what no program does yet. The scene designer warns of most scenes that break a limit ([its checks](scene-designer.md#the-world-as-the-animal-meets-it)).
+
+**Not yet in v1.0-rc.** In v1.0-rc, the first release allowed to collect paper data, walkable ramps, convex hulls and cones are errors; they are supported from phase 2 of the roadmap (project owner, 2026-10-09). Walls, floors, steps and drops built from boxes are not affected, so falls and steps work as described below. The limits marked *phase 2* in the table describe how ramps, hulls and cones will behave once they are supported. Objects that the physics engine moves (dynamic or kinematic bodies) are rejected in v1.0, because collisions with moving objects were never tested.
 
 ## Why there are limits at all
 
@@ -41,20 +43,21 @@ The pinned Rapier version, 0.14.0, ignores the controller's own climb limit for 
 
 | Limit | Value | Why | Enforced by |
 |---|---|---|---|
-| Walkable slopes (*phase 2*) | up to 28° | The avatar's flat-bottomed body meets a small step where a ramp ends at a platform (0.5 × tan of the slope: 0.27 at 28°, 0.29 at 30°). At 30° that step is too high, and the avatar could not get off the ramp. | Scene check: a walkable ramp steeper than 28° is an error; in v1.0-rc every walkable ramp is an error |
-| Steep and overhanging faces | steeper than 30°, faces leaning over the avatar, sides of balls and cones | They act as walls: the avatar slides along them horizontally and never climbs them. Faces between 28° and 30° are rejected by the scene check above. | Mover (wall rule) |
+| Walkable slopes (*phase 2*) | up to 28° | The avatar's flat-bottomed body meets a small step where a ramp ends at a platform (0.5 × tan of the slope: 0.27 at 28°, 0.29 at 30°). At 30° that step is too high, and the avatar could not get off the ramp. | Scene compiler: until phase 2 every walkable ramp is an error; then (*planned*) one steeper than 28° |
+| Steep and overhanging faces | steeper than 30°, faces leaning over the avatar, sides of balls and cones | They act as walls: the avatar slides along them horizontally and never climbs them. Faces between 28° and 30° are rejected, as above. | Mover (wall rule) |
 | Steps | climbed up to 0.28; 0.29 and higher block | The avatar floats 0.3 above the floor so the camera stays steady; a downward probe lifts it onto lower steps. | Mover |
 | Headroom | cannot pass under anything lower than eye height + 0.47 (4.17) | The collision body reaches 0.45 above the eye, so the camera can never enter an object. | Mover |
-| Ramp sides (*phase 2*) | an invisible rail, 0.2 thick, along each open side of a walkable ramp | The avatar cannot step onto a ramp from its side; without rails it got stuck there. Ramps are entered and left only at their ends. | Scene compiler (added automatically) |
+| Ramp sides (*phase 2*) | an invisible rail, 0.2 thick, along each open side of a walkable ramp | The avatar cannot step onto a ramp from its side; without rails it got stuck there. Ramps are entered and left only at their ends. | *Planned*: added by the scene compiler |
 | Long walls | split into pieces of at most 40 units | Rapier's collision sweeps lose precision along long colliders; unsplit walls let the avatar slip in. | Scene compiler (automatic, invisible) |
 | Long floors | not split, unless the avatar can reach the floor's side from lower ground; floor boxes with the same top and bottom that together form a rectangle become one collider | The avatar's body touches a floor only at its side; walking on it uses the downward probe. Floor boxes that form another shape, such as an L or a T, stay separate boxes in v1.0-rc. An avatar falling past the side of an unsplit floor, after walking off an open edge, is not tested yet (phase 2). | Scene compiler (automatic, invisible) |
-| Convex shapes (*phase 2*) | at most 20 units across; cones built as polygon hulls | Larger hulls and Rapier's cone shape occasionally miss contacts. | Scene compiler (automatic); in v1.0-rc convex hulls and cones are errors in the scene check |
-| Balls and round shapes | balls up to radius 60; cylinders and other round shapes at most 40 units in every dimension | Rapier's collision sweeps lose precision along long colliders, as for walls; radius 60 is the largest ball tested, and round shapes are not split automatically. | Scene check: error |
+| Convex shapes (*phase 2*) | at most 20 units across; cones built as polygon hulls | Larger hulls and Rapier's cone shape occasionally miss contacts. | Scene compiler: until phase 2 convex hulls and cones are errors; then (*planned*) split automatically |
+| Balls and round shapes | balls up to radius 60; cylinders and other round shapes at most 40 units in every dimension | Rapier's collision sweeps lose precision along long colliders, as for walls; radius 60 is the largest ball tested, and round shapes are not split automatically. | Scene compiler: a larger one is an error |
 | Gap to surfaces | 0.02 | The controller keeps this "skin" between the avatar and every surface; rare contacts can end inside it, never deeper. | Mover |
 | Sliding along walls | sideways wobble at most 0.03 along walls, 0.055 along inclined faces | A side effect of the controller's sliding, kept small by short sub-steps. | Mover; checked by the test suite |
 | Falls | gravity −981 units/s²; the avatar lands only on walkable floors | Set `fall: "none"` in a scene to turn ledges into walls instead. | Mover |
-| Zones (trial end, reward areas) | detected at a point on the avatar's axis, 1.15 above its feet | This matches how v0.3 detected the trial end. A zone thinner than one sample's movement (7.05 at 141 units/s and 20 samples/s) can be skipped, so the scene check warns about it. | Mover; scene check (warning) |
-| Objects just beyond a ledge | warning if a vertical face stands 0.52-1.04 beyond a ledge | An avatar walking off the ledge there can hang on the edge. This is a known open issue. | Scene check (warning) |
+| Standing on an open edge | the avatar stands, 0.27 lower, while its middle is less than 0.5 beyond the edge | It counts as in the air there, but gains no speed: a fall begins only when it goes on over the edge. | Mover |
+| Zones (trial end, reward areas) | detected at a point on the avatar's axis, 1.15 above its feet | This matches how v0.3 detected the trial end. A zone thinner than one sample's movement (7.05 at 141 units/s and 20 samples/s) can be skipped. | Mover. Scene designer: a warning about a zone that is too thin |
+| Objects just beyond a ledge | no vertical face 0.52-1.04 beyond a ledge | An avatar walking off the ledge there can hang on the edge. This is a known open issue. | Scene designer: a warning. Of a scene made without it the author has to look |
 
 ## What you can change
 

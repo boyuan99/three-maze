@@ -1,0 +1,1664 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:three-maze:experiment:1",
+  "title": "three-maze experiment file, formats 1.0 and 1.1",
+  "description": "One experiment: the worlds the animal moves in and the task that runs in them (ADR-0005). Lengths are in units.length, angles in degrees, times in seconds except where a key names its unit. Axes are right-handed with +Y up; heading and yaw 0 look down -Z, and positive angles turn to the left seen from above. What belongs to a rig (devices, calibration, eye height) is in the rig file.",
+  "$comment": "Fields: src/experiment/types.ts, held to this file by test/frontend/experiment/schema.test.ts. Checks a schema cannot express (references, ids, the task, whether the version is the one the content needs): src/experiment/validate.ts. The order of `properties` is the order in which src/experiment/format.ts writes the keys. Every object is closed by its own `additionalProperties: false`; where a key says which kind of object it is (`type` of an object, a light, the fog), if/then picks the closed definition of that kind, so that one mistake gives one error: an object of an unknown type gets no complaint about its other keys. A definition that properties refer to has no description of its own, because editors would show it in place of the property's.",
+  "type": "object",
+  "required": ["format", "version", "units", "worlds", "initialWorld"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Path or URL of this schema, for editors; the compiler ignores it.",
+      "type": "string"
+    },
+    "format": {
+      "description": "Marks the file as a three-maze experiment.",
+      "const": "three-maze-experiment"
+    },
+    "version": {
+      "description": "Version of the file format: \"1.0\", or \"1.1\" for a file that uses what 1.1 adds: several worlds, switchWorld, world:switched, taskParams, {\"add\": …} in set, a reward amount that is read from somewhere, a variable that counts over the last trials (countOf), trials that differ from session to session or have no long runs (seedPerSession, maxRun), or what the operator can change and press (setting, buttons).",
+      "enum": ["1.0", "1.1"]
+    },
+    "meta": {
+      "description": "What the experiment is called and what it is about, for people.",
+      "$ref": "#/$defs/meta"
+    },
+    "units": {
+      "description": "The units of this file.",
+      "$ref": "#/$defs/units"
+    },
+    "renderer": {
+      "description": "Settings of the stimulus renderer, one set per session.",
+      "$ref": "#/$defs/renderer"
+    },
+    "worlds": {
+      "description": "The worlds by their ids: one, or several between which the task switches (format 1.1).",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/world" }
+    },
+    "initialWorld": {
+      "description": "The id of the world the session starts in.",
+      "$ref": "#/$defs/id"
+    },
+    "task": {
+      "description": "The task: what happens when the animal enters a zone or a timer runs out. Without it the world runs with no task events.",
+      "$ref": "#/$defs/task"
+    }
+  },
+  "$defs": {
+    "id": {
+      "$comment": "Every name an author chooses (ADR-0005 F4); the pattern is schema/vocabulary.json's. That a name has at most 64 characters is checked by src/experiment/names.ts (TM204).",
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+    },
+    "event": {
+      "$comment": "A task event (ADR-0005 F5); the pattern is that of src/experiment/vocabulary.generated.ts.",
+      "type": "string",
+      "pattern": "^(?:(?:enter|exit|timer):[A-Za-z][A-Za-z0-9_]*|world:switched)$"
+    },
+    "color": {
+      "$comment": "An sRGB display value (ADR-0005 F3).",
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "assetPath": {
+      "$comment": "Relative to the experiment file's folder, with forward slashes; no absolute path and no URL (ADR-0005 F9).",
+      "type": "string",
+      "pattern": "^(?!/)(?![A-Za-z][A-Za-z0-9+.-]*:)[^\\\\]+$"
+    },
+    "vec2": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "vec3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "size2": {
+      "type": "array",
+      "items": { "type": "number", "exclusiveMinimum": 0 },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "size3": {
+      "type": "array",
+      "items": { "type": "number", "exclusiveMinimum": 0 },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "positive": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "fraction": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "scalar": {
+      "$comment": "A value of a variable, a factor or a parameter.",
+      "type": ["string", "number", "boolean"]
+    },
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "description": "A short title.",
+          "type": "string"
+        },
+        "description": {
+          "description": "What the experiment tests and how, in a few sentences.",
+          "type": "string"
+        }
+      }
+    },
+    "units": {
+      "type": "object",
+      "required": ["length"],
+      "additionalProperties": false,
+      "properties": {
+        "length": {
+          "description": "The unit of every length in this file. There is no default.",
+          "enum": ["cm", "mm", "m"]
+        }
+      }
+    },
+    "renderer": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shadows": {
+          "description": "Draws the shadows of directional lights with castShadow. Point lights never cast shadows.",
+          "type": "boolean",
+          "default": false
+        },
+        "anisotropy": {
+          "description": "Anisotropic filtering of textures seen at a flat angle: 1 (none) to 16.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 1
+        },
+        "antialias": {
+          "description": "Smooths the edges of objects (multisampling).",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "world": {
+      "description": "A world: what is in it, how it looks, where the animal starts and which places the task reacts to.",
+      "type": "object",
+      "required": ["fall", "objects", "spawns"],
+      "additionalProperties": false,
+      "properties": {
+        "fall": {
+          "description": "What happens at an open edge. gravity: the animal falls off it. none: the edge stops it like a wall.",
+          "enum": ["gravity", "none"]
+        },
+        "gravity": {
+          "description": "Vertical acceleration in length units per second squared, negative. Default: -981 cm/s², in the unit of this file.",
+          "type": "number",
+          "exclusiveMaximum": 0
+        },
+        "environment": {
+          "description": "Background, fog and sky.",
+          "$ref": "#/$defs/environment"
+        },
+        "lights": {
+          "description": "The lights. They light lambert and standard materials only and never change during a session.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/light" }
+        },
+        "textures": {
+          "description": "Images that materials use, by id.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/texture" }
+        },
+        "materials": {
+          "description": "The looks that objects use, by id.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/material" }
+        },
+        "objects": {
+          "description": "Floors, walls, cues and everything else that is drawn, in order. Ids are unique in the whole tree, groups and their children included.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/node" }
+        },
+        "spawns": {
+          "description": "The places the animal can be put, by id. Every session begins at `start`.",
+          "type": "object",
+          "required": ["start"],
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/spawn" }
+        },
+        "zones": {
+          "description": "The places the task reacts to, by id. Worlds that name their reward zone alike share one handler.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/zone" }
+        },
+        "taskParams": {
+          "description": "Values that {\"param\": \"<id>\"} reads while this world is the current one, where the trial's block has no parameter of that name (format 1.1).",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/scalar" }
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "description": "The colour seen where nothing is drawn, \"#rrggbb\".",
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "fog": {
+          "description": "Fog that hides distant objects. Default: none.",
+          "$ref": "#/$defs/fog"
+        },
+        "skybox": {
+          "description": "An image around the whole world. Default: none.",
+          "$ref": "#/$defs/skybox"
+        }
+      }
+    },
+    "fog": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "description": "linear: from none at `near` to complete at `far`. exp2: thicker with the square of the distance.",
+          "enum": ["linear", "exp2"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "linear" } } },
+          "then": { "$ref": "#/$defs/linearFog" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "exp2" } } },
+          "then": { "$ref": "#/$defs/exp2Fog" }
+        }
+      ]
+    },
+    "linearFog": {
+      "type": "object",
+      "required": ["type", "color", "near", "far"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "From none at `near` to complete at `far`.",
+          "const": "linear"
+        },
+        "color": {
+          "description": "The colour objects fade into, \"#rrggbb\"; usually the background's.",
+          "$ref": "#/$defs/color"
+        },
+        "near": {
+          "description": "Distance from the eye at which the fog begins.",
+          "type": "number",
+          "minimum": 0
+        },
+        "far": {
+          "description": "Distance from the eye at which nothing else is seen; more than `near`.",
+          "$ref": "#/$defs/positive"
+        }
+      }
+    },
+    "exp2Fog": {
+      "type": "object",
+      "required": ["type", "color", "density"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Thicker with the square of the distance.",
+          "const": "exp2"
+        },
+        "color": {
+          "description": "The colour objects fade into, \"#rrggbb\"; usually the background's.",
+          "$ref": "#/$defs/color"
+        },
+        "density": {
+          "description": "How fast the fog thickens, per length unit.",
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "skybox": {
+      "type": "object",
+      "required": ["image"],
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "description": "Path of an equirectangular EXR image, relative to this file's folder, with forward slashes.",
+          "$ref": "#/$defs/assetPath"
+        },
+        "yaw": {
+          "description": "Turn of the sky about the vertical axis in degrees; positive turns to the left seen from above.",
+          "type": "number",
+          "default": 0
+        },
+        "lighting": {
+          "description": "Whether the sky also lights materials of the shading standard; lambert ones get no light from it.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "light": {
+      "description": "A light. Lights are fixed for a session (ADR-0005 F7).",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "description": "ambient: the same from everywhere. directional: parallel light, like the sun's. point: from one point in every direction.",
+          "enum": ["ambient", "directional", "point"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "ambient" } } },
+          "then": { "$ref": "#/$defs/ambientLight" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "directional" } } },
+          "then": { "$ref": "#/$defs/directionalLight" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "point" } } },
+          "then": { "$ref": "#/$defs/pointLight" }
+        }
+      ]
+    },
+    "ambientLight": {
+      "description": "Light from everywhere at once: it brightens every lit material alike.",
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "The same light from everywhere.",
+          "const": "ambient"
+        },
+        "color": {
+          "description": "The light's colour, \"#rrggbb\".",
+          "$ref": "#/$defs/color",
+          "default": "#ffffff"
+        },
+        "intensity": {
+          "description": "Brightness, as three.js counts it.",
+          "type": "number",
+          "minimum": 0,
+          "default": 1
+        }
+      }
+    },
+    "directionalLight": {
+      "description": "Parallel light, like the sun's.",
+      "type": "object",
+      "required": ["type", "position"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Parallel light, like the sun's.",
+          "const": "directional"
+        },
+        "color": {
+          "description": "The light's colour, \"#rrggbb\".",
+          "$ref": "#/$defs/color",
+          "default": "#ffffff"
+        },
+        "intensity": {
+          "description": "Brightness, as three.js counts it.",
+          "type": "number",
+          "minimum": 0,
+          "default": 1
+        },
+        "position": {
+          "description": "Where the light comes from, [x, y, z].",
+          "$ref": "#/$defs/vec3"
+        },
+        "target": {
+          "description": "The point it shines at, [x, y, z].",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "castShadow": {
+          "description": "Whether objects cast shadows in this light; needs renderer.shadows.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "pointLight": {
+      "description": "Light from one point in every direction, like a bulb's.",
+      "type": "object",
+      "required": ["type", "position"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Light from one point in every direction.",
+          "const": "point"
+        },
+        "color": {
+          "description": "The light's colour, \"#rrggbb\".",
+          "$ref": "#/$defs/color",
+          "default": "#ffffff"
+        },
+        "intensity": {
+          "description": "Brightness, as three.js counts it with distances in cm.",
+          "type": "number",
+          "minimum": 0,
+          "default": 1
+        },
+        "position": {
+          "description": "Where the light is, [x, y, z].",
+          "$ref": "#/$defs/vec3"
+        },
+        "distance": {
+          "description": "How far it reaches; 0 is without limit.",
+          "type": "number",
+          "minimum": 0,
+          "default": 0
+        },
+        "decay": {
+          "description": "How fast it dims with distance; 2 is physical.",
+          "type": "number",
+          "minimum": 0,
+          "default": 2
+        }
+      }
+    },
+    "texture": {
+      "description": "An image on a surface.",
+      "type": "object",
+      "required": ["image"],
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "description": "Path of a PNG, JPEG or WebP image, relative to this file's folder, with forward slashes.",
+          "$ref": "#/$defs/assetPath"
+        },
+        "period": {
+          "description": "The world length one image tile covers, [across, up]: the image repeats from each face's lower left corner, at the same scale on every object. Without it the image is stretched over each face once.",
+          "$ref": "#/$defs/size2"
+        },
+        "filter": {
+          "description": "How the image is drawn smaller or larger than it is. nearest: hard pixels. linear: smooth. trilinear: smooth, with smaller copies of the image for far surfaces.",
+          "enum": ["nearest", "linear", "trilinear"],
+          "default": "trilinear"
+        }
+      }
+    },
+    "material": {
+      "description": "The look of a surface.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shading": {
+          "description": "unlit: the displayed colour does not depend on lights, as a visual cue needs. lambert (matt) and standard (roughness and metalness) are lit by the world's lights.",
+          "enum": ["unlit", "lambert", "standard"],
+          "default": "unlit"
+        },
+        "color": {
+          "description": "The colour, \"#rrggbb\"; it multiplies the texture.",
+          "$ref": "#/$defs/color",
+          "default": "#ffffff"
+        },
+        "texture": {
+          "description": "The id of one of the world's textures. Default: none.",
+          "$ref": "#/$defs/id"
+        },
+        "opacity": {
+          "description": "0 (invisible) to 1 (opaque).",
+          "$ref": "#/$defs/fraction",
+          "default": 1
+        },
+        "side": {
+          "description": "Which faces are drawn: front (seen from outside), back (seen from inside) or double.",
+          "enum": ["front", "back", "double"],
+          "default": "front"
+        },
+        "emissive": {
+          "description": "Light a lit material gives off by itself, \"#rrggbb\".",
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "roughness": {
+          "description": "standard only: 0 (a mirror) to 1 (matt).",
+          "$ref": "#/$defs/fraction",
+          "default": 1
+        },
+        "metalness": {
+          "description": "standard only: 0 (not a metal) to 1 (a metal).",
+          "$ref": "#/$defs/fraction",
+          "default": 0
+        }
+      }
+    },
+    "node": {
+      "description": "An object of the world: a shape, or a group of objects.",
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "description": "box; plane (a flat cue panel); cylinder; sphere; wall (upright, between two points of the floor plan); group (objects that are moved together).",
+          "enum": ["box", "plane", "cylinder", "sphere", "wall", "group"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "box" } } },
+          "then": { "$ref": "#/$defs/box" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "plane" } } },
+          "then": { "$ref": "#/$defs/plane" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "cylinder" } } },
+          "then": { "$ref": "#/$defs/cylinder" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "sphere" } } },
+          "then": { "$ref": "#/$defs/sphere" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "wall" } } },
+          "then": { "$ref": "#/$defs/wall" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "group" } } },
+          "then": { "$ref": "#/$defs/group" }
+        }
+      ]
+    },
+    "collider": {
+      "type": "string",
+      "enum": ["auto", "none"]
+    },
+    "box": {
+      "description": "A box: a floor, a wall, a step, a block.",
+      "type": "object",
+      "required": ["type", "id", "size"],
+      "additionalProperties": false,
+      "not": { "required": ["yaw", "rotation"] },
+      "properties": {
+        "type": {
+          "description": "A box: a floor, a wall, a step, a block.",
+          "const": "box"
+        },
+        "id": {
+          "description": "Its name: a letter, then letters, digits or _; unique among all objects.",
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "description": "Free text shown to people instead of the id.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Its extents along its own x, y and z axes.",
+          "$ref": "#/$defs/size3"
+        },
+        "position": {
+          "description": "Its centre, [x, y, z].",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "yaw": {
+          "description": "Turn about the vertical axis in degrees; positive turns to the left seen from above. Not together with rotation.",
+          "type": "number",
+          "default": 0
+        },
+        "rotation": {
+          "description": "Turns about its x, y and z axes in degrees, applied as three.js's Euler order XYZ. Not together with yaw.",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "material": {
+          "description": "The id of one of the world's materials. Default: white and unlit.",
+          "$ref": "#/$defs/id"
+        },
+        "collider": {
+          "description": "auto: it stops the animal where it is drawn. none: it is only seen, and the animal passes through.",
+          "$ref": "#/$defs/collider",
+          "default": "auto"
+        }
+      }
+    },
+    "plane": {
+      "description": "A flat panel for cues and posters. It has no volume and never stops the animal.",
+      "type": "object",
+      "required": ["type", "id", "size"],
+      "additionalProperties": false,
+      "not": { "required": ["yaw", "rotation"] },
+      "properties": {
+        "type": {
+          "description": "A flat panel for cues and posters; it never stops the animal.",
+          "const": "plane"
+        },
+        "id": {
+          "description": "Its name: a letter, then letters, digits or _; unique among all objects.",
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "description": "Free text shown to people instead of the id.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Its width and height, [across, up]; it faces its own +Z.",
+          "$ref": "#/$defs/size2"
+        },
+        "position": {
+          "description": "Its centre, [x, y, z].",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "yaw": {
+          "description": "Turn about the vertical axis in degrees; positive turns to the left seen from above. Not together with rotation.",
+          "type": "number",
+          "default": 0
+        },
+        "rotation": {
+          "description": "Turns about its x, y and z axes in degrees, applied as three.js's Euler order XYZ. Not together with yaw.",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "material": {
+          "description": "The id of one of the world's materials. Default: white and unlit.",
+          "$ref": "#/$defs/id"
+        },
+        "collider": {
+          "description": "A plane never stops the animal, whatever this says.",
+          "$ref": "#/$defs/collider",
+          "default": "auto"
+        }
+      }
+    },
+    "cylinder": {
+      "description": "A cylinder along its own y axis: a pillar or a round platform.",
+      "type": "object",
+      "required": ["type", "id", "radius", "height"],
+      "additionalProperties": false,
+      "not": { "required": ["yaw", "rotation"] },
+      "properties": {
+        "type": {
+          "description": "A cylinder along its own y axis: a pillar or a round platform.",
+          "const": "cylinder"
+        },
+        "id": {
+          "description": "Its name: a letter, then letters, digits or _; unique among all objects.",
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "description": "Free text shown to people instead of the id.",
+          "type": "string"
+        },
+        "radius": {
+          "description": "Its radius.",
+          "$ref": "#/$defs/positive"
+        },
+        "height": {
+          "description": "Its extent along its own y axis.",
+          "$ref": "#/$defs/positive"
+        },
+        "position": {
+          "description": "Its centre, [x, y, z].",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "yaw": {
+          "description": "Turn about the vertical axis in degrees; positive turns to the left seen from above. Not together with rotation.",
+          "type": "number",
+          "default": 0
+        },
+        "rotation": {
+          "description": "Turns about its x, y and z axes in degrees, applied as three.js's Euler order XYZ. Not together with yaw.",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "material": {
+          "description": "The id of one of the world's materials. Default: white and unlit.",
+          "$ref": "#/$defs/id"
+        },
+        "collider": {
+          "description": "auto: it stops the animal where it is drawn. none: it is only seen, and the animal passes through.",
+          "$ref": "#/$defs/collider",
+          "default": "auto"
+        }
+      }
+    },
+    "sphere": {
+      "description": "A ball.",
+      "type": "object",
+      "required": ["type", "id", "radius"],
+      "additionalProperties": false,
+      "not": { "required": ["yaw", "rotation"] },
+      "properties": {
+        "type": {
+          "description": "A ball.",
+          "const": "sphere"
+        },
+        "id": {
+          "description": "Its name: a letter, then letters, digits or _; unique among all objects.",
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "description": "Free text shown to people instead of the id.",
+          "type": "string"
+        },
+        "radius": {
+          "description": "Its radius.",
+          "$ref": "#/$defs/positive"
+        },
+        "position": {
+          "description": "Its centre, [x, y, z].",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "yaw": {
+          "description": "Turn about the vertical axis in degrees; positive turns to the left seen from above. Not together with rotation.",
+          "type": "number",
+          "default": 0
+        },
+        "rotation": {
+          "description": "Turns about its x, y and z axes in degrees, applied as three.js's Euler order XYZ. Not together with yaw.",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "material": {
+          "description": "The id of one of the world's materials. Default: white and unlit.",
+          "$ref": "#/$defs/id"
+        },
+        "collider": {
+          "description": "auto: it stops the animal where it is drawn. none: it is only seen, and the animal passes through.",
+          "$ref": "#/$defs/collider",
+          "default": "auto"
+        }
+      }
+    },
+    "wall": {
+      "description": "An upright wall along the line between two points of the floor plan.",
+      "type": "object",
+      "required": ["type", "id", "from", "to", "height"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "An upright wall between two points of the floor plan.",
+          "const": "wall"
+        },
+        "id": {
+          "description": "Its name: a letter, then letters, digits or _; unique among all objects.",
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "description": "Free text shown to people instead of the id.",
+          "type": "string"
+        },
+        "from": {
+          "description": "Where its middle line begins, [x, z].",
+          "$ref": "#/$defs/vec2"
+        },
+        "to": {
+          "description": "Where its middle line ends, [x, z].",
+          "$ref": "#/$defs/vec2"
+        },
+        "height": {
+          "description": "From its lower to its upper edge.",
+          "$ref": "#/$defs/positive"
+        },
+        "thickness": {
+          "description": "Its thickness, half to each side of the line. Default: 1 cm, in the unit of this file.",
+          "$ref": "#/$defs/positive"
+        },
+        "base": {
+          "description": "The height of its lower edge.",
+          "type": "number",
+          "default": 0
+        },
+        "material": {
+          "description": "The id of one of the world's materials. Default: white and unlit.",
+          "$ref": "#/$defs/id"
+        },
+        "collider": {
+          "description": "auto: it stops the animal where it is drawn. none: it is only seen, and the animal passes through.",
+          "$ref": "#/$defs/collider",
+          "default": "auto"
+        }
+      }
+    },
+    "group": {
+      "description": "Objects that are moved and turned together.",
+      "type": "object",
+      "required": ["type", "id", "children"],
+      "additionalProperties": false,
+      "not": { "required": ["yaw", "rotation"] },
+      "properties": {
+        "type": {
+          "description": "Objects that are moved and turned together.",
+          "const": "group"
+        },
+        "id": {
+          "description": "Its name: a letter, then letters, digits or _; unique among all objects.",
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "description": "Free text shown to people instead of the id.",
+          "type": "string"
+        },
+        "position": {
+          "description": "The point its children's positions are measured from, [x, y, z].",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "yaw": {
+          "description": "Turn about the vertical axis in degrees; positive turns to the left seen from above. Not together with rotation.",
+          "type": "number",
+          "default": 0
+        },
+        "rotation": {
+          "description": "Turns about its x, y and z axes in degrees, applied as three.js's Euler order XYZ. Not together with yaw.",
+          "$ref": "#/$defs/vec3",
+          "default": [0, 0, 0]
+        },
+        "children": {
+          "description": "The objects in the group, placed in the group's frame.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/node" }
+        }
+      }
+    },
+    "spawn": {
+      "description": "A place the animal can be put, and where it looks from there.",
+      "type": "object",
+      "required": ["position"],
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "description": "Where its feet are, [x, y, z].",
+          "$ref": "#/$defs/vec3"
+        },
+        "heading": {
+          "description": "Where it looks, in degrees: 0 is down -Z, 90 is down -X (to the left).",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "zone": {
+      "description": "A box the task reacts to. The animal is in it while the point 1.15 cm above its feet is.",
+      "type": "object",
+      "required": ["position", "size"],
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "description": "The box's centre, [x, y, z].",
+          "$ref": "#/$defs/vec3"
+        },
+        "size": {
+          "description": "The box's extents along its x, y and z axes.",
+          "$ref": "#/$defs/size3"
+        },
+        "yaw": {
+          "description": "Turn about the vertical axis in degrees; positive turns to the left seen from above.",
+          "type": "number",
+          "default": 0
+        },
+        "edges": {
+          "description": "Sides of the box that stand where a setting of the task says, each at its value (format 1.1). `position` and `size` are those with the value that the setting starts as. Not in a zone that is turned.",
+          "$ref": "#/$defs/edges"
+        }
+      }
+    },
+    "edges": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "-x": { "description": "The side at the least x.", "$ref": "#/$defs/edge" },
+        "+x": { "description": "The side at the greatest x.", "$ref": "#/$defs/edge" },
+        "-y": { "description": "The bottom.", "$ref": "#/$defs/edge" },
+        "+y": { "description": "The top.", "$ref": "#/$defs/edge" },
+        "-z": { "description": "The side at the least z.", "$ref": "#/$defs/edge" },
+        "+z": { "description": "The side at the greatest z.", "$ref": "#/$defs/edge" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["var"],
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "description": "The id of a variable with a `setting`, which no action of the task sets.",
+          "$ref": "#/$defs/id"
+        },
+        "times": {
+          "description": "The side stands at the variable's value times this number, in the length unit of the file.",
+          "type": "number",
+          "default": 1
+        }
+      }
+    },
+    "task": {
+      "type": "object",
+      "required": ["stateMachine"],
+      "additionalProperties": false,
+      "properties": {
+        "variables": {
+          "description": "What the task remembers, by id.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/variable" }
+        },
+        "buttons": {
+          "description": "What the operator can press while a session runs, by id, in the order in which they are shown (format 1.1).",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/button" }
+        },
+        "guards": {
+          "description": "Conditions with a name, by id, that transitions can use.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/guard" }
+        },
+        "trials": {
+          "description": "The planned trials: blocks, and what differs from trial to trial.",
+          "$ref": "#/$defs/trials"
+        },
+        "stateMachine": {
+          "description": "The states of the task and what leads from one to the next.",
+          "$ref": "#/$defs/stateMachine"
+        },
+        "end": {
+          "description": "When the session ends by itself; the first condition that holds ends it.",
+          "$ref": "#/$defs/end"
+        },
+        "record": {
+          "description": "What is recorded besides the standard columns.",
+          "$ref": "#/$defs/record"
+        }
+      }
+    },
+    "variable": {
+      "$comment": "A value that the task keeps, or a number that counts over the last trials by itself (format 1.1), which any of the keys of one tells.",
+      "type": "object",
+      "if": {
+        "anyOf": [{ "required": ["countOf"] }, { "required": ["inLast"] }, { "required": ["among"] }]
+      },
+      "then": { "$ref": "#/$defs/trialCount" },
+      "else": { "$ref": "#/$defs/plainVariable" }
+    },
+    "plainVariable": {
+      "description": "Something the task remembers, such as the last choice.",
+      "type": "object",
+      "required": ["initial"],
+      "additionalProperties": false,
+      "properties": {
+        "enum": {
+          "description": "The values it may have. Without it: any value of the type of `initial`.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/scalar" },
+          "minItems": 1
+        },
+        "initial": {
+          "description": "Its value when the session starts.",
+          "$ref": "#/$defs/scalar"
+        },
+        "resetEachTrial": {
+          "description": "Whether it goes back to `initial` when a trial starts.",
+          "type": "boolean",
+          "default": false
+        },
+        "setting": {
+          "description": "Offers a number to the operator, who can change it before a session starts and while it runs (format 1.1). Not together with resetEachTrial.",
+          "$ref": "#/$defs/setting"
+        }
+      }
+    },
+    "label": {
+      "$comment": "What the operator reads on a control.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "setting": {
+      "type": "object",
+      "required": ["label", "min", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "description": "What the operator reads beside the number: 1 to 40 characters.",
+          "$ref": "#/$defs/label"
+        },
+        "unit": {
+          "description": "The unit of the number, such as ms: up to 10 characters.",
+          "type": "string",
+          "maxLength": 10,
+          "default": ""
+        },
+        "min": {
+          "description": "The lowest value that the operator can give it. The task's own actions are not held to it.",
+          "type": "number"
+        },
+        "max": {
+          "description": "The highest value that the operator can give it, above `min`.",
+          "type": "number"
+        },
+        "applies": {
+          "description": "From when on a change counts that the operator makes while a session runs: atOnce, or nextTrial, from the start of the next trial on.",
+          "enum": ["atOnce", "nextTrial"],
+          "default": "atOnce"
+        }
+      }
+    },
+    "button": {
+      "description": "A button for the operator: what it says, and what happens when it is pressed.",
+      "type": "object",
+      "required": ["label", "do"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "description": "What the button says: 1 to 40 characters.",
+          "$ref": "#/$defs/label"
+        },
+        "do": {
+          "description": "The actions done when it is pressed, in order and at least one, as the entry of a state does them.",
+          "$ref": "#/$defs/actions"
+        }
+      }
+    },
+    "trialCount": {
+      "description": "A number that goes by itself: how many of the last trials ended with an outcome (format 1.1). It begins at 0 and takes in every trial as that is ended. Only 0 can be set, which forgets all trials so far.",
+      "type": "object",
+      "required": ["countOf", "inLast"],
+      "additionalProperties": false,
+      "properties": {
+        "countOf": {
+          "description": "The outcome that it counts, or several of them.",
+          "$ref": "#/$defs/countOf"
+        },
+        "inLast": {
+          "description": "Over how many trials it counts. While there are fewer, it counts those there are.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "among": {
+          "description": "Only trials that ended with one of these outcomes count as trials, so that one in which the animal gave no answer need not. Without it: every trial that ended with an outcome.",
+          "$ref": "#/$defs/outcomes"
+        }
+      }
+    },
+    "countOf": {
+      "$comment": "An outcome, or a list of them.",
+      "if": { "type": "array" },
+      "then": { "$ref": "#/$defs/outcomes" },
+      "else": { "$ref": "#/$defs/id" }
+    },
+    "outcomes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/id" },
+      "minItems": 1
+    },
+    "guard": {
+      "description": "A condition: all, any or not of others, or one source (var, param or factor) with one comparison (eq, ne, lt, le, gt or ge), for example {\"var\": \"choice\", \"eq\": \"left\"}.",
+      "type": "object",
+      "additionalProperties": false,
+      "if": {
+        "anyOf": [{ "required": ["var"] }, { "required": ["param"] }, { "required": ["factor"] }]
+      },
+      "then": {
+        "maxProperties": 2,
+        "oneOf": [
+          { "required": ["eq"] },
+          { "required": ["ne"] },
+          { "required": ["lt"] },
+          { "required": ["le"] },
+          { "required": ["gt"] },
+          { "required": ["ge"] }
+        ]
+      },
+      "else": {
+        "maxProperties": 1,
+        "oneOf": [{ "required": ["all"] }, { "required": ["any"] }, { "required": ["not"] }]
+      },
+      "properties": {
+        "all": {
+          "description": "Holds if every condition of the list holds.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/guardRef" }
+        },
+        "any": {
+          "description": "Holds if at least one condition of the list holds.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/guardRef" }
+        },
+        "not": {
+          "description": "Holds if this condition does not.",
+          "$ref": "#/$defs/guardRef"
+        },
+        "var": {
+          "description": "Compares the variable with this id.",
+          "$ref": "#/$defs/id"
+        },
+        "param": {
+          "description": "Compares the parameter with this id: the current block's or, where it has none, the current world's (taskParams).",
+          "$ref": "#/$defs/id"
+        },
+        "factor": {
+          "description": "Compares the factor with this id in the current trial.",
+          "$ref": "#/$defs/id"
+        },
+        "eq": {
+          "description": "Equal to.",
+          "$ref": "#/$defs/operand"
+        },
+        "ne": {
+          "description": "Not equal to.",
+          "$ref": "#/$defs/operand"
+        },
+        "lt": {
+          "description": "Less than.",
+          "$ref": "#/$defs/operand"
+        },
+        "le": {
+          "description": "Less than or equal to.",
+          "$ref": "#/$defs/operand"
+        },
+        "gt": {
+          "description": "Greater than.",
+          "$ref": "#/$defs/operand"
+        },
+        "ge": {
+          "description": "Greater than or equal to.",
+          "$ref": "#/$defs/operand"
+        }
+      }
+    },
+    "guardRef": {
+      "$comment": "A guard, or the id of one of the task's guards.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/guard" },
+      "else": { "$ref": "#/$defs/id" }
+    },
+    "operand": {
+      "$comment": "A value, or where to read one.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/source" },
+      "else": { "$ref": "#/$defs/scalar" }
+    },
+    "duration": {
+      "$comment": "How long, or where to read it.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/source" },
+      "else": { "type": "number", "minimum": 0 }
+    },
+    "amount": {
+      "$comment": "How much of a reward, or where to read it (format 1.1).",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/source" },
+      "else": { "type": "number", "exclusiveMinimum": 0 }
+    },
+    "addend": {
+      "$comment": "A number, or where to read one.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/source" },
+      "else": { "type": "number" }
+    },
+    "assigned": {
+      "$comment": "What `set` gives a variable: a value, where to read one, or what to add to the number it has.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/assignment" },
+      "else": { "$ref": "#/$defs/scalar" }
+    },
+    "assignment": {
+      "$comment": "A source, or {\"add\": …}: exactly one of the four.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "description": "The value of the variable with this id.",
+          "$ref": "#/$defs/id"
+        },
+        "param": {
+          "description": "The value of the parameter with this id: the current block's or, where it has none, the current world's (taskParams).",
+          "$ref": "#/$defs/id"
+        },
+        "factor": {
+          "description": "The value of the factor with this id in the current trial.",
+          "$ref": "#/$defs/id"
+        },
+        "add": {
+          "description": "A number, or where to read one, to add to the variable's own (format 1.1); a negative one takes away.",
+          "$ref": "#/$defs/addend"
+        }
+      }
+    },
+    "worldRef": {
+      "$comment": "The id of a world, or where to read it.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/source" },
+      "else": { "$ref": "#/$defs/id" }
+    },
+    "source": {
+      "$comment": "Where to read a value: exactly one of the three.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "description": "The value of the variable with this id.",
+          "$ref": "#/$defs/id"
+        },
+        "param": {
+          "description": "The value of the parameter with this id: the current block's or, where it has none, the current world's (taskParams).",
+          "$ref": "#/$defs/id"
+        },
+        "factor": {
+          "description": "The value of the factor with this id in the current trial.",
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "stateMachine": {
+      "type": "object",
+      "required": ["initial", "states"],
+      "additionalProperties": false,
+      "properties": {
+        "initial": {
+          "description": "The id of the state the session starts in.",
+          "$ref": "#/$defs/id"
+        },
+        "states": {
+          "description": "The states, by id.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/state" }
+        }
+      }
+    },
+    "state": {
+      "description": "A state of the task. The task is in exactly one at a time.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "entry": {
+          "description": "Actions done when the state is entered, in order.",
+          "$ref": "#/$defs/actions"
+        },
+        "exit": {
+          "description": "Actions done when the state is left, before those of the transition.",
+          "$ref": "#/$defs/actions"
+        },
+        "on": {
+          "description": "What happens at an event: enter:<zone>, exit:<zone>, timer:<timer> or world:switched. Of an event's transitions the first whose condition holds is taken.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/event" },
+          "additionalProperties": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/transition" }
+          }
+        },
+        "always": {
+          "description": "Transitions that need no event: tried after `entry` and after every event that did not leave the state, again and again until no condition holds.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/transition" }
+        }
+      }
+    },
+    "transition": {
+      "description": "If the condition holds: do the actions, then go to the state.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "if": {
+          "description": "A condition, or the id of one of the task's `guards`. Without it the transition is always taken.",
+          "$ref": "#/$defs/guardRef"
+        },
+        "do": {
+          "description": "Actions, in order.",
+          "$ref": "#/$defs/actions"
+        },
+        "goto": {
+          "description": "The id of the next state. Without it the state stays as it is: no exit and no entry.",
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/action" }
+    },
+    "action": {
+      "description": "An action: an object with exactly one key, the action's name, for example {\"teleport\": \"start\"}.",
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "reward": {
+          "description": "Gives one reward: {\"durationMs\": 70} opens the valve that long; {\"volumeUl\": 4} needs a rig with a valve calibration.",
+          "$ref": "#/$defs/reward"
+        },
+        "teleport": {
+          "description": "Puts the animal at the spawn with this id, in the world it is in.",
+          "$ref": "#/$defs/id"
+        },
+        "freeze": {
+          "description": "true: the animal's running no longer moves it. false: it does again.",
+          "type": "boolean"
+        },
+        "display": {
+          "description": "blank: the screen is black. on: it shows the world again.",
+          "enum": ["blank", "on"]
+        },
+        "timer": {
+          "description": "Starts a timer, {\"start\": \"iti\", \"duration\": 2}, which then gives the event timer:iti; or stops one, {\"cancel\": \"iti\"}.",
+          "$ref": "#/$defs/timer"
+        },
+        "trial": {
+          "description": "\"start\" starts the next trial; {\"end\": \"rewarded\"} ends it with an outcome.",
+          "$ref": "#/$defs/trial"
+        },
+        "set": {
+          "description": "Sets variables, {\"choice\": \"left\"}, or adds to a number, {\"laps\": {\"add\": 1}} (format 1.1). One that counts over the last trials takes nothing but 0, which begins it anew.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/assigned" }
+        },
+        "endSession": {
+          "description": "Ends the session: {}.",
+          "type": "object",
+          "additionalProperties": false
+        },
+        "switchWorld": {
+          "description": "Puts the animal into another world (format 1.1): \"B\" at once at its spawn start, or an object with world, keep, spawn and transition. When the transition is over, the event world:switched comes.",
+          "$ref": "#/$defs/switchWorld"
+        }
+      }
+    },
+    "switchWorld": {
+      "$comment": "A world's id, or the switch in full.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/worldSwitch" },
+      "else": { "$ref": "#/$defs/id" }
+    },
+    "worldSwitch": {
+      "type": "object",
+      "required": ["world"],
+      "additionalProperties": false,
+      "properties": {
+        "world": {
+          "description": "The id of the world to go to, or where to read it, such as {\"param\": \"context\"}.",
+          "$ref": "#/$defs/worldRef"
+        },
+        "keep": {
+          "description": "pose: the animal stays where it is and looks where it looked, by the coordinates of that world, on the floor that is there; if it has no room there, it goes to the spawn. none: it goes to the spawn.",
+          "enum": ["none", "pose"],
+          "default": "none"
+        },
+        "spawn": {
+          "description": "The spawn of that world to begin at.",
+          "$ref": "#/$defs/id",
+          "default": "start"
+        },
+        "transition": {
+          "description": "What is seen on the way. Default: a cut, the next frame shows the new world.",
+          "$ref": "#/$defs/worldTransition"
+        }
+      }
+    },
+    "worldTransition": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {
+          "description": "cut: at once. blank: one colour for a while, then the new world. fade: the old world fades to a colour, and the new one out of it.",
+          "enum": ["cut", "blank", "fade"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "cut" } } },
+          "then": { "$ref": "#/$defs/cutTransition" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "blank" } } },
+          "then": { "$ref": "#/$defs/blankTransition" }
+        },
+        {
+          "if": { "required": ["type"], "properties": { "type": { "const": "fade" } } },
+          "then": { "$ref": "#/$defs/fadeTransition" }
+        }
+      ]
+    },
+    "cutTransition": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "The next frame shows the new world.",
+          "const": "cut"
+        }
+      }
+    },
+    "blankTransition": {
+      "type": "object",
+      "required": ["type", "duration"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "One colour for a while, then the new world.",
+          "const": "blank"
+        },
+        "duration": {
+          "description": "How long the colour is shown, in seconds.",
+          "$ref": "#/$defs/positive"
+        },
+        "color": {
+          "description": "The colour, \"#rrggbb\".",
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "motion": {
+          "description": "freeze: the animal's running does not move it until the transition is over. continue: it does, in the new world.",
+          "$ref": "#/$defs/motion",
+          "default": "freeze"
+        }
+      }
+    },
+    "fadeTransition": {
+      "type": "object",
+      "required": ["type", "duration"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "The old world fades to a colour, and the new one out of it.",
+          "const": "fade"
+        },
+        "duration": {
+          "description": "How long both take together, in seconds: half of it to the colour, half out of it.",
+          "$ref": "#/$defs/positive"
+        },
+        "color": {
+          "description": "The colour between the two worlds, \"#rrggbb\".",
+          "$ref": "#/$defs/color",
+          "default": "#000000"
+        },
+        "motion": {
+          "description": "freeze: the animal's running does not move it until the transition is over. continue: it does, in the new world.",
+          "$ref": "#/$defs/motion",
+          "default": "freeze"
+        }
+      }
+    },
+    "motion": {
+      "type": "string",
+      "enum": ["freeze", "continue"]
+    },
+    "reward": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "durationMs": {
+          "description": "How long the valve opens, in milliseconds; or where to read it, such as {\"param\": \"rewardMs\"} (format 1.1).",
+          "$ref": "#/$defs/amount"
+        },
+        "volumeUl": {
+          "description": "How much is given, in microlitres, or where to read it (format 1.1); the rig file must hold a valve calibration.",
+          "$ref": "#/$defs/amount"
+        }
+      }
+    },
+    "timer": {
+      "type": "object",
+      "additionalProperties": false,
+      "if": { "required": ["cancel"] },
+      "then": { "maxProperties": 1 },
+      "else": {
+        "required": ["start"],
+        "if": { "required": ["durationMs"] },
+        "then": { "not": { "required": ["duration"] } },
+        "else": { "required": ["duration"] }
+      },
+      "properties": {
+        "start": {
+          "description": "The id of the timer to start; its event is timer:<id>.",
+          "$ref": "#/$defs/id"
+        },
+        "duration": {
+          "description": "After how many seconds the event comes.",
+          "$ref": "#/$defs/duration"
+        },
+        "durationMs": {
+          "description": "After how many milliseconds the event comes, in the place of `duration` (format 1.1): a state can wait as long as a pulse of the valve lasts.",
+          "$ref": "#/$defs/duration"
+        },
+        "cancel": {
+          "description": "The id of the timer to stop.",
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "trial": {
+      "$comment": "The next trial's start, or the open one's end.",
+      "if": { "type": "object" },
+      "then": { "$ref": "#/$defs/trialEnd" },
+      "else": { "const": "start" }
+    },
+    "trialEnd": {
+      "type": "object",
+      "required": ["end"],
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "description": "The outcome that goes to the trials table: a name you choose, such as rewarded or timeout.",
+          "$ref": "#/$defs/id"
+        }
+      }
+    },
+    "trials": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {
+          "description": "Where the random numbers start: a whole number from 0 to 2^53 - 1. The same seed gives the same trials. Required when there are factors.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seedPerSession": {
+          "description": "true: every session draws a seed of its own, and so has other trials than the one before; the seed in the file is then for rehearsals (format 1.1). false: every session has the trials of the seed in the file.",
+          "type": "boolean",
+          "default": false
+        },
+        "factors": {
+          "description": "What is drawn anew for every trial, by id.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/factor" }
+        },
+        "blocks": {
+          "description": "The blocks of trials, in order.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/block" }
+        }
+      }
+    },
+    "factor": {
+      "description": "A value drawn for every trial: uniform, choice (with weights) or balancedShuffle.",
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [{ "required": ["uniform"] }, { "required": ["choice"] }, { "required": ["balancedShuffle"] }],
+      "dependentRequired": { "weights": ["choice"], "maxRun": ["balancedShuffle"] },
+      "properties": {
+        "uniform": {
+          "description": "A number between two others, [low, high], every one equally likely.",
+          "$ref": "#/$defs/vec2"
+        },
+        "choice": {
+          "description": "One of these values, drawn anew for every trial.",
+          "$ref": "#/$defs/values"
+        },
+        "weights": {
+          "description": "How likely each value of `choice` is, relative to the others. Default: all alike.",
+          "type": "array",
+          "items": { "type": "number", "minimum": 0 },
+          "minItems": 1
+        },
+        "balancedShuffle": {
+          "description": "These values equally often in every block, as far as its trials divide, in random order.",
+          "$ref": "#/$defs/values"
+        },
+        "maxRun": {
+          "description": "How often one value of `balancedShuffle` can come in a row at most, also from one block to the next (format 1.1). Default: as often as it happens.",
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "values": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/scalar" },
+      "minItems": 1
+    },
+    "block": {
+      "description": "A run of trials with the same parameters.",
+      "type": "object",
+      "required": ["id", "trials"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "The block's name.",
+          "$ref": "#/$defs/id"
+        },
+        "trials": {
+          "description": "How many trials it has.",
+          "$ref": "#/$defs/count"
+        },
+        "params": {
+          "description": "Values that hold for the whole block, by id; conditions and actions read them with {\"param\": \"<id>\"}.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/scalar" }
+        }
+      }
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "end": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxTrials": {
+          "description": "After this many trials.",
+          "$ref": "#/$defs/count"
+        },
+        "maxDuration": {
+          "description": "After this many seconds.",
+          "$ref": "#/$defs/positive"
+        },
+        "whenBlocksDone": {
+          "description": "When the last trial of the last block has ended.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "perTrial": {
+          "description": "The variables, factors and parameters whose values are recorded with every trial. The columns trial, block, outcome and world are there anyway.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" }
+        }
+      }
+    }
+  }
+}

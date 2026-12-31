@@ -1,12 +1,12 @@
 {
-  "$comment": "The declarative task vocabulary (ADR-0005 F5): every action and task-event category an experiment file can name, phase 2 included. ADR-0002 keeps the format within 12 actions and 6 event categories, and phase 2 extends the same format, so its names count too; test/frontend/vocabulary.test.ts fails CI over budget or when a generated file is stale. After an edit, run `npm run vocabulary`, which writes schema/generated/vocabulary.schema.json, src/task/vocabulary.generated.ts and threemaze/core/vocabulary.py. phase 1: accepted by format 1.0; phase 2: name reserved, rejected until a later minor version (ADR-0005 F6, F10). formerNames: names from v0.3, the designs and the prototypes, kept for did-you-mean diagnostics; never reuse one.",
+  "$comment": "The declarative task vocabulary (ADR-0005 F5): every action and task-event category an experiment file can name, phase 2 included. ADR-0002 keeps the format within 12 actions and 6 event categories, and phase 2 extends the same format, so its names count too; test/frontend/vocabulary.test.ts fails CI over budget or when a generated file is stale. After an edit, run `npm run vocabulary`, which writes schema/generated/vocabulary.schema.json, src/experiment/vocabulary.generated.ts and threemaze/core/vocabulary.py. phase 1: the format has the name, from version 1.0 on or from the one that `since` gives; phase 2: name reserved, rejected until a later minor version (ADR-0005 F6, F10). formerNames: names from v0.3, the designs and the prototypes, kept for did-you-mean diagnostics; never reuse one.",
   "identifier": "^[A-Za-z][A-Za-z0-9_]*$",
   "actions": [
     {
       "name": "reward",
       "phase": 1,
-      "summary": "Ask the rig runtime for one reward on the rig's reward role, as a pulse width (durationMs) or, on a rig whose file holds a valve calibration, a volume (volumeUl); the runtime applies the rig file's safety envelope (ADR-0002).",
-      "examples": [{ "reward": { "durationMs": 70 } }, { "reward": { "volumeUl": 4 } }],
+      "summary": "Ask the rig runtime for one reward on the rig's reward role, as a pulse width (durationMs) or, on a rig whose file holds a valve calibration, a volume (volumeUl); the runtime applies the rig file's safety envelope (ADR-0002). From format 1.1 on the amount can be read from a variable, a parameter or a factor.",
+      "examples": [{ "reward": { "durationMs": 70 } }, { "reward": { "volumeUl": 4 } }, { "reward": { "durationMs": { "param": "rewardMs" } } }],
       "formerNames": ["water", "deliverWater"]
     },
     {
@@ -34,7 +34,7 @@
       "name": "timer",
       "phase": 1,
       "operations": ["start", "cancel"],
-      "summary": "Start a named timer for a duration in seconds, or cancel it; a started timer fires timer:<id> on the first device sample with t_dev >= its due time (ADR-0002, Clock and order).",
+      "summary": "Start a named timer for a duration in seconds (from format 1.1 on also durationMs, in milliseconds), or cancel it; a started timer fires timer:<id> on the first device sample with t_dev >= its due time (ADR-0002, Clock and order).",
       "examples": [{ "timer": { "start": "iti", "duration": 2 } }, { "timer": { "cancel": "iti" } }],
       "formerNames": ["startTimer", "cancelTimer", "set_timer", "cancel_timer"]
     },
@@ -49,8 +49,8 @@
     {
       "name": "set",
       "phase": 1,
-      "summary": "Assign task variables.",
-      "examples": [{ "set": { "lastChoice": "left" } }]
+      "summary": "Assign task variables or, from format 1.1 on, add to numbers.",
+      "examples": [{ "set": { "lastChoice": "left" } }, { "set": { "laps": { "add": 1 } } }]
     },
     {
       "name": "endSession",
@@ -76,8 +76,14 @@
     },
     {
       "name": "switchWorld",
-      "phase": 2,
-      "summary": "Switch to another world of the experiment, with a transition (multi-world experiments)."
+      "phase": 1,
+      "since": "1.1",
+      "summary": "Put the agent into another world of the experiment, at one device sample: the zones it is in are left with cause \"world_switch\", epoch + 1, and it stands on a spawn of the target world (default start) or, with \"keep\": \"pose\", where it was, if it has room there. A transition (cut, blank or fade) hides the change; the event world:switched comes when it has ended (ADR-0005, Amendment 2026-12-24).",
+      "examples": [
+        { "switchWorld": "B" },
+        { "switchWorld": { "world": { "param": "context" }, "spawn": "door", "transition": { "type": "blank", "duration": 2 } } },
+        { "switchWorld": { "world": "B", "keep": "pose" } }
+      ]
     }
   ],
   "eventCategories": [
@@ -92,7 +98,7 @@
       "name": "exit",
       "phase": 1,
       "form": "exit:<zone>",
-      "summary": "The agent's axis point left the zone in this sample; the exits a teleport causes carry cause \"teleport\".",
+      "summary": "The agent's axis point left the zone in this sample; the exits a teleport or a switch of the world causes carry cause \"teleport\" or \"world_switch\" and are logged only.",
       "formerNames": ["zone_exit"]
     },
     {
@@ -116,9 +122,10 @@
     },
     {
       "name": "world",
-      "phase": 2,
+      "phase": 1,
+      "since": "1.1",
       "form": "world:switched",
-      "summary": "The switch to another world has completed (multi-world experiments)."
+      "summary": "The transition of a switch to another world has ended; for a cut, the event that caused it has run to completion (ADR-0005, Amendment 2026-12-24)."
     }
   ]
 }

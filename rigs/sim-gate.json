@@ -28,7 +28,7 @@
     },
     "valve": { "driver": "simulated", "deviceId": "sim-valve", "outputs": 1 }
   },
-  "bindings": { "motion": "ball", "reward": "valve" },
+  "bindings": { "motion": "ball", "reward": "valve", "lick": "ball" },
   "calibration": {
     "ball": {
       "matrix": [

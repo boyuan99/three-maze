@@ -1,56 +1,44 @@
-// The v0 reference loader (src/compat/v0) against v0.3's own loader.
+// The v0 reference loader (src/compat/v0), which builds what every page of v0.3's control window and the stimulus window
+// show, against the record of the loader that it took the place of.
 //
-// For each shipped maze, v0.3's loader functions are taken from PythonCustomScene.vue and run in
-// Node (v0Reference/extractV03.ts); what they build is recorded in v0Reference/golden/<maze>.json:
-// the scene graph with transforms, materials, textures, lights and camera, the renderer settings,
-// and the Rapier bodies and colliders. The port must produce the same record. To regenerate the
-// golden files after a deliberate change to v0.3, run `npx vitest run test/frontend/v0Reference.test.ts -u`;
-// they are only ever written from v0.3's output, never from the port's.
+// v0Reference/golden/ holds what v0.3's own loader, which stood in PythonCustomScene.vue until f7fe482, made of the
+// shipped mazes and of two made-up ones: the scene graph with transforms, materials, textures, lights and camera, the
+// renderer settings, and the Rapier bodies and colliders. Nothing can write these files anew: a difference is a mistake
+// here, or a change of what the animals of all experiments see.
 //
 // Not compared (see v0Reference/harness.ts): JPEG pixels and sizes (Node has no <img>), what the GPU
-// draws (no WebGL), and anything after setup (frames, resizes, the physics simulation).
+// draws (test/render/liveView.mjs does), and anything after setup (frames, resizes, the physics simulation).
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import ts from 'typescript'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildV0Scene, describeScene, placeV0Camera, v0Physics } from '../../src/compat/v0/index.ts'
 import type { V0SceneConfig } from '../../src/compat/v0/index.ts'
-import { FixedFollowCam } from '../../src/utils/FixedFollowCam.js'
-import { runV03CameraUpdate } from './v0Reference/extractV03.ts'
 import {
-  fetchFromPublic, formatRecord, nodeLoaders, readMaze, recordPort, recordV03, REPO_ROOT, shippedMazes, viaJson, WINDOW
+  allMazes, fetchFromPublic, nodeLoaders, readMaze, recordPort, REPO_ROOT, shippedMazes, viaJson, WINDOW
 } from './v0Reference/harness.ts'
-import type { LoaderRecord, Maze } from './v0Reference/harness.ts'
+import type { LoaderRecord } from './v0Reference/harness.ts'
 
-const goldenFile = (maze: Maze) => `./v0Reference/golden/${maze.name}.json`
+const goldenFile = (name: string) => path.join(import.meta.dirname, 'v0Reference', 'golden', `${name}.json`)
+/** What v0.3's own loader made of a maze */
+const golden = (name: string): LoaderRecord => JSON.parse(readFileSync(goldenFile(name), 'utf8'))
 
-// v0.3's record of each maze, made once and shared by the tests of that maze
-const v03Records = new Map<string, Promise<LoaderRecord>>()
-const v03Record = (maze: Maze) => {
-  if (!v03Records.has(maze.name)) v03Records.set(maze.name, recordV03(readMaze(maze), maze.file))
-  return v03Records.get(maze.name)!
-}
-
-beforeAll(async () => {
-  vi.stubGlobal('fetch', fetchFromPublic)
-  await RAPIER.init()
-})
+beforeAll(() => { vi.stubGlobal('fetch', fetchFromPublic) })
 
 afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-const mazes = shippedMazes()
+const mazes = allMazes()
 
 /** Each solid sits at its mesh's position and carries the rotation v0.3's collider drops */
 async function expectSolidsAtTheirMeshes(config: V0SceneConfig) {
   const { meshes } = await buildV0Scene(structuredClone(config), { aspect: 1, loaders: nodeLoaders })
   const { solids } = v0Physics(config)
-  expect(solids.length).toBeGreaterThan(0)
+  expect(solids).toHaveLength(meshes.filter(({ objectIndex }) => config.objects![objectIndex]!.physics?.enabled).length)
   for (const solid of solids) {
     const { mesh } = meshes.find(entry => entry.objectIndex === solid.objectIndex)!
     expect(solid.position).toEqual([mesh.position.x, mesh.position.y, mesh.position.z])
@@ -58,23 +46,15 @@ async function expectSolidsAtTheirMeshes(config: V0SceneConfig) {
   }
 }
 
-it('covers the six shipped mazes', () => {
-  expect(mazes.map(maze => maze.name)).toEqual(['Example01', 'Hallway01', 'Hallway02', 'Hallway04', 'HallwaySerialMigrated', 'Hallway_fog'])
+it('there is a record of every maze that ships with the app', () => {
+  expect(shippedMazes().filter(({ name }) => !existsSync(goldenFile(name)))).toEqual([])
 })
 
-describe.each(mazes)('$name', maze => {
-  it("v0.3's own loader builds the golden snapshot", async () => {
-    await expect(formatRecord(await v03Record(maze))).toMatchFileSnapshot(goldenFile(maze))
-  })
-
-  // With the test above, the port's record is also the golden snapshot
-  it('the port builds the same scene, renderer settings and colliders as v0.3', async () => {
-    const record = await recordPort(readMaze(maze), maze.file)
-    expect(viaJson(record)).toEqual(viaJson(await v03Record(maze)))
-  })
-
-  it("gives each solid its mesh's position and rotation", () => expectSolidsAtTheirMeshes(readMaze(maze)))
+it.each(mazes.filter(({ name }) => existsSync(goldenFile(name))))("$name is built as v0.3's own loader did", async maze => {
+  expect(viaJson(await recordPort(readMaze(maze), maze.file))).toEqual(golden(maze.name))
 })
+
+it.each(mazes)("$name: each solid has its mesh's position and rotation", maze => expectSolidsAtTheirMeshes(readMaze(maze)))
 
 it("reports Example01's sphere as a dynamic body", () => {
   const physics = v0Physics(readMaze(mazes.find(maze => maze.name === 'Example01')!))
@@ -106,15 +86,11 @@ describe('quirks (src/compat/v0/README.md)', () => {
     ]
   } as V0SceneConfig   // the extra camera and light keys are what v0.3 ignores
 
-  const live = async (config: V0SceneConfig) => {
-    const v03 = await recordV03(config, 'fixture')
-    const port = await recordPort(config, 'fixture')
-    expect(viaJson(port)).toEqual(viaJson(v03))
-    return viaJson(v03)
-  }
+  const built = async (config: V0SceneConfig, name = '') => viaJson(await recordPort(config, name))
 
-  it('the port reproduces them as v0.3 builds them', async () => {
-    const record = await live(quirky)
+  it('are reproduced as v0.3 built them', async () => {
+    const record = await built(quirky, 'quirks')
+    expect(record).toEqual(golden('quirks'))
     const meshes = record.scene.children.filter(node => node.type === 'Mesh')
     const material = (index: number) => meshes[index].material as Record<string, any>
 
@@ -167,7 +143,7 @@ describe('quirks (src/compat/v0/README.md)', () => {
 
   it('sphere and cylinder sizes 0 become 1; a texture without repeat is not set to repeat', async () => {
     const zeroCylinder = { type: 'cylinder', radiusTop: 0, radiusBottom: 0, height: 0 }
-    const record = await live({
+    const record = await built({
       _basePath: 'mazes/Hallway04/',
       lights: [],
       objects: [
@@ -175,7 +151,8 @@ describe('quirks (src/compat/v0/README.md)', () => {
         { name: 'zero cylinder', geometry: zeroCylinder, physics: { enabled: true } },
         { name: 'no repeat', geometry: { type: 'box' }, material: { map: 'assets/Chess_Pattern.jpg' } }
       ]
-    })
+    }, 'sizes')
+    expect(record).toEqual(golden('sizes'))
     const meshes = record.scene.children.filter(node => node.type === 'Mesh')
     expect(meshes[0].geometry!.parameters).toMatchObject({ radius: 1, widthSegments: 32 })
     expect(meshes[1].geometry!.parameters).toMatchObject({ radiusTop: 1, radiusBottom: 1, height: 1 })
@@ -186,7 +163,7 @@ describe('quirks (src/compat/v0/README.md)', () => {
   })
 
   it('the eye is 3.2 above the player body: 3.7 at the start', async () => {
-    const record = await live({ ...quirky, lights: [] })
+    const record = await built({ ...quirky, lights: [] })
     expect(record.scene.children.filter(node => node.light)).toEqual([])   // an empty list stays empty
     expect(record.scene.camera!.worldPosition).toEqual([0, 0.5 + 1.6 + 1.6, 0])
     expect(record.scene.camera!.worldDirection).toEqual([0, 0, -1])
@@ -194,14 +171,14 @@ describe('quirks (src/compat/v0/README.md)', () => {
 
   it('without a lights key, v0.3 adds an ambient and a directional light', async () => {
     const { lights: _ignored, ...config } = quirky
-    const record = await live(config)
+    const record = await built(config)
     expect(record.scene.children.filter(node => node.light).map(node => [node.type, node.light!.intensity, node.castShadow]))
       .toEqual([['AmbientLight', 0.5, false], ['DirectionalLight', 1, true]])
   })
 
   it('fog is ignored', async () => {
-    const record = await live({ ...quirky, fog: { enabled: true, type: 'linear', color: 0xffffff, near: 5, far: 60 } } as V0SceneConfig)
-    expect(record.scene.fog).toBeNull()
+    const foggy = { ...quirky, fog: { enabled: true, type: 'linear', color: 0xffffff, near: 5, far: 60 } } as V0SceneConfig
+    expect(await built(foggy, 'quirks')).toEqual(golden('quirks'))
   })
 
   it('the port lists the assets and what it skipped', async () => {
@@ -227,18 +204,14 @@ describe('quirks (src/compat/v0/README.md)', () => {
   })
 })
 
-it("places the camera rig as v0.3's frame loop does", async () => {
+it("places the camera rig as v0.3's frame loop did", async () => {
   const build = await buildV0Scene({ objects: [] }, { aspect: 1, loaders: nodeLoaders })
-  const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera()
-  camera.position.set(0, 1.6, 0)
-  const fixedCam = new FixedFollowCam(scene, camera, null, { disableMouseControl: true })
-  for (const [x, y, z, theta] of [[0, 0.5, 0, 0], [1.25, 0.5, -30, 0.7], [-19, 0.49, 69.9, -2.5], [3, 2, 1, Number.NaN]]) {
-    runV03CameraUpdate(THREE, fixedCam, { x, y, z }, theta)
+  const eye = build.camera, heading = new THREE.Euler()
+  for (const [x, y, z, theta] of [[0, 0.5, 0, 0], [1.25, 0.5, -30, 0.7], [-19, 0.49, 69.9, -2.5], [3, 2, 1, Number.NaN]] as const) {
     placeV0Camera(build.rig, { x, y, z }, theta)
     build.scene.updateMatrixWorld(true)
-    scene.updateMatrixWorld(true)
-    expect(build.camera.matrixWorld.elements).toEqual(camera.matrixWorld.elements)
+    expect(eye.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([x, y + 1.6 + 1.6, z])
+    expect(heading.setFromRotationMatrix(eye.matrixWorld, 'YXZ').toArray().slice(0, 3)).toEqual([0, theta || 0, 0].map(angle => expect.closeTo(angle, 9)))
   }
 })
 
@@ -275,7 +248,7 @@ for (const { file, basePath } of ${JSON.stringify(inputs)}) {
 process.stdout.write(JSON.stringify(results))`
   const output = execFileSync(process.execPath,
     ['--experimental-strip-types', '--no-warnings', '--input-type=module', '-e', script],
-    { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: Infinity })
 
   // The same build under Vitest
   const loaders = { texture: async () => new THREE.Texture(), skybox: async () => new THREE.Texture() }
@@ -287,7 +260,7 @@ process.stdout.write(JSON.stringify(results))`
     expected.push({ scene, diagnostics: build.diagnostics, physics: v0Physics(config) })
   }
   expect(JSON.parse(output)).toEqual(viaJson(expected))
-}, 30_000)
+})
 
 describe('DOM-free', () => {
   const dir = path.join(REPO_ROOT, 'src', 'compat', 'v0')
@@ -319,5 +292,5 @@ describe('DOM-free', () => {
     const errors = ts.getPreEmitDiagnostics(program)
       .map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n'))
     expect(errors).toEqual([])
-  }, 30_000)
+  }, 120_000)
 })

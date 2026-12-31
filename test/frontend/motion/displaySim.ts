@@ -1,5 +1,5 @@
-// The display simulation of the motion-core design (three-maze-notes proto/motion_core/harness.cjs
-// and harness2.cjs, run_display_sweep.cjs, 2026-10-06), ported for the pose history's tests
+// The display simulation of the motion-core design (harness.cjs, harness2.cjs and
+// run_display_sweep.cjs of its prototype, 2026-10-06), ported for the pose history's tests
 // (src/motion/poseHistory.ts, plan item MOT-13): a scripted mouse's device samples, their arrival
 // at the host, the display's frame callbacks, and the measures of the design's delay, lag and
 // judder table. The generators, the arrival model, the frame schedule and the two measures are the

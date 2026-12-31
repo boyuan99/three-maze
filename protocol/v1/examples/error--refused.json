@@ -1,0 +1,9 @@
+{
+  "type": "error",
+  "t": 513413020,
+  "re": "c7",
+  "data": {
+    "code": "refused",
+    "message": "The world \"hallway\" has no spawn \"roof\"."
+  }
+}

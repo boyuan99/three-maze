@@ -1,8 +1,8 @@
 // -------------------------------------------------------------------------------------------------
 // VENDORED REFERENCE: test code, not shipped in the application. Do not edit it to make a test
 //   pass; see test/motion/README.md.
-// Source: proto/verify/inclined/proxy/lib/scene.mjs in the separate three-maze-notes
-//   repository (design-review workspace). SHA-256
+// Source: proto/verify/inclined/proxy/lib/scene.mjs in the design-review
+//   workspace, which is not published. SHA-256
 //   6ef5b9830e8f7a3eca02a4de03de4c4ac6b169741073d61d92031bf1d008d26f, last modified 2026-10-07
 //   20:23. The verification ran its byte-identical copy verify/A_copy/lib/scene.mjs (copied 21:42).
 // Copied: 2026-10-22 (roadmap phase 1, MOT-05a).

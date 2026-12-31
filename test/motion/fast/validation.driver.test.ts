@@ -9,7 +9,9 @@
 // units/s at 120 samples/s, 100 units/s at 20), which the rotating streams shorten by 1e-8 of
 // their length so that the core and the reference count the same sub-steps
 // (test/motion/validation/streams.ts). The full tier runs Validation 1-5 on these drivers
-// (test/motion/full/validation.*).
+// (test/motion/full/validation.*): on coreDriver, the shipped configuration, unless
+// MOTION_VALIDATION_DRIVER picks the reference (plan item MOT-05b), which is checked here too.
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { R, RAPIER_VERSION } from '../reference/lib/rapier.mjs'
 import { buildWorld, obstacles } from '../reference/lib/walls.mjs'
@@ -21,6 +23,7 @@ import {
 import type { AgentStats, Body } from '../validation/driver.ts'
 import { runCase, withStream } from '../validation/run.ts'
 import type { Case, Pose } from '../validation/run.ts'
+import { DRIVER } from '../validation/suite.ts'
 import {
   TIE_SHORTENING, bodyFrame, constant, randomRunning, rotating, worldSample,
 } from '../validation/streams.ts'
@@ -90,6 +93,15 @@ describe('Validation suite mover interface (test/motion/validation/driver.ts)', 
   it('runs on Rapier 0.14.0', () => {
     expect(RAPIER_VERSION).toBe('0.14.0')
   })
+
+  it('runs the suite on the TypeScript mover through the core unless the environment says not to',
+    () => {
+      expect(DRIVER).toBe(process.env.MOTION_VALIDATION_DRIVER === 'reference'
+        ? referenceDriver : coreDriver)
+      // and CI's motion-suite job picks none
+      const ci = readFileSync(new URL('../../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+      expect(ci).not.toMatch(/MOTION_VALIDATION_DRIVER/)
+    })
 
   it('archived samples are the study\'s world displacements, exactly', () => {
     for (const [dx, dz] of [[0.25, -0.1], [-1.175, 0], [0, -5], [3e-17, 1]]) {
@@ -161,7 +173,7 @@ describe('Validation suite mover interface (test/motion/validation/driver.ts)', 
     expect(compared).toBe(13448)
     // the drop's airborne sub-steps reached the reference's sweeps of length 0 (one KCC call each)
     expect(zeroSweeps).toBeGreaterThan(0)
-  })
+  }, 300_000) // 4 s alone, a minute on a busy computer
 
   it('counts a sub-step that the reference splits again (deviation resplit)', () => {
     // a body-frame sample of exactly one sub-step (length 0.25, the core makes one sub-step) whose

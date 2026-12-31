@@ -2,7 +2,7 @@
 // eye height on flat floors, an open-edge fall of 60 s, fall 'none', fall and landing events, the
 // guard's recovery and undo events, the contact flag, the Rapier version check, and the same
 // results in Node and in a worker bundle. Its bit-for-bit equivalence with the vendored reference
-// mover is tested in test/motion/fast/mover.equivalence.test.ts.
+// mover is tested in test/motion/fast/mover.equivalence.*.test.ts.
 import { readFileSync } from 'node:fs'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -82,11 +82,12 @@ describe('hover mover', () => {
     for (const rate of [20, 1000]) {
       const s = session(manifest(floor(10)))
       const dt = Math.round(1e6 / rate) / 1e6
-      // run off the floor towards -Z at 30 units/s, then keep running and turning for 60 s
-      s.run(rate, rate, () => [30 / rate, 0, 0])
+      // run off the floor towards -Z at 33 units/s, too fast to come to rest on its rim, then keep running and
+      // turning for 60 s
+      s.run(rate, rate, () => [33 / rate, 0, 0])
       const start = s.records.findIndex((r) => r.airborne)
       expect(start).toBeGreaterThan(0)
-      s.run(60 * rate, rate, (i) => [30 / rate, 5 / rate, i % rate < rate / 4 ? 1 / rate : 0])
+      s.run(60 * rate, rate, (i) => [33 / rate, 5 / rate, i % rate < rate / 4 ? 1 / rate : 0])
       const falling = s.records.slice(start)
       expect(falling.length).toBeGreaterThanOrEqual(60 * rate)
       for (const r of falling) {
@@ -131,6 +132,25 @@ describe('hover mover', () => {
     }
     expect(s.core.teleport({ x: 20, z: 0, feetY: 8 }).feetY).toBe(8) // no floor near 8
     expect(s.mover.airborne).toBe(false)
+    s.free()
+  })
+
+  it('names the solid the agent overlaps where it was placed, beyond the skin', () => {
+    // a wall whose face is at x = 10; the agent's radius is 0.5, the skin 0.02
+    const s = session(manifest(floor(60), cuboid('wall', [0.5, 5, 20], [10.5, 5, 0])))
+    const overlapped = () => {
+      const solid = s.mover.blockedBy()
+      return solid && s.q.entries.get(solid.handle)!.id
+    }
+    for (const [x, expected] of [[0, null], [9.51, null], [9.53, 'wall'], [10.5, 'wall']] as const) {
+      s.core.teleport({ x, z: 0 })
+      expect([x, overlapped()]).toEqual([x, expected])
+    }
+    // running into the wall never brings the agent there
+    s.core.teleport({ x: 5, z: 0 })
+    s.run(120, 120, () => [0, -30 / 120, 0])
+    expect(s.records.at(-1)!.contact).toBe(true)
+    expect(overlapped()).toBe(null)
     s.free()
   })
 
@@ -196,6 +216,29 @@ describe('hover mover', () => {
     s.free()
   })
 
+  it.each([20, 250])('falls from the rim of a floor as from rest, however long it has stood there (%i samples/s)', (rate) => {
+    /** The heights after it has stood for so many seconds with its middle 0.2 beyond the rim, and then stepped off */
+    const fall = (seconds: number) => {
+      const s = session(manifest(floor(10)))
+      s.run(1, rate, () => [0, 0, 0])
+      s.run(51, rate, () => [0, -0.2, 0]) // to the right, to x = 10.2
+      s.run(seconds * rate, rate, () => [0, 0, 0])
+      const stood = s.records.at(-1)!
+      expect(stood.x).toBeCloseTo(10.2, 3)
+      expect(stood.feetY).toBeGreaterThan(-0.3) // its body rests on the rim
+      const heights = s.run(8, rate, () => [0, -0.2, 0]).slice(-8).map(({ feetY }) => feetY)
+      s.free()
+      return heights
+    }
+    // It leaves the rim with the second or third step, 0.3 below the floor at most, and has no speed before that
+    const lowest = (n: number) => -0.3 - (981 * n * (n + 1)) / (2 * rate * rate)
+    for (const seconds of [0.5, 5, 60]) {
+      const heights = fall(seconds)
+      heights.forEach((y, i) => expect(y).toBeGreaterThan(lowest(i + 1)))
+      expect(heights.at(-1)).toBeLessThan(-0.3)
+    }
+  })
+
   it('undoes airborne sweeps that end in overlap, and keeps their gravity in vy', () => {
     // A lid enabled at run time around the falling agent (outside ADR-0001 R5) makes every sweep
     // end inside it, so the guard undoes it (R6, kind 'air'). R6 lists vy among the values an undo
@@ -224,10 +267,33 @@ describe('hover mover', () => {
     s.free()
   })
 
+  it('takes no longer per sample in a scene of thousands of colliders', () => {
+    // The same corridor twice, the second time with 3,000 boxes more beside it. A query that visits
+    // every collider would take over a millisecond there
+    const corridor = [floor(300), cuboid('left', [0.5, 5, 20], [-5.5, 5, 0]),
+      cuboid('right', [0.5, 5, 20], [5.5, 5, 0])]
+    const boxes = Array.from({ length: 3000 }, (_, i) =>
+      cuboid(`box${i}`, [1, 1, 1], [50 + 3 * (i % 50), 1, 3 * Math.floor(i / 50) - 90]))
+    const runs = [corridor, [...corridor, ...boxes]].map((colliders) =>
+      ({ s: session(manifest(...colliders)), times: [] as number[] }))
+    for (let i = 0; i < 300; i++) {
+      for (const { s, times } of runs) {
+        const start = performance.now()
+        s.run(1, 1000, () => [0.03, 0.02, 0]) // along the left wall from x = -4.5 on
+        times.push(performance.now() - start)
+      }
+    }
+    const [small, large] = runs.map(({ times }) => times.sort((a, b) => a - b)[150])
+    expect(large).toBeLessThan(5 * small)
+    for (const { s } of runs) s.free()
+  })
+
   it('takes its slope angles from rapierCompat and refuses an unvalidated Rapier build', () => {
     expect(slopeAngles('0.14.0')).toEqual({ climb: Math.PI / 6, slide: Math.PI / 6 })
     for (const version of ['0.21.0', '0.14.1', '0.14.0-rc']) {
-      expect(() => slopeAngles(version)).toThrow(/MOT-16/)
+      expect(() => slopeAngles(version)).toThrow(`Rapier ${version}: the hover mover's slope angles `
+        + 'are validated on 0.14.0 only (ADR-0001 R3); another build needs its own, checked by the '
+        + 'motion suite (test/motion)')
     }
     const q = instantiate(RAPIER, manifest(floor(10)))
     const other = { ...RAPIER, version: () => '0.21.0' } as Rapier
@@ -263,5 +329,5 @@ describe('the hover mover in a worker bundle', () => {
     expect(node.stats.incl).toBeGreaterThan(0)
     expect(node.events.map((e) => e.type)).toContain('teleport')
     expect(await bundle.run<MoverScriptResult>(fixture)).toEqual(node)
-  }, 60_000)
+  })
 })

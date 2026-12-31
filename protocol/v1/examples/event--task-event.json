@@ -1,0 +1,15 @@
+{
+  "type": "event",
+  "t": 9310416,
+  "data": {
+    "kind": "task_event",
+    "seq": 2028,
+    "epoch": 3,
+    "t_dev_us": 9112000,
+    "world": "hallway",
+    "event": "enter:reward",
+    "state": "run",
+    "transition": 0,
+    "cause": "move"
+  }
+}

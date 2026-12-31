@@ -103,7 +103,7 @@
           "additionalProperties": { "$ref": "#/$defs/setting" }
         },
         "assets": {
-          "description": "Every asset the scene loaded, by id, with the SHA-256 of its bytes.",
+          "description": "Every asset the scene loaded, by id, with the SHA-256 of its bytes. The experiment file, if it opened one, comes first and is called experiment.",
           "type": "array",
           "maxItems": 1000,
           "items": { "$ref": "#/$defs/asset" }
@@ -136,7 +136,7 @@
       "required": ["world", "frames"],
       "properties": {
         "world": {
-          "description": "The world every frame in the batch showed: a batch never spans a world switch.",
+          "description": "The world of the poses that the frames stand at; a batch holds frames of one world only. How much of it was seen, the flags of each frame say.",
           "$ref": "common.schema.json#/$defs/world"
         },
         "frames": {
@@ -171,7 +171,7 @@
         },
         "epoch": { "$ref": "common.schema.json#/$defs/epoch" },
         "seq": {
-          "description": "The sample whose pose was drawn, or the earlier of two when the frame interpolated between poses. Absent before the first pose.",
+          "description": "The sample whose pose was drawn, or the earlier of two when the frame interpolated between poses; of a frame that shows nothing of the world, the one that would have been. Absent before the first pose.",
           "$ref": "common.schema.json#/$defs/seq"
         },
         "seq_next": {
@@ -179,11 +179,11 @@
           "$ref": "common.schema.json#/$defs/seq"
         },
         "t_dev_us": {
-          "description": "The device time the drawn pose stands for. Absent before the first pose.",
+          "description": "The device time the frame stands at: that of the drawn pose; but while a fade between two worlds holds the last pose of the old one, it goes on. Absent before the first pose.",
           "$ref": "common.schema.json#/$defs/time_us"
         },
         "flags": {
-          "description": "Bit 0 (1): screen blanked. Bit 1 (2): motion frozen. Bit 2 (4): document hidden. Bit 3 (8): WebGL context lost. Bit 4 (16): shader programs or textures rose after ready. Bits 5-7: reserved, 0.",
+          "description": "Bit 0 (1): the display was blanked, that is black: by the task or an operator, or at the first sample because the task sent the agent elsewhere at once. Bit 1 (2): the agent was held, by the task, an operator or a transition between two worlds. Bit 2 (4): document hidden. Bit 3 (8): WebGL context lost, so that nothing was seen; the scene gives up then. Bit 4 (16): shader programs or textures rose after ready. Bit 5 (32), veiled: the colour of a transition between two worlds was in the picture. Bit 6 (64), covered: nothing but that colour was seen; bit 5 is set as well. Bit 7 (128), looked: only in a rehearsal, the heading in the picture was not that of the pose but that of a person's mouse, ahead of the ball (SPEC.md, Rehearsal).",
           "type": "integer",
           "minimum": 0,
           "maximum": 255

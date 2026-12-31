@@ -1,4 +1,4 @@
-"""Simulated three-maze rig: Teensy (pyserial), NI-DAQ (nidaqmx) and the D:\\VirmenData folder.
+"""Simulated three-maze rig: Teensy (pyserial), NI-DAQ (nidaqmx) and the D:\\three-maze-data folder.
 
 Active only when THREEMAZE_SIM=1 and this directory is on PYTHONPATH; otherwise this file only
 runs the sitecustomize it shadows (if there is one). See threemaze_sim/__init__.py for the

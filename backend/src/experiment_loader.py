@@ -1,306 +1,234 @@
 """
-experiment_loader.py
+Finds and loads the experiment files, experiments/*.py, that a scene window asks for by name.
 
-Dynamic experiment loader with lazy loading support.
+At every start the experiment and every file of the folder that it imports run anew, as they are then: an edit
+counts, and nothing that they hold goes from one session into the next, such as a list in a class. The
+modules of the backend, hallway_base.py among them, are loaded once per start of three-maze; the log
+warns if one of them has been edited since.
 
-This module allows users to add Python experiment files to the experiments/
-folder without manually registering them in the backend code.
-
-Features:
-- Automatic discovery of experiment files
-- Lazy loading (only load when needed)
-- Standard class name convention (Experiment)
-- No manual registration required
-
-Usage:
-    loader = ExperimentLoader()
-    experiment_class = loader.load_experiment('my_experiment.py', 'managed')
+All experiments share hallway_base.py. What one changes in it, for example with
+HallwayExperiment.WATER_DURATION_MS = 700, is put back before the next one is loaded, and the operator is
+warned of it (changes).
 """
 
-import os
+import contextlib
+import copy
+import hashlib
 import importlib.util
-import sys
+import inspect
 import logging
+import os
+import sys
+import traceback
 from pathlib import Path
-from typing import Optional, Dict, Any, Type
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 
+# A class with these methods is an experiment, whatever it inherits from
+REQUIRED_METHODS = ('initialize', 'get_state', 'terminate')
+
+# Files that expect the backend to have the hardware still turn up
+OUTDATED = ("{} builds on ExperimentBase or sets HARDWARE_MODE to 'managed' or 'autonomous', which three-maze "
+            "can no longer run. Build its class on HallwayExperiment of backend/src/hallway_base.py instead; "
+            "docs/adding-scenes-and-experiments.md shows how")
+
+
+# What the code of the backend fails with only if an experiment has given it something wrong
+MISTAKES = (ArithmeticError, AssertionError, AttributeError, LookupError, NameError, TypeError)
+
+
+def _full(path) -> str:
+    """The full path, to be compared: Windows writes one in capitals and small letters, with / and with \\."""
+    return os.path.normcase(os.path.abspath(path))
+
+
+BACKEND = os.path.join(_full(os.path.dirname(__file__)), "")
+
+
+def file_version(path: str) -> str:
+    """The SHA-256 of what the file says now, or why it cannot be read."""
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError as e:
+        return str(e)
+
+
+def _held_by(owner) -> Dict[str, Any]:
+    """The names of a module or a class with what they hold: a copy of what can be changed in place. Without the names
+    that Python itself writes into a module, for example when something in it causes a warning."""
+    return {name: copy.copy(held) if type(held) in (dict, list, set) else held for name, held in vars(owner).items()
+            if not (inspect.ismodule(owner) and name.startswith("__"))}
+
+
+def _is_same(old, new) -> bool:
+    """Whether two things say the same of themselves. To compare them can fail, for example with numpy's arrays."""
+    try:
+        return old is new or repr(old) == repr(new)
+    except Exception:
+        return False
+
 
 class ExperimentLoader:
-    """
-    Dynamic experiment loader with lazy loading.
-
-    Scans experiments/ folder and loads experiment classes on demand.
-    """
+    """The experiment files of a folder: every *.py whose name does not start with an underscore."""
 
     def __init__(self, experiments_dir: str = "experiments"):
-        """
-        Initialize experiment loader.
-
-        Args:
-            experiments_dir: Directory containing experiment Python files
-        """
         self.experiments_dir = Path(experiments_dir)
-        self.available_experiments = {}  # filename -> metadata
-        self.loaded_classes = {}  # filename -> class (cache)
-
-        # Scan available experiments on startup (fast - just file names)
-        self._scan_experiments()
-
-    def _scan_experiments(self):
-        """
-        Scan experiments directory for Python files.
-
-        This is fast - only reads file names, doesn't import modules.
-        """
-        if not self.experiments_dir.exists():
+        self._folder = os.path.join(_full(experiments_dir), "")
+        self._backend = {}  # file of a module of the backend -> its SHA-256 when it was loaded
+        self._shared = {}   # hallway_base.py and each class in it -> what it held before the last experiment
+        self._last = None   # the file of that one
+        self._told = set()  # what changes() has told of it
+        if self.experiments_dir.exists():
+            count = len(self.get_available_experiments())
+            logger.info(f"Found {count} experiments in {self.experiments_dir}")
+        else:
             logger.warning(f"Experiments directory not found: {self.experiments_dir}")
-            return
-
-        for file_path in self.experiments_dir.glob("*.py"):
-            if file_path.name.startswith("_"):
-                continue  # Skip __init__.py and private files
-
-            filename = file_path.name
-
-            # Store metadata (don't load the module yet!)
-            self.available_experiments[filename] = {
-                "path": str(file_path),
-                "loaded": False,
-                "class": None
-            }
-
-        logger.info(f"Found {len(self.available_experiments)} experiments in {self.experiments_dir}")
 
     def get_available_experiments(self) -> list:
+        """The names of the files, for example ['hallway01_experiment.py']."""
+        names = (path.name for path in self.experiments_dir.glob("*.py"))
+        return sorted(name for name in names if not name.startswith("_"))
+
+    def load_experiment(self, filename: str) -> type:
+        """The experiment class of a file, from the file as it is now. The last experiment must have ended.
+
+        Raises FileNotFoundError, ValueError if the file holds no experiment, and whatever running the
+        file raises.
         """
-        Get list of available experiment filenames.
-
-        Returns:
-            List of experiment filenames (e.g., ['my_experiment.py'])
-        """
-        return list(self.available_experiments.keys())
-
-    def load_experiment(self, filename: str, hardware_mode: str = 'managed') -> Type:
-        """
-        Load experiment class from file (lazy loading).
-
-        This is called only when user actually selects an experiment.
-
-        Args:
-            filename: Name of Python file (e.g., 'my_experiment.py')
-            hardware_mode: Hardware mode ('managed' or 'autonomous')
-
-        Returns:
-            Experiment class (not instance!)
-
-        Raises:
-            FileNotFoundError: If experiment file doesn't exist
-            ImportError: If module cannot be imported
-            ValueError: If no valid Experiment class found
-        """
-        # Check if already loaded (use cache)
-        if filename in self.loaded_classes:
-            logger.debug(f"Using cached experiment class: {filename}")
-            return self.loaded_classes[filename]
-
-        # Check if file exists in available experiments
-        if filename not in self.available_experiments:
+        if filename not in self.get_available_experiments():
             raise FileNotFoundError(f"Experiment file not found: {filename}")
+        for file, version in self._backend.items():
+            if file_version(file) != version:
+                logger.warning(f"{Path(file).name} has been edited since three-maze loaded it; the edit "
+                               "counts after a restart of three-maze")
 
-        file_path = self.available_experiments[filename]["path"]
-
-        logger.info(f"Loading experiment from file: {filename}")
-
+        self._put_back()
+        self._forget()
+        self._remember_shared(filename)
+        path = self.experiments_dir / filename
+        source = path.read_bytes()
+        logger.info(f"Loading experiment from file: {filename} (sha256 {hashlib.sha256(source).hexdigest()})")
         try:
-            # Dynamically import the module
-            spec = importlib.util.spec_from_file_location(
-                f"experiments.{filename[:-3]}",  # Remove .py extension
-                file_path
-            )
-
-            if spec is None or spec.loader is None:
-                raise ImportError(f"Could not load spec for {filename}")
-
+            spec = importlib.util.spec_from_file_location(f"experiments.{path.stem}", path)
             module = importlib.util.module_from_spec(spec)
             sys.modules[spec.name] = module
-            spec.loader.exec_module(module)
-
-            # Find the Experiment class
+            # Run the bytes that were hashed
+            try:
+                exec(spec.loader.source_to_code(source, spec.origin), module.__dict__)
+            except ImportError as e:
+                if e.name == 'backend.src.experiment_base' or "'experiment_base'" in str(e):
+                    raise ValueError(OUTDATED.format(filename)) from None
+                raise
             experiment_class = self._find_experiment_class(module, filename)
-
-            # Validate hardware mode
-            class_mode = getattr(experiment_class, 'HARDWARE_MODE', 'managed')
-            if class_mode != hardware_mode:
-                logger.warning(
-                    f"Experiment {filename} has HARDWARE_MODE={class_mode}, "
-                    f"but requested {hardware_mode}. Using class mode."
-                )
-
-            # Cache the loaded class
-            self.loaded_classes[filename] = experiment_class
-            self.available_experiments[filename]["loaded"] = True
-            self.available_experiments[filename]["class"] = experiment_class
-
-            logger.info(f"Successfully loaded experiment class: {experiment_class.__name__}")
-
-            return experiment_class
-
+            if getattr(experiment_class, 'HARDWARE_MODE', None) in ('managed', 'autonomous'):
+                raise ValueError(OUTDATED.format(filename))
         except Exception as e:
             logger.error(f"Error loading experiment {filename}: {e}", exc_info=True)
             raise
+        finally:
+            for name, module in list(sys.modules.items()):
+                file = getattr(module, "__file__", None)
+                if name.startswith("backend.") and file:
+                    self._backend.setdefault(file, file_version(file))
 
-    def _is_valid_experiment_class(self, cls) -> bool:
+        logger.info(f"Successfully loaded experiment class: {experiment_class.__name__}")
+        self._log_bases(experiment_class)
+        return experiment_class
+
+    def words_of(self, error: BaseException) -> str:
+        """Why a start has failed, in words. If a file of the folder is to blame they say where to look: the last line of one
+        that was running. That a port does not open, or what the backend refuses in words of its own, is no mistake of
+        such a line, though it may have led there, as one with super().initialize()."""
+        words, place = str(error), None
+        for frame, line in traceback.walk_tb(error.__traceback__):
+            file = os.path.normcase(frame.f_code.co_filename)
+            if file.startswith(self._folder):
+                place = frame.f_code.co_filename, line
+            elif file.startswith(BACKEND) and not isinstance(error, MISTAKES):
+                place = None
+        if isinstance(error, SyntaxError) and error.filename and _full(error.filename).startswith(self._folder):
+            words, place = error.msg, (error.filename, error.lineno)  # this file never ran
+        what = type(error).__name__
+        if place:
+            what = f"{type(error).__name__} in {os.path.basename(place[0])}, line {place[1]}"
+        elif not isinstance(error, MISTAKES):
+            return words or what
+        return f"{what}: {words}" if words else what
+
+    def _forget(self):
+        """Let every file of the folder run anew at its next import.
+
+        Python would take its bytecode of an imported file for current if only the file's size and the second of its
+        last change agree with it, as they can after an edit from 70 to 40, or when one file is copied over another.
         """
-        Check if a class is a valid experiment class (duck typing).
+        for file in self.experiments_dir.rglob("*.py"):
+            with contextlib.suppress(OSError):
+                os.remove(importlib.util.cache_from_source(file))
+        for name, module in list(sys.modules.items()):
+            file = getattr(module, "__file__", None) or ""  # one can have been imported by another name, too
+            if name.partition(".")[0] == "experiments" or os.path.normcase(file).startswith(self._folder):
+                del sys.modules[name]
 
-        A valid experiment class must have these methods:
-        - __init__(experiment_id, config, hardware_manager)
-        - initialize(config) -> Dict
-        - process_serial_data(data) -> Optional[Dict]
-        - get_state() -> Dict
-        - terminate() -> Dict
+    # --- What all experiments share ----------------------------------------------------------------
 
-        Args:
-            cls: Class to check
+    def _remember_shared(self, filename: str):
+        self._last, self._told, self._shared = filename, set(), {}
+        try:
+            base = importlib.import_module("backend.src.hallway_base")
+        except Exception:
+            return  # an experiment that builds on it fails for the same reason, and says so
+        classes = [held for held in vars(base).values() if getattr(held, "__module__", None) == base.__name__]
+        self._shared = {owner: _held_by(owner) for owner in (base, *classes)}
 
-        Returns:
-            True if class has required methods
+    def _changed(self) -> list:
+        """What the last experiment has changed in hallway_base.py: [(the module or the class, the name in it)]."""
+        changed, nothing = [], object()
+        for owner, before in self._shared.items():
+            now = _held_by(owner)
+            changed += [(owner, name) for name in {**before, **now}
+                        if not _is_same(before.get(name, nothing), now.get(name, nothing))]
+        return changed
+
+    def _put_back(self):
+        for owner, name in self._changed():
+            if name in self._shared[owner]:
+                setattr(owner, name, self._shared[owner][name])
+            else:
+                delattr(owner, name)
+
+    def changes(self) -> Optional[str]:
+        """What to tell the operator if the last experiment has changed something in hallway_base.py, once for each."""
+        named = [f"{owner.__name__.rpartition('.')[2]}.{name}" for owner, name in self._changed()]
+        news = [name for name in named if name not in self._told]
+        self._told.update(news)
+        return (f"{self._last} changes {', '.join(news)}, which all experiments share. It counts now, and is put back "
+                "before the next experiment. Set it in the class of the experiment instead") if news else None
+
+    def _log_bases(self, experiment_class: type):
+        """Log the version of the backend's modules that the class builds on, hallway_base.py for one:
+        most settings of an experiment are there."""
+        for name in dict.fromkeys(base.__module__ for base in experiment_class.__mro__):
+            file = getattr(sys.modules.get(name), "__file__", None)
+            if file in self._backend:
+                logger.info(f"It builds on {Path(file).name} (sha256 {self._backend[file]})")
+
+    @staticmethod
+    def _find_experiment_class(module, filename: str) -> type:
+        """The experiment among the classes that the file itself defines.
+
+        Its name there decides: Experiment, else one that ends in Experiment, else any. Among equals the
+        alphabet decides.
         """
-        required_methods = ['initialize', 'process_serial_data', 'get_state', 'terminate']
-
-        for method_name in required_methods:
-            if not hasattr(cls, method_name):
-                return False
-            method = getattr(cls, method_name)
-            if not callable(method):
-                return False
-
-        return True
-
-    def _find_experiment_class(self, module, filename: str) -> Type:
-        """
-        Find the Experiment class in a module.
-
-        Supports two patterns:
-        1. Classes inheriting from ExperimentBase (managed/autonomous mode)
-        2. Standalone classes with required interface (standalone mode)
-
-        Looks for classes in this order:
-        1. Class named 'Experiment' (with or without ExperimentBase)
-        2. Class ending with 'Experiment' (with or without ExperimentBase)
-        3. Any class inheriting from ExperimentBase
-        4. Any class with valid experiment interface
-
-        Args:
-            module: Imported Python module
-            filename: Filename for error messages
-
-        Returns:
-            Experiment class
-
-        Raises:
-            ValueError: If no valid experiment class found
-        """
-        from backend.src.experiment_base import ExperimentBase
-
-        experiment_classes = []  # Classes inheriting from ExperimentBase
-        standalone_classes = []  # Classes with valid interface but no inheritance
-
-        # Find all classes in module
-        for name in dir(module):
-            obj = getattr(module, name)
-
-            # Check if it's a class
-            if not isinstance(obj, type):
+        found = []
+        for name, cls in vars(module).items():
+            if not isinstance(cls, type) or cls.__module__ != module.__name__:
                 continue
-
-            # Skip imported classes from other modules (except if defined in this file)
-            if hasattr(obj, '__module__') and obj.__module__ != module.__name__:
-                continue
-
-            # Check if it inherits from ExperimentBase
-            try:
-                if issubclass(obj, ExperimentBase) and obj is not ExperimentBase:
-                    experiment_classes.append((name, obj))
-                    logger.debug(f"Found ExperimentBase subclass: {name}")
-                    continue
-            except TypeError:
-                pass
-
-            # Check if it's a standalone class with valid interface
-            if self._is_valid_experiment_class(obj):
-                standalone_classes.append((name, obj))
-                logger.debug(f"Found standalone experiment class: {name}")
-
-        # Combine both lists for searching
-        all_classes = experiment_classes + standalone_classes
-
-        if not all_classes:
-            raise ValueError(
-                f"No Experiment class found in {filename}. "
-                f"Class must either inherit from ExperimentBase or implement the required interface "
-                f"(initialize, process_serial_data, get_state, terminate methods)."
-            )
-
-        # Priority 1: Class named exactly 'Experiment'
-        for name, cls in all_classes:
-            if name == 'Experiment':
-                class_type = "ExperimentBase subclass" if (name, cls) in experiment_classes else "standalone"
-                logger.info(f"Found standard class name 'Experiment' ({class_type})")
-                return cls
-
-        # Priority 2: Class ending with 'Experiment'
-        for name, cls in all_classes:
-            if name.endswith('Experiment'):
-                class_type = "ExperimentBase subclass" if (name, cls) in experiment_classes else "standalone"
-                logger.info(f"Found experiment class: {name} ({class_type})")
-                return cls
-
-        # Priority 3: First class found (prefer ExperimentBase subclasses)
-        if experiment_classes:
-            logger.debug(f"Using first ExperimentBase subclass: {experiment_classes[0][0]}")
-            return experiment_classes[0][1]
-        else:
-            logger.debug(f"Using first standalone class: {standalone_classes[0][0]}")
-            return standalone_classes[0][1]
-
-    def unload_experiment(self, filename: str):
-        """
-        Unload experiment class from cache (free memory).
-
-        Args:
-            filename: Experiment filename
-        """
-        if filename in self.loaded_classes:
-            del self.loaded_classes[filename]
-            self.available_experiments[filename]["loaded"] = False
-            self.available_experiments[filename]["class"] = None
-            logger.info(f"Unloaded experiment: {filename}")
-
-    def reload_experiment(self, filename: str, hardware_mode: str = 'managed') -> Type:
-        """
-        Reload experiment class (useful for development).
-
-        Args:
-            filename: Experiment filename
-            hardware_mode: Hardware mode
-
-        Returns:
-            Reloaded experiment class
-        """
-        self.unload_experiment(filename)
-        return self.load_experiment(filename, hardware_mode)
-
-    def get_experiment_info(self, filename: str) -> Optional[Dict[str, Any]]:
-        """
-        Get information about an experiment without loading it.
-
-        Args:
-            filename: Experiment filename
-
-        Returns:
-            Experiment metadata dict or None
-        """
-        return self.available_experiments.get(filename)
+            if all(callable(getattr(cls, method, None)) for method in REQUIRED_METHODS):
+                rank = 0 if name == 'Experiment' else 1 if name.endswith('Experiment') else 2
+                found.append((rank, name, cls))
+        if not found:
+            raise ValueError(f"No experiment found in {filename}: it needs a class of its own with the "
+                             "methods initialize, get_state and terminate, for example one built on "
+                             "HallwayExperiment of backend/src/hallway_base.py")
+        return min(found, key=lambda entry: entry[:2])[2]

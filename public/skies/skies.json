@@ -1,0 +1,537 @@
+{
+  "$comment": "Made by tools/skies/convert.py; do not edit.",
+  "skies": [
+    {
+      "id": "clear-noon",
+      "title": "Clear noon",
+      "kind": "sky",
+      "hour": "day",
+      "note": "A high sun in a cloudless sky: one strong direction cue.",
+      "file": "clear-noon.exr",
+      "preview": "previews/clear-noon.jpg",
+      "bytes": 146176,
+      "sha256": "e7f2ce52588b27fef32886add3f03b25a1411fa6ed1d890a78c914a321d859ce",
+      "source": {
+        "name": "kloofendal_43d_clear_puresky",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/kloofendal_43d_clear_puresky",
+        "license": "CC0 1.0",
+        "sha256": "98cbd3f7b105dccc874c7e81c01a7b66015165cd49a3d223b8a23371366c9383",
+        "changes": "exposure x1.07, highlights rolled off, turned by -124 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "clouds-noon",
+      "title": "Clouds at noon",
+      "kind": "sky",
+      "hour": "day",
+      "note": "Scattered clouds all around: many weak direction cues.",
+      "file": "clouds-noon.exr",
+      "preview": "previews/clouds-noon.jpg",
+      "bytes": 314128,
+      "sha256": "b7fae57abde1adc87b55e77a79f2274566f70d189b9f2b2219dc994be8bb382f",
+      "source": {
+        "name": "kloofendal_48d_partly_cloudy_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+        "license": "CC0 1.0",
+        "sha256": "e56328a09baa9c2569e9ab5d91234fc39e91fb2c4b36d27e190c9c3c4f2b26ad",
+        "changes": "exposure x0.924, highlights rolled off, turned by -128 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "overcast",
+      "title": "Overcast",
+      "kind": "sky",
+      "hour": "day",
+      "note": "An even grey sky: almost no direction cue.",
+      "file": "overcast.exr",
+      "preview": "previews/overcast.jpg",
+      "bytes": 172835,
+      "sha256": "8b1fb03982fc0d568138dac84c763b7b5aff9ab76ba5e1c4b7173f28885c6ee2",
+      "source": {
+        "name": "kloofendal_overcast_puresky",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/kloofendal_overcast_puresky",
+        "license": "CC0 1.0",
+        "sha256": "2c5bcdfef56ba049da5764656b121e4bed555eb98133a4850444ddfec87cd7b7",
+        "changes": "exposure x0.399, highlights rolled off, turned by -122 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "sunrise",
+      "title": "Sunrise",
+      "kind": "sky",
+      "hour": "dusk",
+      "note": "A sun on the horizon: a direction cue at eye level.",
+      "file": "sunrise.exr",
+      "preview": "previews/sunrise.jpg",
+      "bytes": 143436,
+      "sha256": "b409f43f9323f3540c3362eb0261fd8b3fd42af6ef05647e021b49dee23f2dda",
+      "source": {
+        "name": "syferfontein_0d_clear_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/syferfontein_0d_clear_puresky",
+        "license": "CC0 1.0",
+        "sha256": "66588e7f54c9a8354445c9a6b8688f7373f9f8c0bdd32e071c90c7d56ff66707",
+        "changes": "exposure x0.598, highlights rolled off, turned by -124 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "sunset",
+      "title": "Sunset",
+      "kind": "sky",
+      "hour": "dusk",
+      "note": "Warm light on one side, dark clouds on the other.",
+      "file": "sunset.exr",
+      "preview": "previews/sunset.jpg",
+      "bytes": 202934,
+      "sha256": "616b288a2dce5da44fed82dbc11e7f9a6e8864ce8444c6b2d0d23c2d4f4a3a69",
+      "source": {
+        "name": "belfast_sunset_puresky",
+        "author": "Dimitrios Savva, Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/belfast_sunset_puresky",
+        "license": "CC0 1.0",
+        "sha256": "5293b4abff1117c15d1d93b939f87ae7d4fa2ac31483c2241c38822bf7bb7399",
+        "changes": "exposure x0.321, highlights rolled off, turned by -147 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "dusk",
+      "title": "Dusk",
+      "kind": "sky",
+      "hour": "dusk",
+      "note": "A wide glow after sunset, dark opposite.",
+      "file": "dusk.exr",
+      "preview": "previews/dusk.jpg",
+      "bytes": 134007,
+      "sha256": "c414af440bbcf9746f13b19f0f05394f0130c2d09b7862c2ddb3a2290774eae4",
+      "source": {
+        "name": "qwantani_dusk_2_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
+        "license": "CC0 1.0",
+        "sha256": "9374eec747b84f76bb8535250a0756ca4dcbecfe0cb67abcfb0558ca2fbd2037",
+        "changes": "exposure x0.201, highlights rolled off, turned by -127 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "night-moon",
+      "title": "Moonlit night",
+      "kind": "sky",
+      "hour": "night",
+      "note": "Stars and a low moon: dim, with one bright direction cue.",
+      "file": "night-moon.exr",
+      "preview": "previews/night-moon.jpg",
+      "bytes": 221125,
+      "sha256": "9da47f43033bf02fb2fe0d129fdb4f21c6be4cab6a13661b806d44e0a74574a5",
+      "source": {
+        "name": "kloppenheim_02_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/kloppenheim_02_puresky",
+        "license": "CC0 1.0",
+        "sha256": "85ce3f72fa323ae30c76b0b3a07cdc4960d452d002c669b399b14301721b266f",
+        "changes": "exposure x0.172, highlights rolled off, turned by -124 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "alps-meadow",
+      "title": "Meadow between mountains",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "Mountains on two sides: distal landmarks for open arenas.",
+      "file": "alps-meadow.exr",
+      "preview": "previews/alps-meadow.jpg",
+      "bytes": 706884,
+      "sha256": "e2a8a296a8131a4eaf29cd4b846a777ba242f089cfd1d7483d9dda50e4b70fb6",
+      "source": {
+        "name": "alps_field",
+        "author": "Andreas Mischok",
+        "url": "https://polyhaven.com/a/alps_field",
+        "license": "CC0 1.0",
+        "sha256": "920e4148e1c4c0b5b8ad1dbc4e08af18899d442a6dc4b9ffc33eacad9c8c3ec7",
+        "changes": "exposure x0.926, highlights rolled off, turned by -127 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "hills-dawn",
+      "title": "Hills at dawn",
+      "kind": "landscape",
+      "hour": "dusk",
+      "note": "A low ridge all around with one bright gap.",
+      "file": "hills-dawn.exr",
+      "preview": "previews/hills-dawn.jpg",
+      "bytes": 590186,
+      "sha256": "c669f231c3c867ced6bf48ff2906a291668327e64ecd4b26becc52e3d7fd6348",
+      "source": {
+        "name": "kiara_1_dawn",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/kiara_1_dawn",
+        "license": "CC0 1.0",
+        "sha256": "f111c387cfe4be12313357680cdca7cfade88b1066823d9ef8aecdfa4d006881",
+        "changes": "exposure x0.388, highlights rolled off, turned by -139 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "grassland-noon",
+      "title": "Grassland at noon",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "Rolling hills under large clouds.",
+      "file": "grassland-noon.exr",
+      "preview": "previews/grassland-noon.jpg",
+      "bytes": 637721,
+      "sha256": "e84df9956f07e402fbd6c608b6bb4b0b9523e3808bb7e608a7f64dc6a3e1ba19",
+      "source": {
+        "name": "clarens_midday",
+        "author": "Dimitrios Savva, Jarod Guest",
+        "url": "https://polyhaven.com/a/clarens_midday",
+        "license": "CC0 1.0",
+        "sha256": "4cf698f469b36536ec12dcd6316433e56ceee1564b0100c9494a6f2b5ce0dbe1",
+        "changes": "exposure x0.458, highlights rolled off, turned by -129 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "forest-fog",
+      "title": "Forest in fog",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "Dark trunks all around: strong flow when turning, few landmarks.",
+      "file": "forest-fog.exr",
+      "preview": "previews/forest-fog.jpg",
+      "bytes": 532589,
+      "sha256": "46a2ba5f9369dcc5e0120568d93987d4b6be686dc6e3a8c9c3f091e76622d76a",
+      "source": {
+        "name": "misty_pines",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/misty_pines",
+        "license": "CC0 1.0",
+        "sha256": "6b337731b08a938720907e6e1321ca15454b22bb9e971e9eedc7d5b28aab930a",
+        "changes": "differences in brightness between regions reduced to 80%, exposure x0.331, highlights rolled off, turned by -97 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "forest-edge",
+      "title": "Edge of a wood",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "The sun ahead, a wall of trees to the right, low bushes behind.",
+      "file": "forest-edge.exr",
+      "preview": "previews/forest-edge.jpg",
+      "bytes": 532950,
+      "sha256": "4ddef84214859b2bd256be7fcd342b5308e9ac6ab42042dadd492004bf7ca8a1",
+      "source": {
+        "name": "meadow_2",
+        "author": "Sergej Majboroda",
+        "url": "https://polyhaven.com/a/meadow_2",
+        "license": "CC0 1.0",
+        "sha256": "b8090a43ed489919372daaf4c35988fb85faf45ca61e78450ee3a6fbdea12d0a",
+        "changes": "exposure x1.63, highlights rolled off, turned by -123 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "beach",
+      "title": "Beach",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "Trees under the sun ahead, the open sea behind.",
+      "file": "beach.exr",
+      "preview": "previews/beach.jpg",
+      "bytes": 531880,
+      "sha256": "30eb4064b8f9786c62543b40e6b4a3c3bad5127e96b9515b8e2bab86e4e8773d",
+      "source": {
+        "name": "spiaggia_di_mondello",
+        "author": "Andreas Mischok",
+        "url": "https://polyhaven.com/a/spiaggia_di_mondello",
+        "license": "CC0 1.0",
+        "sha256": "009962b14725b25768ecc6cbd2e0887510b8354816da6fd7d442564cada47b54",
+        "changes": "exposure x1.74, highlights rolled off, turned by -125 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "snow",
+      "title": "Tree in the snow",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "A large bare tree ahead, more to the left, an open field to the right.",
+      "file": "snow.exr",
+      "preview": "previews/snow.jpg",
+      "bytes": 522736,
+      "sha256": "28aad0fd972d25ddcfd0f279e16bb007bc32ea495b780496135a06516993bcde",
+      "source": {
+        "name": "snowy_park_01",
+        "author": "Oliksiy Yakovlyev",
+        "url": "https://polyhaven.com/a/snowy_park_01",
+        "license": "CC0 1.0",
+        "sha256": "077dc8fa10119a889c1a862cdfd96b44f5de9577d078a3b7a18a6ffde197e251",
+        "changes": "75% of the colour of the light taken out, exposure x0.393, highlights rolled off, turned by -3 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "desert",
+      "title": "Desert",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "Rocky hills ahead and behind, an open plain to the left, a high sun.",
+      "file": "desert.exr",
+      "preview": "previews/desert.jpg",
+      "bytes": 532513,
+      "sha256": "261735c337e22d4f6f09876e83724a2baea1ed5c2d91e3a75ae03a5d75f181c7",
+      "source": {
+        "name": "goegap",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/goegap",
+        "license": "CC0 1.0",
+        "sha256": "7c037bdfa194968037a2addea593f72ad0dcafa2012a57d263b37b55272a338c",
+        "changes": "exposure x3.64, highlights rolled off, turned by -131 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "fog",
+      "title": "Fields in fog",
+      "kind": "landscape",
+      "hour": "day",
+      "note": "A level horizon and almost nothing else: hardly any direction cue.",
+      "file": "fog.exr",
+      "preview": "previews/fog.jpg",
+      "bytes": 393712,
+      "sha256": "3c5ded586736636d8aeaef85a14f0cac930ed95fcaa927192761a5cffea948e3",
+      "source": {
+        "name": "misty_farm_road",
+        "author": "Alexander Scholten",
+        "url": "https://polyhaven.com/a/misty_farm_road",
+        "license": "CC0 1.0",
+        "sha256": "18bcdb6821060a3913055be44ef4ab60118d71deda7ccb375c95d1fbd42bd97e",
+        "changes": "exposure x0.338, highlights rolled off, turned by -125 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "low-sun",
+      "title": "Low sun by a mountain",
+      "kind": "landscape",
+      "hour": "dusk",
+      "note": "Light from one side only, beside a dark mountain: one strong direction.",
+      "file": "low-sun.exr",
+      "preview": "previews/low-sun.jpg",
+      "bytes": 524677,
+      "sha256": "fdc344f0a3aad10d0770c75aebf9e3d3251bca9b341a14627f4e2f76fc7358ee",
+      "source": {
+        "name": "cape_hill",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/cape_hill",
+        "license": "CC0 1.0",
+        "sha256": "fa9df980a2aba32d5ed46a423d4f134143ffa823259fee8265fba3bb1033d4f5",
+        "changes": "exposure x1.9, highlights rolled off, turned by -127 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "four-sides",
+      "title": "Four different sides",
+      "kind": "city",
+      "hour": "day",
+      "note": "The sea ahead, a hill to the right, a hedge behind, a street to the left.",
+      "file": "four-sides.exr",
+      "preview": "previews/four-sides.jpg",
+      "bytes": 522606,
+      "sha256": "e32d5fce617e43f18ba41d3d11d8fc3b44fea635dab0a055595a17c575c8fd7e",
+      "source": {
+        "name": "cloudy_cliffside_road",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/cloudy_cliffside_road",
+        "license": "CC0 1.0",
+        "sha256": "6fe6d729c9a24ba24d0625aa33725dde4ed990d65506e734659fbd47db032fa3",
+        "changes": "2 places painted over, differences in brightness between regions reduced to 50%, exposure x0.199, highlights rolled off, turned by -7 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "city-square",
+      "title": "City square",
+      "kind": "city",
+      "hour": "day",
+      "note": "A tall tower ahead, a church to its left, long arcades behind.",
+      "file": "city-square.exr",
+      "preview": "previews/city-square.jpg",
+      "bytes": 503518,
+      "sha256": "90b8fb5a1ce659dd3249efaebe2cd69649da7eda03a331bb61f64bf2b6d4a2e5",
+      "source": {
+        "name": "piazza_san_marco",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/piazza_san_marco",
+        "license": "CC0 1.0",
+        "sha256": "4aee42003e03dd3a8965b19ed695e51d772e6dcff7f55fd54fdaf2fa2ef79649",
+        "changes": "6 places painted over, exposure x0.445, highlights rolled off, turned by -141 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "crossroads",
+      "title": "Crossroads",
+      "kind": "city",
+      "hour": "day",
+      "note": "Tall houses with four lanes between them, the sun over the one ahead.",
+      "file": "crossroads.exr",
+      "preview": "previews/crossroads.jpg",
+      "bytes": 535052,
+      "sha256": "fe59a1bde7358e505290ff844de7047b1585db18a5897e05e5bcdcf3a0cfa555",
+      "source": {
+        "name": "venetian_crossroads",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/venetian_crossroads",
+        "license": "CC0 1.0",
+        "sha256": "a3f504298ba1eac16896d4078a9acd161f0f12770df24ff8c99e33d3055a5611",
+        "changes": "5 places painted over, differences in brightness between regions reduced to 75%, exposure x2.13, highlights rolled off, turned by -120 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "night-city",
+      "title": "City at night",
+      "kind": "city",
+      "hour": "night",
+      "note": "A lit town hall ahead and street lamps all around: landmarks at night.",
+      "file": "night-city.exr",
+      "preview": "previews/night-city.jpg",
+      "bytes": 514432,
+      "sha256": "2eb2d976207ec892609066355cf95dbcca197af30bb4f3f1df4296d234847eda",
+      "source": {
+        "name": "rathaus",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/rathaus",
+        "license": "CC0 1.0",
+        "sha256": "2a7a7b7cf14177a36e0f1d714763aad71b64850eef901941cf961adb1caf2f65",
+        "changes": "differences in brightness between regions reduced to 70%, exposure x0.624, highlights rolled off, turned by -135 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "white-room",
+      "title": "Plain white room",
+      "kind": "room",
+      "hour": "day",
+      "note": "Bare white walls: the corners are the cues, besides a gallery behind.",
+      "file": "white-room.exr",
+      "preview": "previews/white-room.jpg",
+      "bytes": 494430,
+      "sha256": "a4676bfc6a98bba6efe6e857c96549a9cc13535ce5236265761378990f903862",
+      "source": {
+        "name": "squash_court",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/squash_court",
+        "license": "CC0 1.0",
+        "sha256": "e8cfa52c6eee8a555d2b63fcfecf898caba1ca2cc76375b79f0811a4ff968586",
+        "changes": "exposure x1.34, highlights rolled off, turned by -74 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "studio",
+      "title": "White and black studio",
+      "kind": "room",
+      "hour": "day",
+      "note": "White walls ahead, black ones behind: the halves differ in brightness.",
+      "file": "studio.exr",
+      "preview": "previews/studio.jpg",
+      "bytes": 342659,
+      "sha256": "21b6c906a1ac6a957688b0c68650d0e42b2df27aed3c22da2945a375cc94cb3b",
+      "source": {
+        "name": "studio_small_08",
+        "author": "Sergej Majboroda",
+        "url": "https://polyhaven.com/a/studio_small_08",
+        "license": "CC0 1.0",
+        "sha256": "94be57ef5d7f987c699bf54c993eedfac73f859ea070144c8e761b7a21e80391",
+        "changes": "1 place painted over, differences in brightness between regions reduced to 70%, exposure x2.21, highlights rolled off, turned by 30 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "hall",
+      "title": "Empty hall",
+      "kind": "room",
+      "hour": "day",
+      "note": "A bright gate ahead and rows of windows on both sides.",
+      "file": "hall.exr",
+      "preview": "previews/hall.jpg",
+      "bytes": 529487,
+      "sha256": "a407baa52dc1818ee7847779cfd7d13c98e66261fe37d67c849c1a4b03da8e41",
+      "source": {
+        "name": "small_hangar_01",
+        "author": "Sergej Majboroda",
+        "url": "https://polyhaven.com/a/small_hangar_01",
+        "license": "CC0 1.0",
+        "sha256": "8ca686ef35e9144a6974f78e9b92e3e07735447e028e8da7e3d2c016b1aac94c",
+        "changes": "differences in brightness between regions reduced to 70%, exposure x1.29, highlights rolled off, turned by -161 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "laboratory",
+      "title": "Laboratory",
+      "kind": "room",
+      "hour": "day",
+      "note": "Windows to the left, a gallery to the right: many cues close by.",
+      "file": "laboratory.exr",
+      "preview": "previews/laboratory.jpg",
+      "bytes": 520766,
+      "sha256": "032cbf77d6d220df12adfaf9c647d4e7013b93fb48950610f6fd2cd9a06388e9",
+      "source": {
+        "name": "vintage_measuring_lab",
+        "author": "Oliksiy Yakovlyev",
+        "url": "https://polyhaven.com/a/vintage_measuring_lab",
+        "license": "CC0 1.0",
+        "sha256": "27986dd85403d34f0c55b3abf07eaf4cc65161752c5195d0176cc0fb19cda244",
+        "changes": "50% of the colour of the light taken out, differences in brightness between regions reduced to 80%, exposure x1.44, highlights rolled off, turned by -181 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "colonnade",
+      "title": "Colonnade",
+      "kind": "room",
+      "hour": "day",
+      "note": "Light between columns to the right, a wall to the left, trees behind.",
+      "file": "colonnade.exr",
+      "preview": "previews/colonnade.jpg",
+      "bytes": 531309,
+      "sha256": "178be5e04923e6ec8e69a907c265dbffc431b9bfc64f5aefad8461470b9f5c77",
+      "source": {
+        "name": "pillars",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/pillars",
+        "license": "CC0 1.0",
+        "sha256": "cb49077281c86e0c621c1f00e639163d92318740df53d1e7f78193d0dbca7b77",
+        "changes": "differences in brightness between regions reduced to 75%, exposure x1.58, highlights rolled off, turned by -27 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "tunnel",
+      "title": "Tunnel",
+      "kind": "room",
+      "hour": "dusk",
+      "note": "A bright opening ahead and one behind: an axis, but hardly a direction.",
+      "file": "tunnel.exr",
+      "preview": "previews/tunnel.jpg",
+      "bytes": 518761,
+      "sha256": "8600926b648b7f39b7775fceb75ef2bf6a8fa3bc0d73f757eae27cf660a75719",
+      "source": {
+        "name": "concrete_tunnel_02",
+        "author": "Andreas Mischok",
+        "url": "https://polyhaven.com/a/concrete_tunnel_02",
+        "license": "CC0 1.0",
+        "sha256": "09e1be4297c0312c0e023b3e47f282af5cdb7ab22fba844467b80fcf3e3fee50",
+        "changes": "differences in brightness between regions reduced to 70%, exposure x1.03, highlights rolled off, turned by -125 degrees, half floats, DWAA"
+      }
+    },
+    {
+      "id": "cave",
+      "title": "Cave",
+      "kind": "room",
+      "hour": "dusk",
+      "note": "Dark rock all around with one bright opening ahead.",
+      "file": "cave.exr",
+      "preview": "previews/cave.jpg",
+      "bytes": 530536,
+      "sha256": "94953c8952f91535bcef25f4ba90b61457f19ab2b9cff4113cef7210c54e4f22",
+      "source": {
+        "name": "small_cave",
+        "author": "Andreas Mischok",
+        "url": "https://polyhaven.com/a/small_cave",
+        "license": "CC0 1.0",
+        "sha256": "76c2726b394e25fab65bd8ba2798f21fe1a743ac40a9d8d02cb6ff8e59803cbc",
+        "changes": "differences in brightness between regions reduced to 70%, exposure x1.55, highlights rolled off, turned by -130 degrees, half floats, DWAA"
+      }
+    }
+  ]
+}

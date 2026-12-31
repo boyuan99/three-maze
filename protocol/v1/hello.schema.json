@@ -42,8 +42,26 @@
           "description": "Versions of the components the client runs (renderer, physics, browser engine), for the session record. Required for role motion.",
           "$ref": "common.schema.json#/$defs/versions"
         },
+        "motion": {
+          "description": "From role motion: the code and the settings that move the agent, for the session record.",
+          "$ref": "#/$defs/motion"
+        },
+        "compiled": {
+          "description": "From role motion: what the scene compiler made of the experiment file, for the session record. Absent if the scene was not opened from one.",
+          "$ref": "#/$defs/compiled"
+        },
+        "settings": {
+          "description": "From role motion: what the operator chose for settings of the experiment before the session, by the ids of their variables, for the session record. The compiled form starts with these values. Empty if everything starts as in the file.",
+          "type": "object",
+          "propertyNames": { "$ref": "common.schema.json#/$defs/id" },
+          "additionalProperties": { "type": "number" }
+        },
         "token": {
           "description": "Reserved for plan item DPR-16a: the session token the runtime handed to the client. Runtimes before DPR-16a ignore it.",
+          "$ref": "common.schema.json#/$defs/token"
+        },
+        "operator_token": {
+          "description": "From a monitor that is to operate the session: the operator's token, which the runtime was started with. Without it, or with a wrong one, the monitor may only look on (SPEC.md section 5, C6).",
           "$ref": "common.schema.json#/$defs/token"
         }
       },
@@ -54,6 +72,98 @@
           "then": { "required": ["session", "versions"] }
         }
       ]
+    },
+    "motion": {
+      "title": "MotionProvenance",
+      "description": "What makes poses and events of the samples. The version of the physics is in versions, as rapier3d-compat.",
+      "type": "object",
+      "required": ["core", "validated", "settings", "colliders"],
+      "properties": {
+        "core": {
+          "description": "The motion core, with the mover and the task engine on it, and its number: another one as soon as the same samples give other poses or events.",
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "validated": {
+          "description": "Whether the validation of ADR-0001 covers these settings: it was run at an eye height of 3.7 only.",
+          "type": "boolean"
+        },
+        "settings": {
+          "description": "By name, with the unit as its last part: the eye height, the agent's body and the longest step.",
+          "type": "object",
+          "maxProperties": 32,
+          "propertyNames": { "$ref": "common.schema.json#/$defs/id" },
+          "additionalProperties": { "type": "number" }
+        },
+        "colliders": { "$ref": "#/$defs/colliders" }
+      },
+      "additionalProperties": false
+    },
+    "colliders": {
+      "title": "CollidersProvenance",
+      "description": "The colliders and zones that the motion worker has built.",
+      "type": "object",
+      "required": ["builder", "sha256"],
+      "properties": {
+        "builder": {
+          "description": "The program that made them of the scene, with its number.",
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "sha256": {
+          "description": "SHA-256 of the canonical JSON (RFC 8785) of an object that has the collider manifest of every world by the world's id; for a v0 maze, of its manifest.",
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      },
+      "additionalProperties": false
+    },
+    "compiled": {
+      "title": "CompiledProvenance",
+      "description": "The hashes are of canonical JSON (RFC 8785), so that they do not depend on how a file is written down (ADR-0005 F9).",
+      "type": "object",
+      "required": ["format_version", "compiler", "source_sha256", "sha256"],
+      "properties": {
+        "format_version": {
+          "description": "The version of the experiment format that the file names, for example 1.1.",
+          "$ref": "common.schema.json#/$defs/protocol_version"
+        },
+        "compiler": {
+          "description": "The scene compiler, with its number.",
+          "$ref": "common.schema.json#/$defs/text"
+        },
+        "source_sha256": {
+          "description": "Of the experiment file.",
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "sha256": {
+          "description": "Of the compiled form: worlds, looks, task and trials.",
+          "$ref": "common.schema.json#/$defs/sha256"
+        },
+        "trials": {
+          "description": "The planned trials. Absent if the experiment plans none.",
+          "$ref": "#/$defs/trials"
+        }
+      },
+      "additionalProperties": false
+    },
+    "trials": {
+      "title": "TrialsProvenance",
+      "description": "The table of planned trials. All that an experiment leaves to chance is drawn into it before the session begins (ADR-0005 F8).",
+      "type": "object",
+      "required": ["planned", "sha256"],
+      "properties": {
+        "planned": {
+          "description": "How many they are.",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "seed": {
+          "description": "The seed that they were drawn from. Absent if nothing in them is drawn and the file has none.",
+          "$ref": "common.schema.json#/$defs/count"
+        },
+        "sha256": {
+          "description": "Of the canonical JSON of the table.",
+          "$ref": "common.schema.json#/$defs/sha256"
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

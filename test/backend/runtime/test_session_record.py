@@ -20,8 +20,9 @@ from threemaze.devices.simulated import SimulatedDevice
 from threemaze.record import read_log
 from threemaze.record import session as record_module
 from threemaze.record.formats import EVENTS, FORMAT_VERSION
-from threemaze.record.session import (LOCK_FILE, SESSION_JSON, find_crashed_sessions,
-                                      lock_is_free, mark_crashed)
+from threemaze.record.session import (LOCK_FILE, SESSION_JSON, build_from_environment,
+                                      find_crashed_sessions, lock_is_free, mark_crashed)
+from threemaze.record.unknown import CRASHED, OPEN
 from threemaze.runtime import Session, SessionError, TaskSource
 from threemaze.runtime import session as runtime_module
 
@@ -116,7 +117,6 @@ def test_the_record_is_valid_at_every_stage(sim_rig_path, tmp_path):
             "start" if state == "running" else "stop"]
     assert done["recording"] == session.recording and done["recording"]["errors"] == []
     assert not (folder / LOCK_FILE).exists() and not (folder / "session.json.tmp").exists()
-    assert done["subject"] is None  # D16 open
 
 
 def test_the_rig_file_and_the_task(sim_rig_path, tmp_path):
@@ -127,8 +127,9 @@ def test_the_rig_file_and_the_task(sim_rig_path, tmp_path):
     assert rig["sha256"] == session.rig.sha256 and rig["copy"] == "rig.json"
     assert (folder / rig["copy"]).read_bytes() == sim_rig_path.read_bytes()
     assert Path(rig["source"]) == sim_rig_path.resolve()
-    assert rig["bindings"] == {"motion": "ball", "reward": "valve"}
-    assert rig["in_force"]["motion"] == {"eyeHeight": 3.7, "maxSpeed": 141}  # maxSpeed: default
+    assert rig["bindings"] == {"motion": "ball", "reward": "valve"} and rig["replaced"] == []
+    assert rig["in_force"]["motion"] == {
+        "eyeHeight": 3.7, "displayMode": "smooth", "maxSpeed": 141}  # maxSpeed: default
     assert record_of(folder)["task"] == {"kind": "declarative", "ref": "test-task"}
 
 
@@ -205,16 +206,45 @@ def test_the_render_host_comes_from_the_ready_report(sim_rig_path, tmp_path, rea
 
 def test_rig_information_and_build(sim_rig_path, tmp_path):
     session = new_session(sim_rig_path, tmp_path)
-    folder = session.arm()
     info = {"schema": "three-maze/rig-info@1", "primary_display_id": 1,
             "displays": [{"id": 1, "primary": True, "refresh_hz": 60, "scale_factor": 1}],
             "gpu": {"webgl": {"default": {"renderer": "ANGLE (NVIDIA)"}}}}
-    session.record.set_rig_info(info)
+    session.rig_info = info
+    folder = session.arm()
     session.record.set_build("rig", "ab" * 32)
     session.abort("test over")
     record = valid(record_of(folder))
     assert record["rig_info"] == info
-    assert record["build"] == {"kind": "rig", "dist_sha256": "ab" * 32}
+    assert record["build"] == {"kind": "rig", "dist_sha256": "ab" * 32, "git_commit": None}
+
+
+def test_the_build_comes_from_the_launchers_environment(sim_rig_path, tmp_path, monkeypatch):
+    # electron/main.js in rig mode (plan item REN-26) starts the backend with these two
+    monkeypatch.setenv("THREEMAZE_BUILD_KIND", "rig")
+    monkeypatch.setenv("THREEMAZE_DIST_SHA256", "9e" * 32)
+    session = new_session(sim_rig_path, tmp_path)
+    folder = session.arm()
+    assert record_of(folder)["build"] == {"kind": "rig", "dist_sha256": "9e" * 32, "git_commit": None}
+    session.abort("test over")
+    assert valid(record_of(folder))["build"] == {"kind": "rig", "dist_sha256": "9e" * 32, "git_commit": None}
+
+
+@pytest.mark.parametrize("kind, sha, expected", [
+    (None, None, (None, None)),
+    ("dev-server", None, ("dev-server", None)),
+    ("packaged", "", ("packaged", None)),
+    ("Rig", "9e" * 32, (None, "9e" * 32)),
+    ("rig\n", "9E" * 32, (None, None)),
+    ("rig", "9e" * 31, ("rig", None)),
+    ("r" * 33, "9e" * 32 + "\n", (None, None)),
+])
+def test_a_build_value_the_schema_refuses_is_logged_and_left_out(kind, sha, expected, caplog):
+    environ = {name: value for name, value in (("THREEMAZE_BUILD_KIND", kind),
+                                               ("THREEMAZE_DIST_SHA256", sha)) if value is not None}
+    build = build_from_environment(environ)
+    assert (build["kind"], build["dist_sha256"]) == expected
+    refused = sum(1 for value, kept in ((kind, expected[0]), (sha, expected[1])) if value and not kept)
+    assert len([r for r in caplog.records if "not recorded" in r.getMessage()]) == refused
 
 
 # --- who waits for the disk -----------------------------------------------------------------------
@@ -388,8 +418,10 @@ def test_a_killed_runtime_leaves_running_and_the_next_session_detects_it(sim_rig
     assert crashed["status"] == "crashed"
     assert (crashed["crash"]["detected_by"], crashed["crash"]["last_state"]) == ("ses-next",
                                                                                   "running")
-    assert {k: v for k, v in crashed.items() if k not in ("status", "crash")} == {
-        k: v for k, v in left.items() if k != "status"}  # nothing else changes
+    # Nothing else changes, but for the reason why the end of the session is not known
+    assert {k: v for k, v in crashed.items() if k not in ("status", "crash", "unknown")} == {
+        k: v for k, v in left.items() if k not in ("status", "unknown")}
+    assert left["unknown"]["recording"] == OPEN and crashed["unknown"]["recording"] == CRASHED
     assert not (folder / LOCK_FILE).exists()
     assert session.crashed_sessions == ["ses-killed"]
     assert valid(record_of(new_folder))["crashed_sessions"] == ["ses-killed"]

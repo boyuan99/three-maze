@@ -1,7 +1,7 @@
 // The collider manifest the scene compiler writes (ADR-0001 R5.5; plan item MOT-08): the
 // partitioned colliders with their sources, the zones, the builder and Rapier versions and the
-// scene's motion settings, plus its hash, which enters every session record (MOT-14). The
-// manifest's types and validator are shared with instantiate() (src/motion/manifest.ts).
+// scene's motion settings, plus its hash, which session records are to hold (plan item MOT-14). The
+// types and the validator are shared with instantiate() (src/motion/manifest.ts).
 import { MANIFEST_FORMAT, MANIFEST_VERSION, validateManifest } from '../../motion/manifest.ts'
 import type { ColliderManifest, ManifestMotion } from '../../motion/manifest.ts'
 import { canonicalJson, sha256Hex } from '../hash.ts'
@@ -12,7 +12,8 @@ import type { Partition } from './partition.ts'
  * whenever the same input gives a different manifest, so that two hashes from one builder
  * version always mean two scenes.
  */
-export const BUILDER = 'three-maze collider partitioner 1 (box subset, plan item MOT-08)'
+export const BUILDER = 'three-maze collider partitioner 2 (boxes, balls and cylinders; plan item '
+  + 'MOT-08, owner decision DEC-052)'
 
 /** Gravity of a scene that does not set one, units/s² (ADR-0001 R3). */
 export const DEFAULT_GRAVITY = -981

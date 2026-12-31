@@ -1,5 +1,5 @@
 <template>
-  <div class="scene-container">
+  <div class="scene-container" :class="{ rehearsal }">
     <canvas ref="canvas"></canvas>
 
     <div v-if="error" class="error-overlay">
@@ -8,270 +8,154 @@
         <p>{{ error }}</p>
       </div>
     </div>
-
-    <!-- Info overlay -->
-    <div class="overlay-info" v-if="!error">
-      <div class="info-panel">
-        <h3>{{ sceneName }}</h3>
-        <p>{{ sceneDescription }}</p>
-        <div v-if="clockWarnings.length" class="clock-warning">
-          <p v-for="warning in clockWarnings" :key="warning">⚠ {{ warning }}</p>
-        </div>
-        <div v-if="connected">
-          <p><strong>Backend:</strong> <span style="color: #4ade80;">● Connected</span></p>
-          <p v-if="experimentFile"><strong>Experiment:</strong> {{ experimentFile }}</p>
-          <p><strong>Experiment Status:</strong>
-            <span :style="{ color: experimentRunning ? '#4ade80' : '#ff6b6b' }">
-              {{ experimentRunning ? '● Running' : '○ Not Running' }}
-            </span>
-          </p>
-          <p><strong>Serial Port:</strong>
-            <span :style="{ color: serialConnected ? '#4ade80' : '#ff6b6b' }">
-              {{ serialConnected ? '● Connected' : '○ Disconnected' }}
-            </span>
-            <span v-if="serialPort"> ({{ serialPort }})</span>
-          </p>
-          <p><strong>Data Rate:</strong> {{ dataRate.toFixed(1) }} Hz</p>
-          <p><strong>Position:</strong></p>
-          <ul style="margin-left: 20px; font-size: 0.9em;">
-            <li>X: {{ position.x.toFixed(2) }} m</li>
-            <li>Y: {{ position.y.toFixed(2) }} m</li>
-            <li>θ: {{ (position.theta * 180 / Math.PI).toFixed(1) }}°</li>
-          </ul>
-          <p v-if="lastSerialData"><strong>Last Data:</strong></p>
-          <ul v-if="lastSerialData" style="margin-left: 20px; font-size: 0.9em;">
-            <li>dx: {{ lastSerialData.x }}</li>
-            <li>dy: {{ lastSerialData.y }}</li>
-            <li>dθ: {{ lastSerialData.theta }}</li>
-          </ul>
-        </div>
-        <div v-else>
-          <p style="color: #ff6b6b;">⚠ Not connected to backend</p>
-        </div>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, shallowRef } from 'vue'
+// The stimulus window of a Python experiment: the maze as the animal sees it, and nothing else. Only an error is
+// written over it: why no session begins, or what the backend could not do during one. This stays there, though the
+// session may go on. What the operator wants to know of a running session, the control window gets from the backend.
+//
+// The backend can black out the window: its message `display` with { blank: true } counts from the next frame on,
+// { blank: false } shows the maze again. Its answer to the window's `connect`, `connected`, has the same field, for a
+// window that opens while the stimulus is blanked. The window is black until that answer is there. In a black
+// window all else goes on: the physics, the positions sent to the backend and the check of the frame clock.
+//
+// The maze is built and drawn by src/console/mazeScene.ts, as everywhere in the control window, and the animal's body
+// moves by src/console/body.ts.
+//
+// Comments and documents that cite lines of this file mean the file at commit 4310070
+import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
-import { useScenesStore } from '@/stores/scenes'
-import * as THREE from 'three'
-import { FixedFollowCam } from '@/utils/FixedFollowCam.js'
-import RAPIER from '@dimforge/rapier3d-compat'
-import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader'
+import { createV0Renderer, placeV0Camera } from '@/compat/v0/index.ts'
+import { createBody } from '@/console/body.ts'
+import { attachDrive } from '@/console/drive.js'
+import { loadMaze } from '@/console/mazeScene.ts'
+import { createMouseLook } from '@/rehearsal/mouseLook.ts'
 import { MinimalBackendClient } from '@/services/MinimalBackendClient'
-import { resolveAssetPath } from '@/utils/resolveAssetPath.js'
 import { FrameClockMonitor } from '@/utils/frameClock.js'
 
 const route = useRoute()
-const scenesStore = useScenesStore()
 const canvas = ref(null)
 const error = ref(null)
-const isActive = ref(true)
 const experimentFile = ref(null)
-const sceneName = ref('Python Custom Scene')
-const sceneDescription = ref('Custom scene with Python backend')
+// A rehearsal is the same experiment without ball and valve (backend/src/rehearsal.py): keys and mouse move the animal
+// here. The main process puts it into the address (electron/sceneWindows.cjs, open-scene)
+const rehearsal = 'rehearsal' in route.query
+let settings = null  // with which the experiment is to begin, { NAME: value }; without any, with those of its file
+let rig = null  // what is chosen for this computer in the place of its port, its folder and its output (electron/rigChoice.cjs)
+let animal = null  // what was said of it before the start, for the backend; null if nobody has
+let isActive = true
 
-// Physics constants
-const PLAYER_RADIUS = 0.5
+let maze = null
+let renderer = null
+let body = null
+let theta = 0 // the animal's heading
 
-// Scene state
-const state = shallowRef({
-  scene: null,
-  camera: null,
-  renderer: null,
-  world: null,
-  playerBody: null,
-  fixedCam: null,
-  sceneObjects: []
-})
-
-// Backend connection
 const backendClient = new MinimalBackendClient()
-const connected = ref(false)
-const experimentRunning = ref(false)
-const serialConnected = ref(false)
-const serialPort = ref(null)
-const dataRate = ref(0)
-const lastSerialData = ref(null)
 
-// Track position
-const position = ref({
-  x: 0,
-  y: 0,
-  theta: 0
-})
+// Whether the backend runs the experiment of this window. Only then are samples answered: a window that was refused gets
+// those of the experiment that runs, and with a second answer to each its trials would count twice
+let isRegistered = false
 
-// Serial data buffer
-const serialData = ref(null)
+// Whether the window is black. null, black too, until the backend has said which
+let blank = null
 
-// Backend position confirmation
-const pendingBackendPosition = ref(null)
+let serialData = null  // the newest sample, until a frame takes it
+let lastSeq  // its number
+let pendingSerialData = null  // the sample that a frame has taken, until it is answered
+let resetTo = null  // where the backend puts the animal next
 
-// Event-driven position update: send position after processing serial data
-let pendingSerialData = null  // Holds serial data until position is sent
+// Only in a rehearsal, once the backend has said that it is one: what draws the heading that the mouse wants, ahead of the ball
+// (src/rehearsal/mouseLook.ts), and the heading that the backend has said last. Of that nothing is lost, although a frame takes the
+// newest sample only
+let look = null
+let heading = null
+
+// The window is black until the backend answers. After this long without an answer it says why
+const SILENT_BACKEND_MS = 5000
 
 // Experiment registration opens the serial port and waits for the firmware, so allow longer than the default
 const EXPERIMENT_REGISTER_TIMEOUT_MS = 30000
 
+let stopDriving = null  // in a rehearsal, ends what keys and mouse do
+
 // Frame-clock self-check: the VR gain depends on the frame rate (see utils/frameClock.js)
 const frameClock = new FrameClockMonitor()
 let windowDisplay = null             // display the scene window is on (refresh rate, primary flag)
-let lastClockKinds = null            // warning kinds currently shown in the info panel
-const clockWarnings = ref([])
+let lastClockKinds = null            // warning kinds last written to the console
 
-const POSITION_RESET_THRESHOLD = 0.5  // 0.5m difference triggers reset
+let isPictureLost = false  // as the backend knows it
 
 // Animation loop
 function animate(tRaf) {
-  if (!isActive.value) return
+  if (!isActive) return
 
   requestAnimationFrame(animate)
   const clockReport = frameClock.addFrame(tRaf, windowDisplay)
   if (clockReport) reportFrameClock(clockReport)
 
-  const { scene, camera, renderer, world, playerBody, fixedCam } = state.value
-
-  if (!scene || !camera || !renderer || !world || !playerBody) return
-
-  // === 1. Handle serial data from Python backend ===
-  // Backend sends pre-calculated world velocity using REALTIME theta (no lag)
-  // Backend accumulates theta locally before calculating, avoiding the 50ms lag issue
-  // Data format: {velocity: {x, y, z}, deltaTheta, seq, ...}
-  if (serialData.value) {
-    try {
-      const data = serialData.value
-
-      // Apply velocity directly (backend calculated world coordinates using realtime theta)
-      if (data.velocity) {
-        const vel = data.velocity
-        playerBody.setLinvel({
-          x: vel.x || 0,
-          y: (vel.y !== null && vel.y !== undefined) ? vel.y : playerBody.linvel().y,
-          z: vel.z || 0
-        }, true)
-      }
-
-      // Apply rotation increment
-      if (data.deltaTheta !== undefined) {
-        position.value.theta += data.deltaTheta
-        playerBody.setRotation({
-          x: 0,
-          y: position.value.theta,
-          z: 0
-        }, true)
-      }
-
-      // EVENT-DRIVEN: Mark that we need to send position update after physics step
-      pendingSerialData = data
-      serialData.value = null
-    } catch (err) {
-      console.error('Error processing serial data:', err)
-    }
+  // === 1. The newest sample ===
+  // Its velocity is one in the maze: the backend has worked it out with the heading that the sample leads to
+  if (serialData) {
+    const data = serialData
+    serialData = null
+    if (data.velocity) body.run(data.velocity)
+    theta += data.deltaTheta ?? 0
+    pendingSerialData = data
   }
 
-  // === 2. Handle backend position confirmation (for resets) ===
-  if (pendingBackendPosition.value) {
-    const backend = pendingBackendPosition.value
-    
-    // Check if this is a reset command (action === 'set')
-    if (backend.action === 'set') {
-      // Reset command: teleport player to specified position
-      playerBody.setTranslation({
-        x: backend.x,
-        y: backend.y,
-        z: backend.z
-      }, true)
+  // === 2. A reset by the backend ===
+  if (resetTo) {
+    body.put(resetTo)
+    theta = resetTo.theta
+    resetTo = null
+    // No answer to a sample from before the reset: its position could end another trial
+    pendingSerialData = null
+  }
+  if (look) theta = heading ?? theta
 
-      // Clear velocity
-      playerBody.setLinvel({ x: 0, y: 0, z: 0 }, true)
+  // === 3. The body moves, and the eye with it ===
+  body.step()
+  const { x, y, z } = body.place
+  placeV0Camera(maze.rig, { x, y, z }, look ? look.heading({ yaw: theta, seq: lastSeq }) : theta)
 
-      position.value.theta = backend.theta
-      playerBody.setRotation({
-        x: 0,
-        y: backend.theta,
-        z: 0
-      }, true)
-
-      // Update camera immediately
-      if (fixedCam) {
-        fixedCam.update({
-          position: new THREE.Vector3(
-            backend.x,
-            backend.y + 1.6,
-            backend.z
-          ),
-          rotation: backend.theta
-        })
-      }
-      
-      console.log('Player reset to:', backend.x, backend.y, backend.z)
-
-      // Clear any pending serial data to prevent stale position updates
-      // This fixes the race condition where old position data triggers false trial ends
-      pendingSerialData = null
-    }
-    // action === 'update' means normal confirmation, no action needed
-
-    pendingBackendPosition.value = null
+  // === 4. The answer: where the sample has led the animal ===
+  if (pendingSerialData && isRegistered && backendClient.connected) {
+    backendClient.send('position_update', { seq: pendingSerialData.seq, x, y, z, theta })
+    pendingSerialData = null
   }
 
-  // === 3. Step physics world ===
-  world.step()
-
-  // === 4. Update position tracking from physics ===
-  const bodyPosition = playerBody.translation()
-
-  position.value.x = bodyPosition.x
-  position.value.y = bodyPosition.z  // Three.js Z is our game Y
-
-  // === 5. Update camera to follow player ===
-  if (fixedCam) {
-    fixedCam.update({
-      position: new THREE.Vector3(
-        bodyPosition.x,
-        bodyPosition.y + 1.6,  // Eye height
-        bodyPosition.z
-      ),
-      rotation: position.value.theta
-    })
+  // === 5. The picture ===
+  renderer.render(maze.scene, maze.camera)
+  // Blanked: black over the finished picture. The maze is drawn all the same, so that a frame costs what it always
+  // does: the frame clock's reports stay true, and the first picture shown waits for no shader and no texture
+  if (blank !== false) {
+    renderer.setClearColor(0x000000) // each time: in a maze with a sky the shadows leave white as the clear colour
+    renderer.clear()
   }
 
-  // === 6. EVENT-DRIVEN: Send position update after processing serial data ===
-  // Only send when we have new serial data that was just processed
-  if (pendingSerialData && backendClient && backendClient.connected) {
-    const posUpdate = {
-      seq: pendingSerialData.seq,  // Include sequence number for matching
-      x: bodyPosition.x,
-      y: bodyPosition.y,  // Height
-      z: bodyPosition.z,  // Forward/backward
-      theta: position.value.theta
-    }
-
-    backendClient.send('position_update', posUpdate)
-    pendingSerialData = null  // Clear after sending
+  // Without its graphics context the window is black, while positions, trials and water go on: the operator has to hear of it
+  const isLost = renderer.getContext().isContextLost()
+  if (isLost !== isPictureLost && backendClient.connected) {
+    backendClient.send('renderer_status', { picture: isLost ? 'lost' : 'shown' })
+    isPictureLost = isLost
   }
-
-  // === 7. Render ===
-  renderer.render(scene, camera)
 }
 
-// Show frame-clock warnings and send every window's numbers to the backend, which keeps them
+// Log frame-clock warnings and send every window's numbers to the backend, which keeps them
 // with the session data
 function reportFrameClock(report) {
   const kinds = report.warnings.map(warning => warning.kind)
   const texts = report.warnings.map(warning => warning.text)
 
-  // Update the panel only when the set of warnings changes, so its text does not flicker
+  // Only when the set of warnings changes
   if (kinds.join(',') !== lastClockKinds) {
     lastClockKinds = kinds.join(',')
-    clockWarnings.value = texts
     texts.forEach(text => console.warn('[Frame clock]', text))
   }
 
-  if (!backendClient.connected) return
+  if (!isRegistered || !backendClient.connected) return
   try {
     backendClient.send('renderer_status', {
       level: kinds.length ? 'warning' : 'info',
@@ -295,214 +179,37 @@ function reportFrameClock(report) {
   }
 }
 
-// Handle incoming serial data from Python backend
 function handleSerialData(data) {
-  serialData.value = data
-  lastSerialData.value = data
-
-  if (!serialConnected.value) {
-    serialConnected.value = true
+  // Every experiment numbers its samples from 1, and the window hears its own from the first one on: this is one of the
+  // experiment that has run until now, whose window is gone
+  if (!isRegistered && lastSeq === undefined && data.seq > 1) return
+  // And this one is of the next experiment, in another window
+  if (isRegistered && data.seq <= lastSeq) {
+    isRegistered = false
+    backendClient.off('serial_data', handleSerialData)
+    return
   }
+  lastSeq = data.seq
+  serialData = data
+  if (!look) return
+  heading = data.heading
+  look.heard({ seq: data.seq, turned: 0, rolled: data.look, gain: data.held ? 0 : 1 })
 }
 
-// Handle experiment state updates (for status display only, NOT for motion control)
-// Motion is controlled exclusively by serial_data events
-function handleExperimentState(stateData) {
-  // Update display position (for info panel only)
-  if (stateData.player?.position) {
-    position.value.x = stateData.player.position[0]
-    position.value.y = stateData.player.position[1]
-    position.value.theta = stateData.player.position[3]
-  }
-
-  // Update experiment status
-  if (stateData.state === 'running') {
-    experimentRunning.value = true
-  } else if (stateData.state === 'stopped') {
-    experimentRunning.value = false
-  }
-
-  // Update serial port info
-  if (stateData.serial_port) {
-    serialPort.value = stateData.serial_port
-  }
-
-  if (stateData.serial_connected !== undefined) {
-    serialConnected.value = stateData.serial_connected
-  }
-
-  if (stateData.serial_data_rate !== undefined) {
-    dataRate.value = stateData.serial_data_rate
-  }
+function handlePositionConfirm(data) {
+  if (data.action !== 'set') return
+  resetTo = data
+  heading = data.theta
 }
 
 function onWindowResize() {
-  const { camera, renderer } = state.value
-  if (!camera || !renderer) return
-
-  camera.aspect = window.innerWidth / window.innerHeight
-  camera.updateProjectionMatrix()
+  maze.camera.aspect = window.innerWidth / window.innerHeight
+  maze.camera.updateProjectionMatrix()
   renderer.setSize(window.innerWidth, window.innerHeight)
-}
-
-// Create scene geometry from config
-async function createSceneFromConfig(scene, sceneConfig) {
-  const textureLoader = new THREE.TextureLoader()
-
-  console.log('Creating scene from config, object count:', sceneConfig.objects?.length || 0)
-
-  // Process objects from config
-  if (sceneConfig.objects) {
-    for (const objConfig of sceneConfig.objects) {
-      console.log('Creating object:', objConfig.name, 'type:', objConfig.geometry.type)
-      let geometry
-
-      // Create geometry based on type
-      switch (objConfig.geometry.type) {
-        case 'box':
-          geometry = new THREE.BoxGeometry(
-            objConfig.geometry.width || 1,
-            objConfig.geometry.height || 1,
-            objConfig.geometry.depth || 1
-          )
-          break
-        case 'sphere':
-          geometry = new THREE.SphereGeometry(
-            objConfig.geometry.radius || 1,
-            objConfig.geometry.segments || 32
-          )
-          break
-        case 'cylinder':
-          geometry = new THREE.CylinderGeometry(
-            objConfig.geometry.radiusTop || 1,
-            objConfig.geometry.radiusBottom || 1,
-            objConfig.geometry.height || 1
-          )
-          break
-        default:
-          console.warn(`Unsupported geometry type: ${objConfig.geometry.type}`)
-          continue
-      }
-
-      // Create material
-      const material = new THREE.MeshStandardMaterial({
-        color: objConfig.material?.color || 0xffffff,
-        metalness: objConfig.material?.metalness || 0,
-        roughness: objConfig.material?.roughness || 1
-      })
-
-      // Load texture if specified
-      if (objConfig.material?.map) {
-        try {
-          const resolvedPath = resolveAssetPath(objConfig.material.map, sceneConfig._basePath)
-
-          console.log('Loading texture:', resolvedPath)
-
-          const texture = await new Promise((resolve, reject) => {
-            textureLoader.load(
-              resolvedPath,
-              resolve,
-              undefined,
-              reject
-            )
-          })
-
-          if (objConfig.material.repeat) {
-            texture.wrapS = THREE.RepeatWrapping
-            texture.wrapT = THREE.RepeatWrapping
-            texture.repeat.set(
-              objConfig.material.repeat.x,
-              objConfig.material.repeat.y
-            )
-          }
-
-          material.map = texture
-          material.needsUpdate = true
-          console.log('Texture loaded successfully')
-        } catch (error) {
-          console.warn(`Failed to load texture: ${objConfig.material.map}, using flat color instead`, error.message)
-          // Continue with flat color material
-        }
-      }
-
-      // Create mesh
-      const mesh = new THREE.Mesh(geometry, material)
-      mesh.position.set(
-        objConfig.position?.x || 0,
-        objConfig.position?.y || 0,
-        objConfig.position?.z || 0
-      )
-      mesh.rotation.set(
-        objConfig.rotation?.x || 0,
-        objConfig.rotation?.y || 0,
-        objConfig.rotation?.z || 0
-      )
-      mesh.castShadow = objConfig.castShadow || false
-      mesh.receiveShadow = objConfig.receiveShadow || false
-
-      scene.add(mesh)
-      state.value.sceneObjects.push(mesh)
-      console.log('Object created and added to scene:', objConfig.name)
-    }
-  }
-
-  console.log('Scene creation complete, total objects:', state.value.sceneObjects.length)
-}
-
-// Create physics colliders from scene objects
-function createPhysicsFromConfig(world, sceneConfig) {
-  if (!sceneConfig.objects) return
-
-  for (const objConfig of sceneConfig.objects) {
-    // Only create colliders for physics-enabled objects
-    if (!objConfig.physics?.enabled) continue
-
-    const bodyDesc = objConfig.physics.type === 'dynamic'
-      ? RAPIER.RigidBodyDesc.dynamic()
-      : RAPIER.RigidBodyDesc.fixed()
-
-    bodyDesc.setTranslation(
-      objConfig.position?.x || 0,
-      objConfig.position?.y || 0,
-      objConfig.position?.z || 0
-    )
-
-    const body = world.createRigidBody(bodyDesc)
-
-    // Create collider based on geometry
-    let colliderDesc
-    switch (objConfig.geometry.type) {
-      case 'box':
-        colliderDesc = RAPIER.ColliderDesc.cuboid(
-          (objConfig.geometry.width || 1) / 2,
-          (objConfig.geometry.height || 1) / 2,
-          (objConfig.geometry.depth || 1) / 2
-        )
-        break
-      case 'sphere':
-        colliderDesc = RAPIER.ColliderDesc.ball(objConfig.geometry.radius || 1)
-        break
-      case 'cylinder':
-        colliderDesc = RAPIER.ColliderDesc.cylinder(
-          (objConfig.geometry.height || 1) / 2,
-          objConfig.geometry.radiusTop || 1
-        )
-        break
-      default:
-        continue
-    }
-
-    if (colliderDesc) {
-      colliderDesc.setRestitution(objConfig.physics.restitution || 0)
-      colliderDesc.setFriction(objConfig.physics.friction || 0.5)
-      world.createCollider(colliderDesc, body)
-    }
-  }
 }
 
 onMounted(async () => {
   console.log('========== PythonCustomScene: Component mounting ==========')
-  console.log('Initial position state:', position.value)
 
   if (!canvas.value) return
 
@@ -513,22 +220,15 @@ onMounted(async () => {
     console.log('PythonCustomScene: Scene ID:', sceneId)
 
     if (window.electron) {
-      await new Promise(resolve => setTimeout(resolve, 500))
       const data = await window.electron.getSceneConfig()
-      console.log('PythonCustomScene: Received data:', data)
+      console.log('PythonCustomScene: Received data for:', data?.sceneName)  // and not all of it: no log has anything of the animal
 
       if (data && data.config) {
         sceneConfig = data.config
         experimentFile.value = data.experimentFile
-        sceneName.value = sceneConfig.name || 'Python Custom Scene'
-        sceneDescription.value = sceneConfig.description || 'Custom scene with Python backend'
-      }
-    } else {
-      const scene = scenesStore.getSceneById(sceneId)
-      sceneConfig = scene?.config
-      const storedFile = sessionStorage.getItem(`experimentFile_${sceneId}`)
-      if (storedFile) {
-        experimentFile.value = storedFile
+        settings = data.settings
+        rig = data.rig
+        animal = data.animal
       }
     }
 
@@ -536,140 +236,13 @@ onMounted(async () => {
       error.value = 'Scene configuration not found'
       return
     }
+    console.log('PythonCustomScene: Scene:', sceneConfig.name, '-', sceneConfig.description)
 
-    // Initialize RAPIER physics
-    await RAPIER.init()
-
-    // Create scene
-    const scene = new THREE.Scene()
-
-    // Load background if specified
-    if (sceneConfig.skybox) {
-      try {
-        const exrLoader = new EXRLoader()
-        const skyboxPath = resolveAssetPath(sceneConfig.skybox, sceneConfig._basePath)
-
-        console.log('Loading skybox from:', skyboxPath)
-        const texture = await new Promise(resolve =>
-          exrLoader.load(skyboxPath, resolve)
-        )
-        texture.mapping = THREE.EquirectangularReflectionMapping
-        scene.background = texture
-        scene.environment = texture
-        console.log('Skybox loaded successfully')
-      } catch (err) {
-        console.warn('Failed to load skybox, continuing without background:', err.message)
-        // Continue without skybox - not a critical error
-      }
-    }
-
-    // Setup camera
-    const camera = new THREE.PerspectiveCamera(
-      sceneConfig.camera?.fov || 75,
-      window.innerWidth / window.innerHeight,
-      0.1,
-      1000
-    )
-    // Start camera at player eye level (1.6m high), looking forward
-    camera.position.set(0, 1.6, 0)
-
-    // Setup renderer
-    const renderer = new THREE.WebGLRenderer({
-      canvas: canvas.value,
-      antialias: true,
-      toneMapping: THREE.ACESFilmicToneMapping,
-      toneMappingExposure: 1.0
-    })
-    renderer.setSize(window.innerWidth, window.innerHeight)
-    renderer.shadowMap.enabled = true
-    renderer.physicallyCorrectLights = true
-
-    // Add lights from config or defaults
-    const lights = sceneConfig.lights || [
-      { type: 'ambient', color: 0xffffff, intensity: 0.5 },
-      { type: 'directional', color: 0xffffff, intensity: 1, position: { x: 5, y: 5, z: 5 }, castShadow: true }
-    ]
-
-    for (const lightConfig of lights) {
-      let light
-      switch (lightConfig.type) {
-        case 'ambient':
-          light = new THREE.AmbientLight(lightConfig.color, lightConfig.intensity)
-          scene.add(light)
-          break
-        case 'directional':
-          light = new THREE.DirectionalLight(lightConfig.color, lightConfig.intensity)
-          if (lightConfig.position) {
-            light.position.set(lightConfig.position.x, lightConfig.position.y, lightConfig.position.z)
-          }
-          light.castShadow = lightConfig.castShadow || false
-          scene.add(light)
-          break
-        case 'point':
-          light = new THREE.PointLight(lightConfig.color, lightConfig.intensity, 50, 2)
-          if (lightConfig.position) {
-            light.position.set(lightConfig.position.x, lightConfig.position.y, lightConfig.position.z)
-          }
-          light.castShadow = lightConfig.castShadow || false
-          scene.add(light)
-          break
-      }
-    }
-
-    // Create scene geometry from config
-    await createSceneFromConfig(scene, sceneConfig)
-
-    // Create physics world
-    const world = new RAPIER.World({ x: 0, y: -500, z: 0 })
-
-    // Create physics colliders from config
-    createPhysicsFromConfig(world, sceneConfig)
-
-    // Create player physics body
-    const playerBodyDesc = RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(0, PLAYER_RADIUS, 0)
-      .setLinearDamping(0)
-      .setAngularDamping(0)
-
-    const playerRigidBody = world.createRigidBody(playerBodyDesc)
-    world.createCollider(
-      RAPIER.ColliderDesc.ball(PLAYER_RADIUS)
-        .setRestitution(0)
-        .setFriction(0),
-      playerRigidBody
-    )
-
-    // Create FixedFollowCam
-    const fixedCam = new FixedFollowCam(scene, camera, renderer, {
-      disableMouseControl: true
-    })
-
-    // Store references
-    state.value = {
-      scene,
-      camera,
-      renderer,
-      world,
-      playerBody: playerRigidBody,
-      fixedCam,
-      sceneObjects: state.value.sceneObjects
-    }
-
-    // Set initial camera position and orientation using FixedFollowCam
-    const initialPlayerPos = playerRigidBody.translation()
-    fixedCam.update({
-      position: new THREE.Vector3(
-        initialPlayerPos.x,
-        initialPlayerPos.y + 1.6, // Eye height above player
-        initialPlayerPos.z
-      ),
-      rotation: 0 // Looking forward (along -Z axis)
-    })
-    console.log('Camera position:', camera.position)
-    console.log('Scene children count:', scene.children.length)
-
-    // Add window resize handler
-    window.addEventListener('resize', onWindowResize)
+    maze = await loadMaze(sceneConfig, window.innerWidth / window.innerHeight)
+    const sky = maze.missing.find(({ kind }) => kind === 'skybox')
+    // No session without it: the sky is part of the stimulus, and it lights the maze
+    if (sky) throw new Error(`The image of the sky, ${sky.path}, cannot be loaded: ${sky.why}`)
+    for (const line of maze.diagnostics) console.warn(line)  // an image that is missing, or a shape that there is not
 
     // Display info for the frame-clock check (not available outside Electron)
     try {
@@ -678,48 +251,51 @@ onMounted(async () => {
       console.warn('Could not query the display info:', err)
     }
 
+    body = await createBody(sceneConfig)
+    if (!isActive) return body.free()  // the page was left meanwhile, and its canvas is gone
+    renderer = createV0Renderer({ canvas: canvas.value, width: window.innerWidth, height: window.innerHeight })
+
+    window.addEventListener('resize', onWindowResize)
+    onWindowResize()  // the size can have changed while the maze was loading
+
     // Start animation loop
     animate()
     console.log('PythonCustomScene: Animation loop started')
 
-    // Connect to Python backend
+    // Connect to Python backend. One that hangs takes the connection without a word, and may still answer later
     try {
-      await backendClient.connect()
-      connected.value = true
+      const silence = setTimeout(() => { error.value = 'The Python backend does not answer' }, SILENT_BACKEND_MS)
+      await backendClient.connect().finally(() => clearTimeout(silence))
+      error.value = null
       console.log('PythonCustomScene: Connected to backend')
 
       // Set up event listeners
       backendClient.on('serial_data', handleSerialData)
-      backendClient.on('experiment_state', handleExperimentState)
-      backendClient.on('position_confirm', (data) => {
-        // Backend confirms position (or sends reset position)
-        pendingBackendPosition.value = data
-      })
+      backendClient.on('position_confirm', handlePositionConfirm)
+      backendClient.on('connected', (data) => { blank ??= data.blank === true })  // `display` may be there first
+      backendClient.on('display', (data) => { blank = data.blank === true })
       backendClient.on('error', (data) => {
         console.error('[ERROR] Backend error:', data)
         error.value = `Backend error: ${data.message || JSON.stringify(data)}`
-      })
-      backendClient.on('experiment_started', (data) => {
-        if (data.serial_port) {
-          serialPort.value = data.serial_port
-        }
-        if (data.serial_connected !== undefined) {
-          serialConnected.value = data.serial_connected
-        }
       })
 
       // Register (load) experiment if specified. Wait for the reply: if loading fails
       // (missing file, busy serial port, missing data folder...) the session must not look like it is running
       if (experimentFile.value) {
+        if (rehearsal) document.title = `Rehearsal: ${experimentFile.value}`  // in the task bar too
+        let begun
         try {
-          await backendClient.request('experiment_register', {
+          begun = await backendClient.request('experiment_register', {
             filename: experimentFile.value,
-            config: {}
+            // The backend refuses what is not allowed
+            config: { ...(Object.keys(settings ?? {}).length > 0 && { settings }), ...(rig && { rig }), ...(animal && { animal }) },
+            rehearsal
           }, EXPERIMENT_REGISTER_TIMEOUT_MS)
-          experimentRunning.value = true
         } catch (err) {
           console.error('[ERROR] Failed to register experiment:', err.message)
           error.value = `Failed to load experiment: ${err.message}`
+          // A window without an experiment moves nobody
+          backendClient.off('serial_data', handleSerialData)
           if (err.code === 'TIMEOUT') {
             // The backend may still finish loading the experiment and start it behind the error
             // message: stop it as soon as the late reply arrives (it comes as a plain event)
@@ -736,6 +312,21 @@ onMounted(async () => {
           }
           return
         }
+        if (rehearsal) {
+          if (!begun.state?.rehearsal) {
+            // The backend of an older three-maze, which knows no rehearsals: the valve can open in what has begun
+            backendClient.off('serial_data', handleSerialData)
+            backendClient.send('experiment_stop', {})
+            error.value = 'Failed to load experiment: This backend cannot rehearse, and has begun a session. It was ' +
+              'stopped. Another three-maze may be open: close that one'
+            return
+          }
+          look = createMouseLook()
+          const send = (data) => { if (backendClient.connected) backendClient.send('drive', data) }
+          stopDriving = attachDrive(window, send, { mouse: canvas.value, look })
+        }
+        isRegistered = true
+        window.electron?.sessionBegan?.()
       }
 
       // Start experiment (just notification, actual start happens in register)
@@ -751,61 +342,21 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(async () => {
-  isActive.value = false
+onUnmounted(() => {
+  isActive = false
 
   window.removeEventListener('resize', onWindowResize)
+  stopDriving?.()
 
-  // Disconnect backend with proper cleanup
-  if (backendClient && backendClient.connected) {
-    try {
-      // Send unregister first for proper cleanup
-      if (experimentRunning.value) {
-        await backendClient.send('experiment_unregister', {})
-      }
-
-      // Then send stop
-      await backendClient.send('experiment_stop', {})
-
-      // Disconnect
-      backendClient.disconnect()
-    } catch (err) {
-      console.error('[ERROR] Error during cleanup:', err)
-    }
+  if (backendClient.connected) {
+    // Its own experiment only: another window's may be running
+    if (isRegistered) backendClient.send('experiment_unregister', {})
+    backendClient.disconnect()
   }
-
-  // Reset all state
-  position.value = { x: 0, y: 0, theta: 0 }
-  serialData.value = null
-  experimentRunning.value = false
-
-  const currentState = state.value
-  if (!currentState) return
-
-  const { scene, renderer, world, sceneObjects } = currentState
-
-  // Clean up scene
-  if (scene) {
-    scene.traverse(object => {
-      if (object.geometry) object.geometry.dispose()
-      if (object.material) {
-        if (Array.isArray(object.material)) {
-          object.material.forEach(mat => mat.dispose())
-        } else {
-          object.material.dispose()
-        }
-      }
-    })
-  }
-
-  // Clean up renderer
   if (renderer) {
     renderer.dispose()
-  }
-
-  // Clean up physics world
-  if (world) {
-    world.free()
+    renderer.forceContextLoss()
+    body.free()
   }
 })
 </script>
@@ -816,6 +367,13 @@ onUnmounted(async () => {
   height: 100vh;
   position: relative;
   overflow: hidden;
+  background: black;
+  cursor: none;
+}
+
+/* In a rehearsal a person moves the animal and needs the pointer. While the page holds it, the browser hides it */
+.scene-container.rehearsal {
+  cursor: default;
 }
 
 canvas {
@@ -834,6 +392,7 @@ canvas {
   justify-content: center;
   align-items: center;
   z-index: 1000;
+  cursor: default;
 }
 
 .error-content {
@@ -842,43 +401,5 @@ canvas {
   border-radius: 8px;
   color: white;
   text-align: center;
-}
-
-.overlay-info {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  z-index: 100;
-}
-
-.clock-warning p {
-  color: #facc15;
-  font-size: 0.85em;
-}
-
-.info-panel {
-  background: rgba(0, 0, 0, 0.7);
-  padding: 20px;
-  border-radius: 8px;
-  color: white;
-  min-width: 250px;
-}
-
-.info-panel h3 {
-  margin: 0 0 10px 0;
-  text-align: center;
-}
-
-.info-panel p {
-  margin: 5px 0;
-}
-
-.info-panel ul {
-  margin: 0;
-  padding-left: 20px;
-}
-
-.info-panel li {
-  margin: 5px 0;
 }
 </style>

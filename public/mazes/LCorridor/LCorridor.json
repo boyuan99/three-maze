@@ -1,0 +1,27 @@
+{
+  "name": "L corridor",
+  "description": "Two arms at a right angle, 20 cm wide: a pillar in the first, the reward at the end of the second",
+  "camera": { "fov": 75, "position": { "x": 0, "y": 1.6, "z": 0 } },
+  "lights": [{ "type": "ambient", "color": "#ffffff", "intensity": 2 },
+    { "type": "directional", "color": "#ffffff", "intensity": 2, "position": { "x": 30, "y": 60, "z": 20 } }],
+  "objects": [
+    { "name": "firstFloor", "geometry": { "type": "box", "width": 26, "height": 1, "depth": 96 }, "position": { "x": 0, "y": -0.5, "z": -35 },
+      "material": { "map": "assets/checks.png", "repeat": { "x": 2.6, "y": 9.6 } }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "secondFloor", "geometry": { "type": "box", "width": 60, "height": 1, "depth": 26 }, "position": { "x": 43, "y": -0.5, "z": -70 },
+      "material": { "color": "#3060c0" }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "wallBehindStart", "geometry": { "type": "box", "width": 26, "height": 11, "depth": 3 }, "position": { "x": 0, "y": 4.5, "z": 11.5 },
+      "material": { "color": "#c0c0c0" }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "leftWall", "geometry": { "type": "box", "width": 3, "height": 11, "depth": 90 }, "position": { "x": -11.5, "y": 4.5, "z": -35 },
+      "material": { "color": "#c0c0c0" }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "rightWall", "geometry": { "type": "box", "width": 3, "height": 11, "depth": 70 }, "position": { "x": 11.5, "y": 4.5, "z": -25 },
+      "material": { "color": "#c0c0c0" }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "farWall", "geometry": { "type": "box", "width": 86, "height": 11, "depth": 3 }, "position": { "x": 30, "y": 4.5, "z": -81.5 },
+      "material": { "color": "#c0c0c0" }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "innerWall", "geometry": { "type": "box", "width": 60, "height": 11, "depth": 3 }, "position": { "x": 43, "y": 4.5, "z": -58.5 },
+      "material": { "color": "#c0c0c0" }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "endWall", "geometry": { "type": "box", "width": 3, "height": 11, "depth": 20 }, "position": { "x": 71.5, "y": 4.5, "z": -70 },
+      "material": { "color": "#3060c0" }, "physics": { "enabled": true, "type": "static" } },
+    { "name": "pillar", "geometry": { "type": "cylinder", "radiusTop": 2, "radiusBottom": 2, "height": 11 }, "position": { "x": 4, "y": 4.5, "z": -30 },
+      "material": { "color": "#c03030" }, "physics": { "enabled": true, "type": "static" } }
+  ]
+}

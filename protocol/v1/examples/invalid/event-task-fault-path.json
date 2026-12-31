@@ -1,0 +1,13 @@
+{
+  "type": "event",
+  "t": 61200462,
+  "data": {
+    "kind": "task_fault",
+    "seq": 15001,
+    "epoch": 9,
+    "t_dev_us": 61004000,
+    "world": "open_field",
+    "message": "experiments/two-worlds.json has no world \"cave\"",
+    "state": "run"
+  }
+}

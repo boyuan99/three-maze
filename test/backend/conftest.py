@@ -8,15 +8,13 @@ Run from the repository root:  .venv/Scripts/python -m pytest   (Windows; .venv/
 """
 import asyncio
 import errno
-import importlib.util
-import inspect
 import os
+import re
 import socket
 import subprocess
 import sys
 import threading
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -24,9 +22,29 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
+# What the tests start writes into pipes, for which Python takes the code page of Windows; that lacks the
+# letters of many a folder. The launcher sets the same for the backend (electron/main.js)
+os.environ["PYTHONIOENCODING"] = "utf-8"
+# No test is to write into the folder of whoever runs it, and what the experiments say of theirs is the same everywhere
+os.environ["THREEMAZE_DATA_DIR"] = r"D:\three-maze-data"
+
 # Name of the thread BackendServer.start() runs the parent-pipe watcher in (backend/src/main.py);
 # tests that run a watcher in their own thread use the same name, so the guards below find it
 WATCHER_THREAD = "parent-pipe"
+
+# address -> number, for the objects in the ids of the tests
+ADDRESSES = {}
+
+
+def pytest_itemcollected(item):
+    """For runs in several processes (pytest-xdist, see pytest.ini): the tests that start the backend
+    on its one port are a group, which one process runs, and a test has the same id in every
+    process, so with a number in place of an object's address. (With nothing in its place, two tests
+    could have the same id; pytest-xdist would run one of them and not say so.)"""
+    if "backend_port_free" in item.fixturenames:
+        item.add_marker(pytest.mark.xdist_group("backend port"))
+    item._nodeid = re.sub(r" at (0x[0-9A-Fa-f]+)",
+                          lambda m: f" {ADDRESSES.setdefault(m[1], len(ADDRESSES) + 1)}", item.nodeid)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -34,7 +52,7 @@ WATCHER_THREAD = "parent-pipe"
 # ---------------------------------------------------------------------------------------------
 
 class FakeAOTask:
-    """Fake NI-DAQmx analog-output task; also works as `with nidaqmx.Task() as task:`.
+    """Fake NI-DAQmx analog-output task.
 
     Records every write in volts (`writes`). Like the real output, it holds its last value when the
     task is closed (`value_at_close`), and a closed task rejects writes.
@@ -44,7 +62,6 @@ class FakeAOTask:
         self.writes = []
         self.closed = False
         self.value_at_close = None
-        self.ao_channels = SimpleNamespace(add_ao_voltage_chan=lambda channel: None)
 
     @property
     def value(self):
@@ -58,13 +75,6 @@ class FakeAOTask:
     def close(self):
         if not self.closed:
             self.value_at_close, self.closed = self.value, True
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc_info):
-        self.close()
-        return False
 
 
 class FakeSerial:
@@ -165,24 +175,21 @@ def wait_until():
     return wait_until
 
 
+@pytest.fixture
+def shared_class():
+    """Whatever the experiments of a test change in hallway_base.py, which all experiments share, is undone after it."""
+    from backend.src.experiment_loader import ExperimentLoader
+    loader = ExperimentLoader(REPO / "experiments")
+    loader._remember_shared("")
+    yield
+    loader._put_back()
+
+
 @pytest.fixture(scope="session")
 def experiment_class():
-    """experiment_class('hallway04_experiment.py'): the experiment class defined in that file
-    (the class with a _deliver_water method), loaded like the backend's ExperimentLoader does."""
-    cache = {}
-
-    def load(filename):
-        if filename not in cache:
-            path = REPO / "experiments" / filename
-            spec = importlib.util.spec_from_file_location(path.stem, path)
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            classes = [obj for _, obj in inspect.getmembers(module, inspect.isclass)
-                       if obj.__module__ == module.__name__ and hasattr(obj, "_deliver_water")]
-            assert classes, f"no experiment class with _deliver_water in {path}"
-            cache[filename] = classes[0]
-        return cache[filename]
-    return load
+    """experiment_class('hallway04_experiment.py'): the class that the backend runs for that file."""
+    from backend.src.experiment_loader import ExperimentLoader
+    return ExperimentLoader(REPO / "experiments").load_experiment
 
 
 def free_port():
@@ -279,11 +286,13 @@ def port_in_use(port):
 
 @pytest.fixture
 def backend_port_free():
-    """Skip the test if the backend's port is taken, instead of failing with 'did not start'."""
+    """Skip the test if the backend's port is taken, instead of failing with 'did not start'. Not in
+    CI, where nothing but another test can have taken it."""
     busy = port_in_use(BACKEND_PORT)
     if busy:
-        pytest.skip(f"port {BACKEND_PORT} is in use ({busy}); close three-maze first "
-                    "(and wait for any end-to-end bench run to finish)")
+        report = pytest.fail if os.environ.get("CI") else pytest.skip
+        report(f"port {BACKEND_PORT} is in use ({busy}); close three-maze first "
+               "(and wait for any end-to-end bench run to finish)")
 
 
 class BackendProcess:

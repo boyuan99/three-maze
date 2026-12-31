@@ -1,0 +1,81 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Valve calibration",
+    "description": "No animal: 100 pulses of the valve, one every half second, into a cup that you hold under the spout. The first pulse comes after 3 s, and the session ends by itself. Weigh the water in mg and divide by the number of pulses that the record counts as done: that is how many µl one pulse gives. Write [ms, µl] into calibration.valve.points of the rig file. The ball has to be connected, because its samples are the clock. The rig refuses a pulse that is longer than its maxPulseMs, and what goes beyond its maxTotalMsPerSession in all. After every pulse the valve stays closed for its minIntervalMs: a pulse that comes too soon waits, for 1 s at most, and is refused after that."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "black": {
+      "fall": "none",
+      "environment": { "background": "#000000" },
+      "textures": {},
+      "materials": {
+        "floor": { "color": "#000000" },
+        "cup": { "color": "#ece9e2" },
+        "water": { "color": "#2f5f8f" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [30, 1, 30], "position": [0, -0.5, 0], "material": "floor" },
+        { "type": "cylinder", "id": "cup", "radius": 4, "height": 7, "position": [0, 3.5, 6], "material": "cup" },
+        { "type": "sphere", "id": "drop", "radius": 1, "position": [0, 12, 6], "material": "water" }
+      ],
+      "spawns": { "start": { "position": [0, 0, -6], "heading": 0 } }
+    }
+  },
+  "initialWorld": "black",
+  "task": {
+    "variables": {
+      "pulseMs": {
+        "initial": 70,
+        "setting": { "label": "Length of a pulse", "unit": "ms", "min": 20, "max": 300 }
+      },
+      "pulses": {
+        "initial": 100,
+        "setting": { "label": "Number of pulses", "min": 1, "max": 500 }
+      },
+      "intervalS": {
+        "initial": 0.5,
+        "setting": { "label": "From one pulse to the next", "unit": "s", "min": 0.2, "max": 5 }
+      },
+      "asked": { "initial": 0 }
+    },
+    "stateMachine": {
+      "initial": "holdTheCup",
+      "states": {
+        "holdTheCup": {
+          "entry": [
+            { "display": "blank" },
+            { "freeze": true },
+            { "timer": { "start": "cup", "duration": 3 } }
+          ],
+          "on": { "timer:cup": [{ "goto": "pulse" }] }
+        },
+        "pulse": {
+          "entry": [
+            { "trial": "start" },
+            { "reward": { "durationMs": { "var": "pulseMs" } } },
+            { "set": { "asked": { "add": 1 } } },
+            { "timer": { "start": "next", "duration": { "var": "intervalS" } } }
+          ],
+          "on": {
+            "timer:next": [
+              {
+                "if": { "var": "asked", "lt": { "var": "pulses" } },
+                "do": [{ "trial": { "end": "pulse" } }],
+                "goto": "pulse"
+              },
+              { "do": [{ "trial": { "end": "pulse" } }], "goto": "lastDrop" }
+            ]
+          }
+        },
+        "lastDrop": {
+          "entry": [{ "timer": { "start": "close", "duration": 2 } }],
+          "on": { "timer:close": [{ "do": [{ "endSession": {} }] }] }
+        }
+      }
+    }
+  }
+}

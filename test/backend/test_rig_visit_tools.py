@@ -16,6 +16,9 @@ from pathlib import Path
 
 import pytest
 
+from hallway_sessions import straight, trace_session
+from test_hallway_base import rows
+
 REPO = Path(__file__).resolve().parents[2]
 RETRO = REPO / "tools" / "retro_gain_check.py"
 CAPTURE = REPO / "tools" / "capture_raw.py"
@@ -40,12 +43,12 @@ def write_v03(path, samples=600, drop=(), heading=0.0):
 
 
 def run(args, **kw):
-    return subprocess.run([sys.executable, *map(str, args)], capture_output=True, text=True, timeout=120, **kw)
+    return subprocess.run([sys.executable, *map(str, args)], capture_output=True, encoding="utf-8", timeout=120, **kw)
 
 
 @pytest.fixture
 def data_dir(tmp_path):
-    d = tmp_path / "VirmenData"
+    d = tmp_path / "three-maze-data"
     d.mkdir()
     write_v03(d / "hallway04_experiment-20261001-100000.txt")
     write_v03(d / "hallway04_experiment-20261002-100000.txt", drop=set(range(100, 600, 100)))
@@ -83,6 +86,39 @@ def test_retro_audit_expands_the_pattern_and_lists_the_corrupt_file(data_dir, tm
     assert bad["error"] == "OverflowError: cannot convert float infinity to integer"
     assert bad["period_us_median"] == ""
     assert "3 file(s): 2 analysed, 1 with an error (hallway04_experiment-20261003-100000.txt)" in r.stdout
+
+
+ELSEWHERE = "START, START_HEADING = (25, -30), 1.0\n    def trial_ended(self): return abs(self.position[1] + 30) >= 35\n"
+RUNS_AND_STANDS = lambda k: (0, 48 if k % 60 < 45 else 0, 0, 0)  # noqa: E731
+SESSIONS = {
+    "origin": ("pass", {}), "origin-stands": ("pass", dict(motion=RUNS_AND_STANDS)),
+    "origin-waits": ("pass", dict(motion=lambda k: (0, 48 if k > 60 else 0, 0, 0))),
+    "elsewhere": (ELSEWHERE, {}), "elsewhere-stands": (ELSEWHERE, dict(motion=RUNS_AND_STANDS)),
+    "long-pulse": (ELSEWHERE + "    WATER_DURATION_MS = 1000", {}), "one-trial": (ELSEWHERE, dict(seconds=6.0)),
+    "in-turn": ("START = (0, -30)\n    def trial_ended(self):\n        is_over = abs(self.position[1] - self.START[1]) >= 40\n"
+                "        if is_over: self.START = (0, -30) if self.START[0] else (10, 30)\n        return is_over", {}),
+    "slow-window": (ELSEWHERE, dict(fps=15, delay_ms=30, stalls=((5, 5.4), (8, 9.5)), motion=straight(160))),
+    "no-trial": ("START, TRIAL_END_Y = (5, 5), 5000", {}),
+}
+
+
+def test_retro_audit_counts_the_trials_wherever_they_begin(tmp_path):
+    """And each once, however long the animal stands at the start. The sessions are as the backend writes them."""
+    (tmp_path / "experiments").mkdir()
+    ended = {}
+    for name, (code, options) in SESSIONS.items():
+        (tmp_path / "experiments" / "new.py").write_text(
+            "from backend.src.hallway_base import HallwayExperiment\nclass Experiment(HallwayExperiment):\n"
+            f"    {code}\n", encoding="utf-8")
+        trace = trace_session("new.py", tmp_path, **{"seconds": 20.0, **options})
+        ended[name] = sum(" completed at " in line for line in trace)
+        (tmp_path / f"{name}.txt").write_text("\n".join("\t".join(row) for row in rows(trace)), encoding="utf-8")
+    r = run([RETRO, tmp_path / "*.txt", "--csv", tmp_path / "report" / "audit.csv"])
+    assert r.returncode == 0, r.stderr
+    audited = {Path(row["file"]).stem: row for row in read_csv(tmp_path / "report" / "audit.csv")}
+    assert {name: int(row["trials_total"]) for name, row in audited.items()} == ended
+    assert ended["no-trial"] == 0 and ended["one-trial"] == 1 and min(map(ended.get, SESSIONS.keys() - {"no-trial", "one-trial"})) > 3
+    assert {row["trials_shorter_than_1s"] for row in audited.values()} == {"0", ""}
 
 
 def test_retro_audit_keeps_literal_names_and_reports_a_missing_file(data_dir, tmp_path):

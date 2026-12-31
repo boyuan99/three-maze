@@ -1,0 +1,124 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Three tracks",
+    "description": "For the smoke test of the v1 scene (test/scenes/smoke.mjs): a red, a green and a blue track that follow each other by a cut, a blank and a fade, twice. Each needs shaders, textures and lights that the others do not have."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "shadows": true, "anisotropy": 4 },
+  "worlds": {
+    "red": {
+      "fall": "none",
+      "environment": { "background": "#8c1c13", "fog": { "type": "linear", "color": "#8c1c13", "near": 20, "far": 140 } },
+      "textures": { "chess": { "image": "assets/Chess_Pattern.jpg", "period": [15, 15] } },
+      "materials": { "floor": { "color": "#ff4d3d", "texture": "chess" }, "wall": { "color": "#d62f24" } },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [14, 1, 104], "position": [0, -0.5, -42], "material": "floor" },
+        { "type": "wall", "id": "left", "from": [-6.5, 10], "to": [-6.5, -94], "height": 8, "material": "wall" },
+        { "type": "wall", "id": "right", "from": [6.5, -94], "to": [6.5, 10], "height": 8, "material": "wall" },
+        { "type": "wall", "id": "end", "from": [-6, -93.5], "to": [6, -93.5], "height": 8, "material": "floor" }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0] } },
+      "zones": { "goal": { "position": [0, 4, -86], "size": [12, 8, 12] } },
+      "taskParams": { "next": "green" }
+    },
+    "green": {
+      "fall": "none",
+      "environment": { "background": "#0d3b17" },
+      "lights": [
+        { "type": "ambient", "intensity": 1.2 },
+        { "type": "directional", "intensity": 2, "position": [40, 60, 20], "castShadow": true }
+      ],
+      "textures": { "chess": { "image": "assets/Chess_Pattern.jpg" } },
+      "materials": {
+        "floor": { "shading": "lambert", "color": "#35c759", "texture": "chess" },
+        "wall": { "shading": "lambert", "color": "#2aa84a" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [14, 1, 104], "position": [0, -0.5, -42], "material": "floor" },
+        { "type": "wall", "id": "left", "from": [-6.5, 10], "to": [-6.5, -94], "height": 4, "material": "wall" },
+        { "type": "wall", "id": "right", "from": [6.5, -94], "to": [6.5, 10], "height": 4, "material": "wall" },
+        { "type": "wall", "id": "end", "from": [-6, -93.5], "to": [6, -93.5], "height": 8, "material": "wall" },
+        { "type": "cylinder", "id": "nearColumn", "radius": 2, "height": 16, "position": [10, 8, -30], "material": "wall" },
+        { "type": "cylinder", "id": "farColumn", "radius": 2, "height": 16, "position": [-10, 8, -60], "material": "wall" }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0] } },
+      "zones": { "goal": { "position": [0, 4, -86], "size": [12, 8, 12] } },
+      "taskParams": { "next": "blue" }
+    },
+    "blue": {
+      "fall": "none",
+      "environment": {
+        "background": "#10204d",
+        "skybox": { "image": "assets/evening_road_01_puresky_1k.exr", "lighting": true }
+      },
+      "lights": [{ "type": "point", "intensity": 900, "position": [0, 12, -86], "color": "#8fb3ff" }],
+      "textures": { "chess": { "image": "assets/Chess_Pattern.jpg", "period": [4, 4], "filter": "nearest" } },
+      "materials": {
+        "floor": { "shading": "standard", "color": "#2f6bff", "texture": "chess", "roughness": 0.4 },
+        "wall": { "shading": "standard", "color": "#2450c8", "roughness": 0.6 }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [14, 1, 104], "position": [0, -0.5, -42], "material": "floor" },
+        { "type": "wall", "id": "left", "from": [-6.5, 10], "to": [-6.5, -94], "height": 14, "material": "wall" },
+        { "type": "wall", "id": "right", "from": [6.5, -94], "to": [6.5, 10], "height": 14, "material": "wall" },
+        { "type": "wall", "id": "end", "from": [-6, -93.5], "to": [6, -93.5], "height": 14, "material": "wall" },
+        { "type": "sphere", "id": "ball", "radius": 3, "position": [0, 17, -60], "material": "floor" }
+      ],
+      "spawns": { "start": { "position": [0, 0, 0] } },
+      "zones": { "goal": { "position": [0, 4, -86], "size": [12, 8, 12] } },
+      "taskParams": { "next": "red" }
+    }
+  },
+  "initialWorld": "red",
+  "task": {
+    "variables": { "laps": { "initial": 0 } },
+    "trials": {
+      "seed": 1, "seedPerSession": true,
+      "factors": { "side": { "balancedShuffle": ["left", "right"], "maxRun": 3 } },
+      "blocks": [{ "id": "all", "trials": 40 }]
+    },
+    "stateMachine": {
+      "initial": "run",
+      "states": {
+        "run": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:goal": [
+              { "if": { "var": "laps", "eq": 5 }, "goto": "over" },
+              { "if": { "param": "next", "eq": "green" }, "goto": "cut" },
+              { "if": { "param": "next", "eq": "blue" }, "goto": "blank" },
+              { "goto": "fade" }
+            ]
+          },
+          "exit": [
+            { "reward": { "durationMs": 70 } },
+            { "trial": { "end": "rewarded" } },
+            { "set": { "laps": { "add": 1 } } }
+          ]
+        },
+        "cut": { "entry": [{ "switchWorld": "green" }], "on": { "world:switched": [{ "goto": "run" }] } },
+        "blank": {
+          "entry": [
+            { "switchWorld": { "world": "blue", "transition": { "type": "blank", "duration": 1, "color": "#d8d8d0" } } }
+          ],
+          "on": { "world:switched": [{ "goto": "run" }] }
+        },
+        "fade": {
+          "entry": [
+            {
+              "switchWorld": {
+                "world": "red",
+                "transition": { "type": "fade", "duration": 1.2, "color": "#e0b040", "motion": "continue" }
+              }
+            }
+          ],
+          "always": [{ "goto": "run" }]
+        },
+        "over": { "entry": [{ "endSession": {} }] }
+      }
+    },
+    "record": { "perTrial": ["laps", "side"] }
+  }
+}

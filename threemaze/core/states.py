@@ -9,8 +9,8 @@ ARMED       the session folder exists with the rig file in it; every bound devic
             checked, but no stream runs
 RUNNING     the input devices stream
 STOPPING    streams are being stopped, outputs put in their safe state, devices closed
-COMPLETE    ended as planned
-ABORTED     ended early or after a failure; the reason is recorded
+COMPLETE    it ran, and its task, an operator or the launcher ended it
+ABORTED     a fault or the loss of its picture ended it, or it never ran; the reason is recorded
 
 Pure: no input or output, no clock of its own (the caller passes the time of each transition).
 """

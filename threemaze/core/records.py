@@ -1,12 +1,13 @@
 """What a device's reader hands to the rig runtime (plan item DPR-03; docs/protocol/device-v1.md).
 
 Pure data, shared by the device drivers (threemaze/devices), the link to the motion worker
-(threemaze/link) and, later, the recorder. A reader turns the lines of a device's stream into these
-records, in the order the lines arrived, and hands them on in batches (threemaze/devices/
+(threemaze/link) and the recorder (threemaze/record). A reader turns the lines of a device's stream
+into these records, in the order the lines arrived, and hands them on in batches (threemaze/devices/
 serial_lines.py):
 
     DeviceSample   one accepted sample, the device sample of device-v1.md section 7.2
-    DeviceEvent    a lick edge (L line) or an external frame-clock edge (F line), section 4.4
+    DeviceEvent    a lick edge (L line, or field 10 of v0.3's Teensy) or an external frame-clock edge
+                   (F line), section 4.4
     StopReport     the end of a stream (Z line), section 4.3
     Hello          the device's identity (H line), section 4.1
     PulseOutcome   a pulse done (A line) or refused (X line), section 4.5
@@ -34,16 +35,19 @@ class DeviceSample:
     (the differences of the device's running totals, rule D6); d = C · raw is the body-frame
     displacement [forward cm, left cm, dyaw rad] with the rig file's calibration C; flags are the
     device's flags byte (bits 0-7) with DT_ESTIMATED and DT_MISMATCH; gap is the number of samples
-    lost just before this one (rules H3, H4)."""
+    lost just before this one (rules H3, H4); licks has the value of each lick channel: of a v1 device
+    1 while in contact at the end of the sample's window, else 0, of v0.3's Teensy its field 10 as it
+    is (rule L6), empty if the device has none."""
 
     seq: int
     t_dev_us: int
     dt_us: int
-    raw: tuple[int, ...]
+    raw: tuple[float, ...]
     d: tuple[float, float, float]
     flags: int
     gap: int
     t_host_ns: int
+    licks: tuple[int, ...] = ()
 
     def link(self) -> dict[str, Any]:
         """The sample as the link protocol carries it (protocol/v1/sample.batch.schema.json)."""
@@ -57,8 +61,9 @@ class DeviceEvent:
     an external frame clock (kind "frame": count, the edges since start, 1 for the first).
 
     seq is the sample the event is assigned to: the next S line the reader received after it (rule
-    D9), or None when the stream ended before one arrived. late is True when the event arrived after
-    the S line of its window (counted as late_events, device-v1.md section 4.4)."""
+    D9), or None when the stream ended before one arrived; of v0.3's Teensy the sample whose lick
+    value says it, with that sample's time (rule L6). late is True when the event arrived after the S
+    line of its window (counted as late_events, device-v1.md section 4.4)."""
 
     kind: str
     t_dev_us: int
@@ -102,10 +107,16 @@ class Hello:
                 "period_us": self.period_us, "n_axes": self.n_axes, "keys": dict(self.keys)}
 
 
+# What the reasons of an X line say (device-v1.md section 4.5), of which any other is a failure
+REFUSALS = {"busy": "the device says that a pulse was still running",
+            "range": "the device itself gives no pulse of this length",
+            "channel": "the device has no such output"}
+
+
 @dataclass(frozen=True, slots=True)
 class PulseOutcome:
     """The outcome a device reported for a pulse command: done (an A line, with the on and off
-    times it measured on its own clock) or refused (an X line, with its reason)."""
+    times it measured on its own clock) or not (an X line, with its reason)."""
 
     cmd_id: int
     done: bool
@@ -113,6 +124,22 @@ class PulseOutcome:
     t_on_dev_us: int | None = None
     t_off_dev_us: int | None = None
     reason: str | None = None
+
+    @property
+    def width_us(self) -> int | None:
+        """How long the output was open; right also if the device's clock has wrapped meanwhile,
+        when its times are recorded as sent (rule H6)."""
+        return (self.t_off_dev_us - self.t_on_dev_us) % (1 << 32) if self.done else None
+
+    @property
+    def outcome(self) -> str:
+        """As the session records it: done; refused: the output has not opened; failed: nobody knows
+        whether it has."""
+        return "done" if self.done else "refused" if self.reason in REFUSALS else "failed"
+
+    @property
+    def why_not(self) -> str:
+        return REFUSALS.get(self.reason, f"the device reports: {self.reason}")
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,0 +1,223 @@
+{
+  "format": "three-maze-experiment",
+  "version": "1.1",
+  "meta": {
+    "title": "Figure of eight",
+    "description": "Lap after lap the mouse runs up the middle and back round the left or the right side, in turn. Alternation without a break: no teleport, no black screen, and a reward only for a whole lap. The stem is the same on every lap, so a cell that fires differently there can tell where the mouse has been or where it is going (a splitter cell), once its speed and its distance from the walls are taken into account. It is no test of memory: the swing of its run alone can make a mouse alternate."
+  },
+  "units": { "length": "cm" },
+  "renderer": { "anisotropy": 8 },
+  "worlds": {
+    "maze": {
+      "fall": "none",
+      "environment": { "background": "#5d6377", "skybox": { "image": "assets/dusk.exr" } },
+      "textures": {
+        "levelStripes9cm": { "image": "assets/stripes-h-9cm-14pct-c4c0b6-75726b.png", "period": [9, 9] },
+        "slantedGrating6cm": { "image": "assets/grating-135deg-6cm-d8dfd2-2f6b5b.png", "period": [8.4853, 8.4853] },
+        "checker8cm": { "image": "assets/checker-8cm-f0e3da-8a5f3c.png", "period": [8, 8] },
+        "dots7mm": { "image": "assets/dots-0.7cm-18pct-every-20cm-seed-3-6d6a64-858179.png", "period": [20, 20] }
+      },
+      "materials": {
+        "stemWalls": { "texture": "levelStripes9cm" },
+        "rewardWalls": { "color": "#2f5f8f" },
+        "leftLoopWalls": { "texture": "slantedGrating6cm" },
+        "rightLoopWalls": { "texture": "checker8cm" },
+        "plainWalls": { "color": "#b4b0a6" },
+        "floor": { "texture": "dots7mm" },
+        "blocks": { "color": "#8f8c84" }
+      },
+      "objects": [
+        { "type": "box", "id": "floor", "size": [102, 1, 106], "position": [0, -0.5, 0], "material": "floor" },
+        {
+          "type": "group", "id": "stem",
+          "children": [
+            {
+              "type": "wall", "id": "stemLeft", "from": [-6.5, 40], "to": [-6.5, -39], "height": 9,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemRight", "from": [6.5, -40], "to": [6.5, 39], "height": 9,
+              "material": "stemWalls"
+            },
+            {
+              "type": "wall", "id": "stemEnd", "from": [6, 52.5], "to": [-6, 52.5], "height": 9,
+              "material": "plainWalls"
+            },
+            {
+              "type": "wall", "id": "junctionWall", "from": [-6, -52.5], "to": [6, -52.5],
+              "height": 9, "material": "plainWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "leftLoop",
+          "children": [
+            {
+              "type": "wall", "id": "leftArmFar", "from": [-38, -52.5], "to": [-6, -52.5],
+              "height": 9, "material": "leftLoopWalls"
+            },
+            {
+              "type": "wall", "id": "leftRewardFar", "from": [-50, -52.5], "to": [-38, -52.5],
+              "height": 9, "material": "rewardWalls"
+            },
+            {
+              "type": "wall", "id": "leftRewardSide", "from": [-50.5, -40], "to": [-50.5, -53],
+              "height": 9, "material": "rewardWalls"
+            },
+            {
+              "type": "wall", "id": "leftReturnOuter", "from": [-50.5, 52], "to": [-50.5, -40],
+              "height": 9, "material": "leftLoopWalls"
+            },
+            {
+              "type": "wall", "id": "leftBaseNear", "from": [-6, 52.5], "to": [-51, 52.5],
+              "height": 9, "material": "leftLoopWalls"
+            },
+            {
+              "type": "wall", "id": "leftArmNear", "from": [-6, -39.5], "to": [-37, -39.5],
+              "height": 9, "material": "leftLoopWalls"
+            },
+            {
+              "type": "wall", "id": "leftReturnInner", "from": [-37.5, -40], "to": [-37.5, 39],
+              "height": 9, "material": "leftLoopWalls"
+            },
+            {
+              "type": "wall", "id": "leftBaseFar", "from": [-38, 39.5], "to": [-7, 39.5],
+              "height": 9, "material": "leftLoopWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "rightLoop",
+          "children": [
+            {
+              "type": "wall", "id": "rightArmFar", "from": [6, -52.5], "to": [38, -52.5],
+              "height": 9, "material": "rightLoopWalls"
+            },
+            {
+              "type": "wall", "id": "rightRewardFar", "from": [38, -52.5], "to": [51, -52.5],
+              "height": 9, "material": "rewardWalls"
+            },
+            {
+              "type": "wall", "id": "rightRewardSide", "from": [50.5, -52], "to": [50.5, -40],
+              "height": 9, "material": "rewardWalls"
+            },
+            {
+              "type": "wall", "id": "rightReturnOuter", "from": [50.5, -40], "to": [50.5, 53],
+              "height": 9, "material": "rightLoopWalls"
+            },
+            {
+              "type": "wall", "id": "rightBaseNear", "from": [50, 52.5], "to": [6, 52.5],
+              "height": 9, "material": "rightLoopWalls"
+            },
+            {
+              "type": "wall", "id": "rightArmNear", "from": [38, -39.5], "to": [7, -39.5],
+              "height": 9, "material": "rightLoopWalls"
+            },
+            {
+              "type": "wall", "id": "rightReturnInner", "from": [37.5, 40], "to": [37.5, -39],
+              "height": 9, "material": "rightLoopWalls"
+            },
+            {
+              "type": "wall", "id": "rightBaseFar", "from": [6, 39.5], "to": [37, 39.5],
+              "height": 9, "material": "rightLoopWalls"
+            }
+          ]
+        },
+        {
+          "type": "group", "id": "blocks",
+          "children": [
+            { "type": "box", "id": "leftBlock", "size": [30, 4, 78], "position": [-22, 2, 0], "material": "blocks" },
+            { "type": "box", "id": "rightBlock", "size": [30, 4, 78], "position": [22, 2, 0], "material": "blocks" }
+          ]
+        }
+      ],
+      "spawns": { "start": { "position": [0, 0, 35], "heading": 0 } },
+      "zones": {
+        "rewardLeft": { "position": [-44, 4.5, -46], "size": [12, 9, 12] },
+        "rewardRight": { "position": [44, 4.5, -46], "size": [12, 9, 12] },
+        "stemFoot": { "position": [0, 4.5, 35], "size": [12, 9, 10] },
+        "stemTop": { "position": [0, 4.5, -35], "size": [12, 9, 10] },
+        "returnLeft": { "position": [-44, 4.5, 0], "size": [12, 9, 10] },
+        "returnRight": { "position": [44, 4.5, 0], "size": [12, 9, 10] }
+      }
+    }
+  },
+  "initialWorld": "maze",
+  "task": {
+    "variables": {
+      "choice": { "enum": ["none", "left", "right"], "initial": "none", "resetEachTrial": true },
+      "lastChoice": { "enum": ["none", "left", "right"], "initial": "none" },
+      "rewardMs": {
+        "initial": 60,
+        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+      }
+    },
+    "guards": {
+      "correct": {
+        "any": [
+          { "param": "rule", "eq": "either" },
+          { "var": "lastChoice", "eq": "none" },
+          { "var": "lastChoice", "ne": { "var": "choice" } }
+        ]
+      }
+    },
+    "trials": {
+      "blocks": [
+        { "id": "shaping", "trials": 10, "params": { "rule": "either" } },
+        { "id": "alternation", "trials": 150, "params": { "rule": "alternate" } }
+      ]
+    },
+    "stateMachine": {
+      "initial": "runUp",
+      "states": {
+        "runUp": {
+          "entry": [{ "trial": "start" }],
+          "on": {
+            "enter:stemTop": [{ "goto": "choose" }],
+            "enter:returnLeft": [
+              { "do": [{ "trial": { "end": "turnedBack" } }], "goto": "goHome" }
+            ],
+            "enter:returnRight": [
+              { "do": [{ "trial": { "end": "turnedBack" } }], "goto": "goHome" }
+            ]
+          }
+        },
+        "choose": {
+          "on": {
+            "enter:rewardLeft": [{ "do": [{ "set": { "choice": "left" } }], "goto": "judge" }],
+            "enter:rewardRight": [{ "do": [{ "set": { "choice": "right" } }], "goto": "judge" }],
+            "enter:returnLeft": [
+              { "do": [{ "trial": { "end": "turnedBack" } }], "goto": "goHome" }
+            ],
+            "enter:returnRight": [
+              { "do": [{ "trial": { "end": "turnedBack" } }], "goto": "goHome" }
+            ]
+          }
+        },
+        "judge": {
+          "always": [
+            {
+              "if": "correct",
+              "do": [
+                { "reward": { "durationMs": { "var": "rewardMs" } } },
+                { "trial": { "end": "correct" } }
+              ],
+              "goto": "comeBack"
+            },
+            { "do": [{ "trial": { "end": "error" } }], "goto": "comeBack" }
+          ]
+        },
+        "comeBack": {
+          "entry": [{ "set": { "lastChoice": { "var": "choice" } } }],
+          "on": {
+            "enter:returnLeft": [{ "goto": "goHome" }],
+            "enter:returnRight": [{ "goto": "goHome" }]
+          }
+        },
+        "goHome": { "on": { "enter:stemFoot": [{ "goto": "runUp" }] } }
+      }
+    },
+    "end": { "maxDuration": 3600 },
+    "record": { "perTrial": ["choice", "lastChoice"] }
+  }
+}
