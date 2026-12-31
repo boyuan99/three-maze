@@ -20,6 +20,8 @@
 import type { CompiledSpawn, CompiledTask, CompiledWorldTransition } from '../compiler/ir.ts'
 import type { Id } from '../experiment/types.ts'
 import type { CompiledProvenance, MotionDevice, RenderReportData, Versions } from '../protocol/linkTypes.ts'
+import type { Turned } from '../rehearsal/mouseLook.ts'
+import type { Parts } from '../rehearsal/port.ts'
 import type { PoseRecord } from './core.ts'
 import type { ColliderManifest } from './manifest.ts'
 
@@ -100,7 +102,8 @@ export interface RenderStateChange {
  * - `pose`: one message for every sample the motion core applied, in seq order, posted as soon as
  *   the sample is applied. Every sample gives exactly one pose; the render host keeps them in its
  *   pose history (src/motion/poseHistory.ts; plan items MOT-13, REN-10). A new epoch starts with
- *   the first pose that carries it: the history never interpolates across it.
+ *   the first pose that carries it: the history never interpolates across it. Only in a rehearsal it has
+ *   `turned`, for the scene, which draws the turn of a person's mouse ahead of the ball. The host does not look at it.
  * - `render_state`: a render-state change, in the order made, but `display: 'on'` last: what a task does
  *   at a sample right before that sample's pose, so that no frame can show the one without the other; what
  *   an operator has done between two samples at once. Either way a change of world comes before the first
@@ -112,7 +115,7 @@ export interface RenderStateChange {
  * so the host's end can pass them straight to host.handleMessage().
  */
 export type ToRenderHost =
-  | { type: 'pose', pose: PortPose }
+  | { type: 'pose', pose: PortPose, turned?: Turned }
   | { type: 'render_state', change: RenderStateChange }
   | { type: 'flush' }
 
@@ -164,6 +167,8 @@ export interface WorkerInit {
   versions: Versions
   /** The render port: the worker's end of the MessageChannel whose other end the host holds. */
   port: MessagePort
+  /** Of a rehearsal: the worker's end of the port to that of the walker (src/rehearsal/port.ts). */
+  walker?: MessagePort
 }
 
 /** An experiment: its task and every world a session can come to (ADR-0005, Amendment 2026-12-24). */
@@ -205,7 +210,13 @@ export interface WorkerStop {
   reason?: string
 }
 
-export type ToMotionWorker = WorkerInit | WorkerExperimentInit | WorkerStop
+/** Of a rehearsal: a person at the window of the stimulus rolls the ball so, until the next word of it, or for 0.5 s. */
+export interface WorkerDrive {
+  type: 'drive'
+  parts: Parts
+}
+
+export type ToMotionWorker = WorkerInit | WorkerExperimentInit | WorkerStop | WorkerDrive
 
 // --- the worker itself: motion worker -> scene window -------------------------------------------
 

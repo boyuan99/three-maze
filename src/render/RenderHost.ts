@@ -148,6 +148,8 @@ export interface FrameInfo {
   epoch: number
   blank: boolean
   frozen: boolean
+  /** The heading drawn is not that of the pose but that of a person's mouse (options.heading) */
+  looked: boolean
   /** Render-state changes applied at this frame */
   changes: number
   /** The program or texture count rose after ready, since the frame before (ADR-0003 1b) */
@@ -200,6 +202,11 @@ export interface RenderHostOptions {
    * and the smooth mode's delay. Required: the display mode has no default (owner decision D17).
    */
   presentation: PresentationOptions
+  /**
+   * Of a rehearsal alone: the heading to draw in the place of that of the pose presented, asked for in every frame that has one. A
+   * person's mouse turns the eye ahead of the ball (src/rehearsal/mouseLook.ts). A host without it draws the poses
+   */
+  heading?: (pose: Readonly<ShownPose>) => number
   /** Eye height above the feet, from the rig file (ADR-0001 R3); default DEFAULT_EYE_HEIGHT */
   eyeHeight?: number
   /** Stimulus settings; the rest are DEFAULT_STIMULUS_SETTINGS (D7 a) */
@@ -327,7 +334,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
   const frame: FrameInfo = {
     frame: -1, tRafMs: null, tStartMs: 0, tEndMs: 0, outcome: 'no_content', world: null, color: null,
     colorShare: 0, pose: null, seq: null, seqNext: null, tDevUs: null, epoch: 0, blank: false, frozen: false,
-    changes: 0, postReadyRise: false
+    looked: false, changes: 0, postReadyRise: false
   }
 
   let clock: { check: ClockCheck, onReport: (report: ClockReport) => void } | null = null
@@ -573,11 +580,12 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     if (shown.world !== world) enter(shown.world)
 
     const drawn = content && ready && shown.display === 'on' ? shown.pose : null
+    const heading = shown.pose && options.heading ? options.heading(shown.pose) : shown.pose?.yaw
     const color = drawn ? shown.color : null
     const isCovered = color !== null && shown.colorShare === 1
     if (drawn && content && !isCovered) {
       camera.position.set(drawn.x, drawn.feetY + eyeHeight, drawn.z)
-      camera.rotation.set(0, drawn.yaw, 0)
+      camera.rotation.set(0, heading!, 0)
       renderer.render(content.scene, camera)
       if (color !== null) cover!.draw(renderer, color, shown.colorShare)
     } else {
@@ -619,6 +627,7 @@ export function createRenderHost(options: RenderHostOptions): RenderHost {
     frame.epoch = shown.epoch
     frame.blank = shown.display === 'blank'
     frame.frozen = shown.frozen
+    frame.looked = drawn !== null && heading !== drawn.yaw
     frame.changes = shown.applied.length
     frame.postReadyRise = rose
     if (world !== null) frameLog?.setWorld(world)

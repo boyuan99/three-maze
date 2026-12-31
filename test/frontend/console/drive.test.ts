@@ -2,10 +2,11 @@
 // goes to the backend, and what is left to the page.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { attachDrive } from '../../../src/console/drive.js'
+import { createMouseLook } from '../../../src/rehearsal/mouseLook.ts'
 
 interface Element { tagName: string, type?: string, isContentEditable?: boolean }
 
-/** A window with a canvas that can take the mouse pointer */
+/** A window; with `mouse` that which shows what the animal sees, on a canvas that can take the pointer */
 function standIn({ mouse = false } = {}) {
   const document = Object.assign(new EventTarget(), {
     pointerLockElement: null as object | null,
@@ -13,11 +14,16 @@ function standIn({ mouse = false } = {}) {
   })
   const target = Object.assign(new EventTarget(), { document })
   const canvas = Object.assign(new EventTarget(), {
-    requestPointerLock: vi.fn(async () => { document.pointerLockElement = canvas })
+    requestPointerLock: vi.fn(async (_how?: object) => {
+      document.pointerLockElement = canvas
+      document.dispatchEvent(new Event('pointerlockchange'))
+    })
   })
-  const sent: Array<{ forward: number, left: number, turn: number }> = []
+  const sent: Array<{ forward: number, left: number, turn: number, look?: number }> = []
+  const look = createMouseLook(() => Date.now())
+  look.heard({ seq: 1, turned: 0, rolled: 0, gain: 1 })
   const detach = attachDrive(target as unknown as Window, data => { sent.push(data) },
-    mouse ? { mouse: canvas as unknown as HTMLElement } : undefined)
+    mouse ? { mouse: canvas as unknown as HTMLElement, look } : undefined)
   /** Presses or releases a key while an element has the focus; whether the page still does what it does with it */
   const key = (type: 'keydown' | 'keyup') => (code: string, more: object = {}, focused?: Element) => {
     const event = Object.assign(new Event(type, { cancelable: true }), { code, ...more })
@@ -25,10 +31,12 @@ function standIn({ mouse = false } = {}) {
     return target.dispatchEvent(event)
   }
   return {
-    target, document, canvas, sent, detach, press: key('keydown'), release: key('keyup'),
+    target, document, canvas, sent, look, detach, press: key('keydown'), release: key('keyup'),
     move: (movementX: number) => { document.dispatchEvent(Object.assign(new Event('mousemove'), { movementX })) },
     /** What was sent since the last call, as [forward, left, turn] */
-    news: () => sent.splice(0).map(({ forward, left, turn }) => [forward, left, turn].map(part => +part.toFixed(3) + 0))
+    news: () => sent.splice(0).map(({ forward, left, turn }) => [forward, left, turn].map(part => +part.toFixed(3) + 0)),
+    /** ... and as [forward, turn, look], this in degrees */
+    looked: () => sent.splice(0).map(({ forward, turn, look }) => [forward, turn, look! * 180 / Math.PI].map(part => +part.toFixed(2) + 0))
   }
 }
 
@@ -123,37 +131,14 @@ describe('the mouse', () => {
     return window
   }
 
-  it('turns the animal only after a click, at full speed with 1000 px a second', async () => {
-    const { move, canvas, news } = standIn({ mouse: true })
-    move(-25)
-    expect(news()).toEqual([])
+  it('turns the animal only after a click', async () => {
+    const { move, canvas, looked } = standIn({ mouse: true })
+    move(-8)
+    expect(looked()).toEqual([])
     canvas.dispatchEvent(new Event('click'))
     await vi.advanceTimersByTimeAsync(0)
-    move(-25) // to the left
-    move(-25)
-    vi.advanceTimersByTime(50)
-    move(10)
-    vi.advanceTimersByTime(1000)
-    expect(news()).toEqual([[0, 0, 0.5], [0, 0, 0.5], [0, 0, -0.2], [0, 0, 0]])
-  })
-
-  it('loses nothing of a quick move, up to 90 degrees', async () => {
-    const { move, news } = await captured()
-    const turned = () => news().reduce((sum, [, , turn]) => sum + turn, 0) * 0.05 * 120 // degrees
-    move(130)
-    vi.advanceTimersByTime(1000)
-    expect(turned()).toBeCloseTo(-15.6)
-    move(-9000)
-    vi.advanceTimersByTime(2000)
-    expect(turned()).toBeCloseTo(90)
-  })
-
-  it('turns while the keys run', async () => {
-    const { press, move, news } = await captured()
-    press('KeyW')
-    move(-50)
-    vi.advanceTimersByTime(100)
-    expect(news()).toEqual([[0.6, 0, 0], [0.6, 0, 1], [0.6, 0, 0]])
+    move(-8) // to the left
+    expect(looked()).toEqual([[0, 0, 1.01]])
   })
 
   it('goes back to the person with Escape', async () => {
@@ -178,6 +163,51 @@ describe('the mouse', () => {
     await vi.advanceTimersByTimeAsync(0) // an unhandled rejection would fail the test run
     move(-50)
     expect(news()).toEqual([])
+  })
+
+  it('turns it by all that it has moved, at once and however fast, 8 px a degree, and says once what that comes to', async () => {
+    const { move, looked } = await captured()
+    move(-1000)
+    expect(looked()).toEqual([[0, 0, 126.05]])
+    vi.advanceTimersByTime(1000)
+    move(3000)
+    move(-8)
+    expect(looked()).toEqual([[0, 0, -252.1], [0, 0, -251.09]])
+    vi.advanceTimersByTime(1000)
+    expect(looked()).toEqual([])
+  })
+
+  it('turns it while the keys run; each of their words has what the mouse has turned in all', async () => {
+    const { press, release, move, looked } = await captured()
+    press('KeyW')
+    move(-50)
+    vi.advanceTimersByTime(100)
+    release('KeyW')
+    expect(looked()).toEqual([[0.6, 0, 0], [0.6, 0, 6.3], [0.6, 0, 6.3], [0.6, 0, 6.3], [0, 0, 6.3]])
+  })
+
+  it('an arrow turns the picture as long as the window has the pointer, and else the ball, at the same speed', async () => {
+    const { press, release, looked, look, document } = await captured()
+    press('ArrowLeft')
+    vi.advanceTimersByTime(250)
+    expect(look.heading({ yaw: 0, seq: 1 }) * 180 / Math.PI).toBeCloseTo(30)
+    expect(looked()).toEqual([[0, 0, 0], [0, 0, 6], [0, 0, 12], [0, 0, 18], [0, 0, 24], [0, 0, 30]])
+    document.pointerLockElement = null
+    document.dispatchEvent(new Event('pointerlockchange'))
+    vi.advanceTimersByTime(50)
+    release('ArrowLeft')
+    expect(looked()).toEqual([[0, 1, 30], [0, 1, 30], [0, 0, 30]])
+  })
+
+  it('is asked for as the hand moves it, or as Windows has it on a computer that cannot do that', async () => {
+    const { canvas, document } = standIn({ mouse: true }), take = canvas.requestPointerLock.getMockImplementation()!
+    canvas.requestPointerLock.mockImplementation(async (how) => {
+      if (how) throw new DOMException('The options asked for in this request are not supported on this platform.', 'NotSupportedError')
+      return take()
+    })
+    canvas.dispatchEvent(new Event('click'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect([canvas.requestPointerLock.mock.calls, document.pointerLockElement]).toEqual([[[{ unadjustedMovement: true }], [undefined]], canvas])
   })
 })
 

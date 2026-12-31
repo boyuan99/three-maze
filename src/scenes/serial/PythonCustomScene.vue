@@ -31,6 +31,7 @@ import { createV0Renderer, placeV0Camera } from '@/compat/v0/index.ts'
 import { createBody } from '@/console/body.ts'
 import { attachDrive } from '@/console/drive.js'
 import { loadMaze } from '@/console/mazeScene.ts'
+import { createMouseLook } from '@/rehearsal/mouseLook.ts'
 import { MinimalBackendClient } from '@/services/MinimalBackendClient'
 import { FrameClockMonitor } from '@/utils/frameClock.js'
 
@@ -42,6 +43,8 @@ const experimentFile = ref(null)
 // here. The main process puts it into the address (electron/sceneWindows.cjs, open-scene)
 const rehearsal = 'rehearsal' in route.query
 let settings = null  // with which the experiment is to begin, { NAME: value }; without any, with those of its file
+let rig = null  // what is chosen for this computer in the place of its port, its folder and its output (electron/rigChoice.cjs)
+let animal = null  // what was said of it before the start, for the backend; null if nobody has
 let isActive = true
 
 let maze = null
@@ -62,6 +65,12 @@ let serialData = null  // the newest sample, until a frame takes it
 let lastSeq  // its number
 let pendingSerialData = null  // the sample that a frame has taken, until it is answered
 let resetTo = null  // where the backend puts the animal next
+
+// Only in a rehearsal, once the backend has said that it is one: what draws the heading that the mouse wants, ahead of the ball
+// (src/rehearsal/mouseLook.ts), and the heading that the backend has said last. Of that nothing is lost, although a frame takes the
+// newest sample only
+let look = null
+let heading = null
 
 // The window is black until the backend answers. After this long without an answer it says why
 const SILENT_BACKEND_MS = 5000
@@ -104,11 +113,12 @@ function animate(tRaf) {
     // No answer to a sample from before the reset: its position could end another trial
     pendingSerialData = null
   }
+  if (look) theta = heading ?? theta
 
   // === 3. The body moves, and the eye with it ===
   body.step()
   const { x, y, z } = body.place
-  placeV0Camera(maze.rig, { x, y, z }, theta)
+  placeV0Camera(maze.rig, { x, y, z }, look ? look.heading({ yaw: theta, seq: lastSeq }) : theta)
 
   // === 4. The answer: where the sample has led the animal ===
   if (pendingSerialData && isRegistered && backendClient.connected) {
@@ -181,6 +191,15 @@ function handleSerialData(data) {
   }
   lastSeq = data.seq
   serialData = data
+  if (!look) return
+  heading = data.heading
+  look.heard({ seq: data.seq, turned: 0, rolled: data.look, gain: data.held ? 0 : 1 })
+}
+
+function handlePositionConfirm(data) {
+  if (data.action !== 'set') return
+  resetTo = data
+  heading = data.theta
 }
 
 function onWindowResize() {
@@ -202,12 +221,14 @@ onMounted(async () => {
 
     if (window.electron) {
       const data = await window.electron.getSceneConfig()
-      console.log('PythonCustomScene: Received data:', data)
+      console.log('PythonCustomScene: Received data for:', data?.sceneName)  // and not all of it: no log has anything of the animal
 
       if (data && data.config) {
         sceneConfig = data.config
         experimentFile.value = data.experimentFile
         settings = data.settings
+        rig = data.rig
+        animal = data.animal
       }
     }
 
@@ -250,7 +271,7 @@ onMounted(async () => {
 
       // Set up event listeners
       backendClient.on('serial_data', handleSerialData)
-      backendClient.on('position_confirm', (data) => { if (data.action === 'set') resetTo = data })
+      backendClient.on('position_confirm', handlePositionConfirm)
       backendClient.on('connected', (data) => { blank ??= data.blank === true })  // `display` may be there first
       backendClient.on('display', (data) => { blank = data.blank === true })
       backendClient.on('error', (data) => {
@@ -266,7 +287,8 @@ onMounted(async () => {
         try {
           begun = await backendClient.request('experiment_register', {
             filename: experimentFile.value,
-            config: Object.keys(settings ?? {}).length ? { settings } : {},  // the backend refuses what is not allowed
+            // The backend refuses what is not allowed
+            config: { ...(Object.keys(settings ?? {}).length > 0 && { settings }), ...(rig && { rig }), ...(animal && { animal }) },
             rehearsal
           }, EXPERIMENT_REGISTER_TIMEOUT_MS)
         } catch (err) {
@@ -299,10 +321,12 @@ onMounted(async () => {
               'stopped. Another three-maze may be open: close that one'
             return
           }
+          look = createMouseLook()
           const send = (data) => { if (backendClient.connected) backendClient.send('drive', data) }
-          stopDriving = attachDrive(window, send, { mouse: canvas.value })
+          stopDriving = attachDrive(window, send, { mouse: canvas.value, look })
         }
         isRegistered = true
+        window.electron?.sessionBegan?.()
       }
 
       // Start experiment (just notification, actual start happens in register)

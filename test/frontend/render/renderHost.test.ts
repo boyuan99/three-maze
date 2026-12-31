@@ -175,6 +175,21 @@ describe('camera', () => {
     expect(DEFAULT_EYE_HEIGHT).toBe(3.7)
   })
 
+  it('turns ahead of the pose only if whoever made the host says how, and then stands where the pose does', async () => {
+    const record = records.at(-1)!, asked: unknown[] = []
+    const { host: h } = host({ heading: (pose) => { asked.push({ ...pose }); return pose.yaw + (asked.length > 1 ? 0.5 : 0) } })
+    await ready(h)
+    h.renderFrame()
+    h.setPose(record)
+    const seen = [0, 1].map(() => ({ looked: h.renderFrame().looked, yaw: h.camera.rotation.y, x: h.camera.position.x }))
+    expect(seen).toEqual([{ looked: false, yaw: record.yaw, x: record.x }, { looked: true, yaw: record.yaw + 0.5, x: record.x }])
+    expect(asked).toEqual(Array(2).fill(expect.objectContaining({ yaw: record.yaw, seq_before: record.seq, alpha: 0 })))
+    const { host: plain } = host()
+    await ready(plain)
+    plain.setPose(record)
+    expect([plain.renderFrame().looked, plain.camera.rotation.y]).toEqual([false, record.yaw])
+  })
+
   it("takes the content's projection and the drawing area's aspect, also after a resize", () => {
     const { host: h } = host({ width: 1920, height: 1080 })
     h.setContent(content(new THREE.Scene(), { fov: 60, near: 0.5, far: 500 }))

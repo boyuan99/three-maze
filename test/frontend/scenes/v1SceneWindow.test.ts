@@ -3,7 +3,8 @@
 // or closed, and the screen that it puts over the picture. The scene in it is tested in v1Scene.test.ts, the words
 // of the screen in endScreen.test.ts.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ToMotionWorker, WorkerStatus } from '../../../src/motion/port.ts'
+import type { ToMotionWorker, WorkerExperimentInit, WorkerStatus } from '../../../src/motion/port.ts'
+import type { WalkerInit } from '../../../src/rehearsal/port.ts'
 import { buildPages, PageElement, pageRenderer } from '../pages/host.ts'
 
 const ROOM = {
@@ -78,6 +79,34 @@ describe('in Electron the main process gives the window what it shows', () => {
     })
     expect([page.textContent, main.refuseScene.mock.calls]).toEqual(['', []])
     unmount()
+  })
+
+  it('in a rehearsal also a worker for the walker, which gets the floors and an end of a port to the motion worker, and the keys at this window go there', async () => {
+    const given = { bytes: experiment(), base: 'maze://m1/' }, page = Object.assign(new EventTarget(), { title: '', pointerLockElement: null })
+    vi.stubGlobal('document', page)
+    for (const rehearsal of [true, false]) {
+      const main = electron({ document: page, getSceneConfig: async () => ({ sceneName: 'x', config: null, v1: { ...v1, given, ...rehearsal && { rehearsal } } }) })
+      const { posted, unmount } = await mountWindow({ electron: main })
+      Object.assign(window, { document: page })
+      await vi.waitFor(() => expect(posted).toHaveLength(rehearsal ? 2 : 1))
+      if (!rehearsal) {
+        expect(posted[0]).not.toHaveProperty('walker')
+        unmount()
+        continue
+      }
+      const [walker, motion] = posted as unknown as [WalkerInit, WorkerExperimentInit]
+      expect(walker).toMatchObject({ type: 'init', eyeHeight: 2.5, seed: expect.any(Number), experiment: { initialWorld: 'room', worlds: { room: { zones: {} } } } })
+      walker.port.postMessage('from the walker')
+      expect(await new Promise(resolve => { motion.walker!.onmessage = ({ data }) => resolve(data) })).toBe('from the walker')
+      motion.walker!.close()
+      await vi.waitFor(() => expect(page.title).toBe('Rehearsal: 实验 1.experiment.json'))
+      await vi.waitFor(() => {
+        window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { code: 'ArrowUp', key: 'ArrowUp', composedPath: () => [null] }))
+        expect(posted[2]).toEqual({ type: 'drive', parts: { forward: 0.6, left: 0, turn: 0, look: 0 } })
+      })
+      unmount()
+      expect(posted.at(-2)).toEqual({ type: 'drive', parts: { forward: 0, left: 0, turn: 0, look: 0 } })
+    }
   })
 
   it('and hears why it cannot show it, for the rig runtime would wait in vain', async () => {

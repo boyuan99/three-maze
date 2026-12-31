@@ -227,6 +227,15 @@ describe('flags', () => {
     for (const report of reports) expect(linkErrors(asMessage(report))).toEqual([])
   })
 
+  it('flags the frames of a rehearsal whose heading was that of the mouse, not that of the pose', () => {
+    const { log: l, frames, reports } = log()
+    l.start(counts)
+    for (const [i, looked] of [undefined, true, false].entries()) l.record(frameAt(i * FRAME_MS, { looked }), counts)
+    l.flush()
+    expect(frames().map(r => r.flags)).toEqual([0, FRAME_FLAGS.looked, 0])
+    for (const report of reports) expect(linkErrors(asMessage(report))).toEqual([])
+  })
+
   it('flags a rise in shader programs or textures after ready, at the frame it happened', () => {
     const { log: l, frames } = log()
     l.start({ programs: 6, textures: 2 })

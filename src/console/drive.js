@@ -1,22 +1,27 @@
 /**
- * Keys and mouse in the place of the treadmill, for a rehearsal (backend/src/rehearsal.py).
+ * Keys and mouse in the place of the treadmill, for a rehearsal (backend/src/rehearsal.py, and of v1
+ * threemaze/runtime/rehearsal.py).
  *
- *   const detach = attachDrive(window, data => backend.send('drive', data), { mouse: canvas })
+ *   const detach = attachDrive(window, data => backend.send('drive', data), { mouse: canvas, look })
  *   detach()
  *
  * W and S or the arrows up and down run forward and back, the arrows left and right turn, A and D go
- * sideways; with Shift the animal is fast, with C slow. After a click on `mouse` the mouse turns it as well,
- * until Escape gives the pointer back. A window without `mouse` keeps its pointer.
+ * sideways; with Shift the animal is fast, with C slow.
+ *
+ * The window that shows what the animal sees gives `mouse` and `look` as well (src/rehearsal/mouseLook.ts): after a
+ * click on `mouse` the mouse turns it, until Escape gives the pointer back. As long as the window has the pointer, mouse
+ * and arrows turn the picture there and then, the mouse by RAD_PER_PX and as fast as it goes. The control window gives
+ * neither: its picture is behind, and the mouse would feel so.
  *
  * It sends { forward, left, turn }, each from -1 to 1 of full speed, at every change and 20 times a second as
- * long as the animal moves, and once when it stops. Should that last message be lost, the backend stops the
- * animal half a second after the one before.
+ * long as the animal moves, and once when it stops. Should that last message be lost, whoever has the ball stops the
+ * animal half a second after the one before. With `look` each message also has { look }, what mouse and arrows have
+ * turned the picture by in all, rad to the left: the ball turns by what of that it has not turned yet.
  */
 
 const FAST = 1, RUNNING = 0.6, SLOW = 0.2 // of full speed: 50, 30 and 10 cm/s
 const EVERY_MS = 50
-const MOUSE_PX = 50 // to the side in this time turn the animal at full speed, so about 8 px turn it by a degree
-const MOUSE_AHEAD_PX = 15 * MOUSE_PX // what the animal has still to turn after a quick move: 90 degrees at most
+const RAD_PER_PX = 0.0022 // 8 px a degree, as usual in games
 
 const KEYS = {
   KeyW: ['forward', 1], ArrowUp: ['forward', 1], KeyS: ['forward', -1], ArrowDown: ['forward', -1],
@@ -32,17 +37,17 @@ export const isField = (element) => element?.isContentEditable || /^(TEXTAREA|SE
 
 /**
  * @param {Window} target the window whose keys count
- * @param {(data: { forward: number, left: number, turn: number }) => void} send
- * @param {{ mouse?: HTMLElement }} [options]
+ * @param {(data: { forward: number, left: number, turn: number, look?: number }) => void} send
+ * @param {{ mouse: HTMLElement, look: import('../rehearsal/mouseLook.ts').MouseLook }} [view]
  * @returns {() => void} ends it
  */
-export function attachDrive(target, send, { mouse } = {}) {
+export function attachDrive(target, send, { mouse, look } = /** @type {any} */ ({})) {
   const { document } = target
   const listeners = new AbortController()
   const listen = (where, type, handler) => where.addEventListener(type, handler, { signal: listeners.signal })
   const held = new Set() // the codes of the keys that are down
-  let mousePx = 0 // to the right, of which the animal knows nothing yet
   let moved = false // whether the last message moved the animal
+  let told = 0 // the last `look` in a message
   let timer = null // for the next message, while it moves
 
   function tell() {
@@ -50,22 +55,23 @@ export function attachDrive(target, send, { mouse } = {}) {
     const speed = [...held].map(code => SPEEDS[code]).find(Boolean) ?? RUNNING
     const parts = { forward: 0, left: 0, turn: 0 }
     for (const code of held) if (KEYS[code]) parts[KEYS[code][0]] += KEYS[code][1]
-    const px = limited(mousePx, MOUSE_PX)
-    mousePx -= px
+    const turn = limited(parts.turn, 1), looks = Boolean(look) && document.pointerLockElement === mouse
+    look?.spin(looks ? turn : 0)
     const data = {
       forward: speed * limited(parts.forward, 1),
       left: speed * limited(parts.left, 1),
-      turn: limited(parts.turn - px / MOUSE_PX, 1)
+      turn: looks ? 0 : turn,
+      ...(look && { look: look.total })
     }
-    const moves = Boolean(data.forward || data.left || data.turn)
-    if (moves || moved) send(data)
+    const moves = Boolean(data.forward || data.left || turn)
+    if (moves || moved || (look && data.look !== told)) send(data)
     moved = moves
+    told = data.look ?? 0
     timer = moves ? setTimeout(tell, EVERY_MS) : null
   }
 
   function letGo() {
     held.clear()
-    mousePx = 0
     tell()
   }
 
@@ -86,12 +92,15 @@ export function attachDrive(target, send, { mouse } = {}) {
 
   if (mouse) {
     // It is refused, for example, just after Escape
-    listen(mouse, 'click', () => { Promise.resolve(mouse.requestPointerLock()).catch(() => {}) })
+    const take = async (how) => mouse.requestPointerLock(how)
+    // As the hand moves it, without what Windows adds to a quick move; not every computer can do that
+    listen(mouse, 'click', () => { take({ unadjustedMovement: true }).catch(() => take()).catch(() => {}) })
     listen(document, 'mousemove', ({ movementX }) => {
       if (document.pointerLockElement !== mouse || !movementX) return
-      mousePx = limited(mousePx + movementX, MOUSE_AHEAD_PX)
-      if (!timer) tell()
+      look.turn(-RAD_PER_PX * movementX)
+      tell()
     })
+    listen(document, 'pointerlockchange', tell) // an arrow that is held turns the ball from now on, or the picture
   }
 
   return () => {

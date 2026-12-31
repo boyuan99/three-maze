@@ -12,6 +12,9 @@
 // the scene window where it is with WorkerStatus messages. A `stop` closes the link: it comes behind the
 // host's last reports, on the port, or on the worker itself as long as the host has not started.
 //
+// In a rehearsal the init message has the port to the walker, too, and the scene posts what a person does with the
+// keys (../rehearsal/atTheBall.ts).
+//
 // No DOM: the worker uses only what a worker realm has (WebSocket, MessagePort, performance,
 // setInterval), so the same module also runs in a Node worker thread for the tests.
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -23,6 +26,8 @@ import type {
   FromMotionWorker, FromRenderHost, ToMotionWorker, ToRenderHost, WorkerExperimentInit, WorkerInit, WorkerStop,
 } from './port.ts'
 import { provenanceOf } from './provenance.ts'
+import { createAtTheBall } from '../rehearsal/atTheBall.ts'
+import type { AtTheBall } from '../rehearsal/atTheBall.ts'
 
 /** The client named in the hello (rule C5). */
 export const MOTION_CLIENT = 'three-maze-motion-worker'
@@ -36,6 +41,7 @@ interface WorkerScope {
 
 const scope = globalThis as unknown as WorkerScope
 let link: MotionLink | null = null
+let atTheBall: AtTheBall | null = null
 let initialised = false
 let stopped = false
 
@@ -82,7 +88,11 @@ function start(init: WorkerInit | WorkerExperimentInit): void {
     post({ type: 'status', state: 'fault', reason: errorText(error) })
     return
   }
-  const { port } = init
+  const { port, walker } = init, world = 'experiment' in init ? init.experiment.initialWorld : init.world
+  if (walker) {
+    atTheBall = createAtTheBall(walker, () => link, environment.now)
+    createCore = atTheBall.witnessed(createCore, world ?? '')
+  }
   const versions = {
     ...init.versions,
     ...engineVersions(scope.navigator?.userAgent ?? ''),
@@ -91,14 +101,18 @@ function start(init: WorkerInit | WorkerExperimentInit): void {
   link = createMotionLink({
     url: init.url,
     session: init.session,
-    world: 'experiment' in init ? init.experiment.initialWorld : init.world,
+    world,
     experiment: 'experiment' in init ? init.experiment.id : undefined,
     client: { impl: MOTION_CLIENT, version: packageJson.version },
     versions,
     provenance,
     createCore,
-    postToHost: (message: ToRenderHost) => port.postMessage(message),
-    postStatus: post,
+    rehearsal: atTheBall?.rehearsal,
+    postToHost: (message: ToRenderHost) => port.postMessage(atTheBall ? atTheBall.withTurn(message) : message),
+    postStatus(status) {
+      atTheBall?.heard(status)
+      post(status)
+    },
     env: environment,
     log: (level, text) => console[level](text),
   })
@@ -118,4 +132,5 @@ scope.onmessage = (event) => {
       post({ type: 'status', state: 'fault', reason: `Rapier could not start: ${errorText(error)}` })
     })
   } else if (message?.type === 'stop') stop(message)
+  else if (message?.type === 'drive') atTheBall?.drive(message.parts)
 }

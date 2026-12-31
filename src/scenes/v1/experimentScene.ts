@@ -29,11 +29,17 @@
 // that the task can go to any of them at any sample. The session's settings and the experiment file come
 // from Electron's main process (electron/v1Session.cjs), which has those of the picture from the rig file
 // (`motion` in docs/rig-file-v1.md). A test that has no main process gives them in the route's query.
+//
+// A rehearsal is drawn as a session is. Only then a second worker starts, that of the walker, with a port to the
+// motion worker (src/rehearsal/), and a person at this window can roll the ball with the keys, and turn with the mouse, which
+// the picture follows before the ball does.
 import packageJson from '../../../package.json'
 import type * as THREE from 'three'
 import type {
   FromMotionWorker, ToMotionWorker, WorkerExperimentInit, WorkerInit, WorkerStatus, WorkerStop,
 } from '../../motion/port.ts'
+import type { MouseLook, Turned } from '../../rehearsal/mouseLook.ts'
+import type { Parts, WalkerInit } from '../../rehearsal/port.ts'
 import {
   createAssetLoaders, createFrameLog, createLongTaskObserver, createRenderHost, DEFAULT_EYE_HEIGHT, isMazeName,
 } from '../../render/index.ts'
@@ -67,6 +73,8 @@ interface SessionSettings {
   displayMode: DisplayMode
   /** D of the smooth mode, µs (the rig file's motion.displayDelayUs); default one sample period + 1 ms */
   displayDelayUs?: number
+  /** It is a rehearsal: the walker or a person is at the ball */
+  rehearsal?: boolean
 }
 
 /**
@@ -184,6 +192,8 @@ export interface StartOptions {
   onStatus(status: WorkerStatus): void
   /** Starts the motion worker; the default bundles src/motion/worker.ts (tests pass their own) */
   createWorker?(): MotionWorkerHandle
+  /** ... and in a rehearsal that of the walker, src/rehearsal/walkerWorker.ts */
+  createWalker?(): Pick<Worker, 'postMessage' | 'terminate'>
   /** How a maze and an experiment file are read; default fetch */
   fetchJson?: SceneFiles['fetchJson']
   fetchBytes?: SceneFiles['fetchBytes']
@@ -206,6 +216,10 @@ export interface ExperimentScene {
   /** Poses and render-state changes the host refused (a malformed message), counted */
   readonly refused: number
   resize(width: number, height: number, pixelRatio: number): void
+  /** In a rehearsal: a person at this window rolls the ball so (src/console/drive.js) */
+  drive(parts: Parts): void
+  /** ... and turns the picture with the mouse, ahead of the ball. Null in a session, which does not even load it */
+  readonly look: MouseLook | null
   /**
    * Stops the frame loop (what the frame log holds goes to the worker), the worker's link (code
    * 1000, with the reason) and the worker, and frees the host
@@ -215,6 +229,8 @@ export interface ExperimentScene {
 
 const defaultWorker = (): MotionWorkerHandle =>
   new Worker(new URL('../../motion/worker.ts', import.meta.url), { type: 'module' })
+
+const defaultWalker = () => new Worker(new URL('../../rehearsal/walkerWorker.ts', import.meta.url), { type: 'module' })
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -246,6 +262,7 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   // An image that did not load is an error for the scene's screen before the worker connects: the
   // host would refuse to warm the content up (REN-8)
   checkImages(contents)
+  const look = config.rehearsal && input.experiment ? (await import('../../rehearsal/mouseLook.ts')).createMouseLook() : null
 
   // The render port: the host's end stays here, the worker's end goes with the init message. Until
   // the host takes its end, what the worker posts waits in the port
@@ -314,6 +331,7 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
         mode: config.displayMode, samplePeriodUs: samplePeriodUs!,
         ...(config.displayDelayUs !== undefined ? { delayUs: config.displayDelayUs } : {})
       },
+      ...(look && { heading: ({ yaw, seq_before: seq, alpha }) => look.heading({ yaw, seq, alpha }) }),
       frameLog
     })
     host = created
@@ -324,7 +342,11 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
     let logged = 0
     connection = connectRenderPort(channel.port1, created, {
       // A message from the worker whose handling takes 3 ms or more is a handler entry (REN-12)
-      wrap: handler => observer.timed('render_port', handler),
+      wrap: handler => observer.timed('render_port', look === null ? handler : (data) => {
+        const { turned } = data as { turned?: Turned }
+        if (turned) look.heard(turned)
+        handler(data)
+      }),
       onRefused: (error) => {
         if (++logged <= 10) console.error('experiment scene: the render host refused a message:', error)
       }
@@ -369,7 +391,7 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
   }
   // An uncaught error has a message; a script that did not load gives a bare event
   worker.onerror = event => fault('the motion worker failed', event.message ?? 'its script could not be loaded')
-  const common = {
+  const common: Omit<WorkerExperimentInit, 'experiment'> = {
     type: 'init' as const,
     motion: { eyeHeight: config.eyeHeight },
     url: config.link,
@@ -377,10 +399,20 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
     versions: { three: packageJson.dependencies.three },
     port: channel.port2
   }
+  let walker: Pick<Worker, 'postMessage' | 'terminate'> | null = null
+  if (look && input.experiment) {
+    const between = new MessageChannel()
+    walker = (options.createWalker ?? defaultWalker)()
+    const about: WalkerInit = {
+      type: 'init', port: between.port1, experiment: input.compiled, eyeHeight: config.eyeHeight, seed: Math.floor(2 ** 32 * Math.random())
+    }
+    walker.postMessage(about, [between.port1])
+    common.walker = between.port2
+  }
   const init: WorkerInit | WorkerExperimentInit = input.experiment
     ? { ...common, experiment: input.experiment }
     : { ...common, manifest: input.manifest, start: input.content.start, ...(world ? { world } : {}) }
-  worker.postMessage(init, [channel.port2])
+  worker.postMessage(init, [channel.port2, ...common.walker ? [common.walker] : []])
 
   return {
     get host() { return host },
@@ -390,6 +422,8 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       size = { width, height, pixelRatio }
       host?.resize(width, height, pixelRatio)
     },
+    look,
+    drive: parts => { if (walker && !stopped) worker.postMessage({ type: 'drive', parts }, []) },
     stop(reason) {
       if (stopped) return
       stopped = true
@@ -399,6 +433,7 @@ export async function startExperimentScene(options: StartOptions): Promise<Exper
       channel.port1.close()
       // The worker's stop closes the link with code 1000; terminate after it had the chance to
       setTimeout(() => worker.terminate(), 200)
+      walker?.terminate()
       host?.dispose()
     }
   }

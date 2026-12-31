@@ -14,6 +14,7 @@
 import { compileExperiment } from '../../compiler/compileExperiment.ts'
 import { sha256Hex } from '../../compiler/hash.ts'
 import { sceneOf } from '../../compiler/ir.ts'
+import type { CompiledExperiment } from '../../compiler/ir.ts'
 import { v0Manifest } from '../../compiler/physics/fromV0.ts'
 import { sortDiagnostics } from '../../experiment/diagnostics.ts'
 import type { Diagnostic } from '../../experiment/diagnostics.ts'
@@ -56,6 +57,8 @@ export interface MazeInput extends Told {
 export interface ExperimentInput extends Told {
   /** For the motion worker: the task, and each world's colliders, zones and spawns */
   experiment: WorkerExperiment
+  /** All that was compiled, for the walker of a rehearsal, which has to know the floors */
+  compiled: CompiledExperiment
   /** What is seen of each world, by its id, with the renderer settings of the file, the same for all */
   contents: Record<Id, RenderContent>
   /** The file, as one more asset that was loaded: its SHA-256 says afterwards which version of it ran */
@@ -125,6 +128,7 @@ export async function openExperiment(
     loadSceneContent(sceneOf(ir, id), loaders, image => folder + urlOf(image))))
   return {
     experiment: workerExperiment(path.slice(path.lastIndexOf('/') + 1, -'.experiment.json'.length), compiled, settings),
+    compiled: ir,
     contents: Object.fromEntries(ids.map((id, i) => [id, { ...contents[i], settings: ir.renderer }])),
     // Its id in the session record is made of `url` (assetHashes), and its hash of the file as it lies on the
     // disk, so that any other tool gives the same for it

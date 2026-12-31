@@ -59,8 +59,9 @@ interface ModuleScan {
   file: string
   /** Packages imported, by value or for types */
   packages: Array<{ specifier: string, typeOnly: boolean }>
-  /** Local modules imported by value (followed) */
+  /** Local modules imported by value (followed), and of these those that are loaded when they are needed, if ever */
   local: string[]
+  later: string[]
   /** What the scan found: banned names, calls and strings */
   found: string[]
   /** new Worker(new URL('<specifier>', import.meta.url)) */
@@ -72,10 +73,10 @@ const BANNED_STRINGS = new Set(['position_update', 'position_confirm', 'serial_d
 
 function scanModule(file: string): ModuleScan {
   // A JSON module (the app's package.json, for the pinned versions) is data: nothing to follow
-  if (file.endsWith('.json')) return { file, packages: [], local: [], found: [], workers: [] }
+  if (file.endsWith('.json')) return { file, packages: [], local: [], later: [], found: [], workers: [] }
   const source = ts.createSourceFile(file, scriptOf(file), ts.ScriptTarget.Latest, true,
     file.endsWith('.js') || file.endsWith('.vue') ? ts.ScriptKind.JS : ts.ScriptKind.TS)
-  const scan: ModuleScan = { file, packages: [], local: [], found: [], workers: [] }
+  const scan: ModuleScan = { file, packages: [], local: [], later: [], found: [], workers: [] }
   const addImport = (specifier: string, typeOnly: boolean) => {
     const local = resolveLocal(file, specifier)
     if (local === null) scan.packages.push({ specifier, typeOnly })
@@ -93,7 +94,10 @@ function scanModule(file: string): ModuleScan {
       addImport(node.moduleSpecifier.text, node.isTypeOnly)
     } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       const [argument] = node.arguments
-      if (argument && ts.isStringLiteral(argument)) addImport(argument.text, false)
+      if (argument && ts.isStringLiteral(argument)) {
+        addImport(argument.text, false)
+        scan.later.push(relative(resolveLocal(file, argument.text)!))
+      }
     } else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression)
       && node.expression.text === 'Worker') {
       const [url] = node.arguments ?? []
@@ -156,7 +160,13 @@ describe('no physics on the scene\'s main thread (source scan)', () => {
       'src/motion/agent.ts', 'src/motion/manifest.ts', 'src/motion/poseHistory.ts', 'src/motion/workerExperiment.ts',
     ])
     const workers = modules.flatMap((m) => m.workers.map((w) => [relative(m.file), w]))
-    expect(workers).toEqual([['src/scenes/v1/experimentScene.ts', '../../motion/worker.ts']])
+    expect(workers).toEqual([['src/scenes/v1/experimentScene.ts', '../../motion/worker.ts'], ['src/scenes/v1/experimentScene.ts', '../../rehearsal/walkerWorker.ts']])
+    // The walker of a rehearsal is that of the scene designer. No session loads anything of it, nor what draws the turn of a person's mouse:
+    // only a rehearsal asks for that
+    expect(modules.flatMap(({ later }) => later)).toEqual(['src/console/drive.js', 'src/rehearsal/mouseLook.ts'])
+    expect(modules.filter(({ local }) => local.some(file => /^src\/rehearsal\//.test(relative(file)))).map(({ file }) => relative(file)))
+      .toEqual(['src/scenes/v1/experimentScene.ts', 'src/rehearsal/mouseLook.ts'])
+    expect(names.filter(name => /^src\/(designer|rehearsal)\//.test(name))).toEqual(['src/rehearsal/mouseLook.ts', 'src/rehearsal/port.ts'])
   })
 
   it('finds no Rapier, no .step(), no setLinvel, no serialData and no position_update', () => {
@@ -348,6 +358,30 @@ describe('the scene on stand-ins for the renderer and the worker', () => {
     await new Promise((resolve) => setTimeout(resolve, 250))
     expect([posted.length, arrived.at(-1)]).toEqual([1, { type: 'stop', reason: 'its window has gone' }])
     expect(state.terminated).toBe(true)
+  })
+
+  it('draws the turn of a person\'s mouse in a rehearsal, and in a session the poses alone, whatever comes over the port', async () => {
+    const given = { base: 'maze://m1/', bytes: new TextEncoder().encode(JSON.stringify({
+      format: 'three-maze-experiment', version: '1.1', units: { length: 'cm' }, initialWorld: 'room',
+      worlds: { room: { fall: 'none', objects: [{ type: 'box', id: 'floor', size: [40, 1, 40], position: [0, -0.5, 0] }], spawns: { start: { position: [0, 0, 5] } } } },
+    })) }
+    const drawn: Array<[boolean, number, boolean]> = []
+    for (const rehearsal of [true, false]) {
+      const { scene, port, posted } = await welcomed({
+        config: { link: 'ws://127.0.0.1:52011', session: 'ses-1', experiment: 'room.experiment.json', given, eyeHeight: 3.7, displayMode: 'latest', ...rehearsal && { rehearsal } },
+        createWalker: () => ({ postMessage() {}, terminate() {} }),
+      })
+      const init = posted[0]!.message as WorkerInit
+      if (init.walker) ports.push(init.walker)
+      const pose = { seq: 7, epoch: 0, t_dev_us: 400_000, x: 0, feetY: 0, z: -12, yaw: 0.1 }
+      port.postMessage({ type: 'pose', pose, turned: { seq: 7, turned: 0, rolled: 0, gain: 1 } } satisfies ToRenderHost)
+      await settle()
+      scene.look?.turn(0.5)
+      const { looked } = scene.host!.renderFrame(16)
+      drawn.push([scene.look !== null, scene.host!.camera.rotation.y, looked])
+      scene.stop()
+    }
+    expect(drawn).toEqual([[true, 0.6, true], [false, 0.1, false]])
   })
 
   describe('a failure ends the session with its reason on the error screen and in the worker\'s stop', () => {

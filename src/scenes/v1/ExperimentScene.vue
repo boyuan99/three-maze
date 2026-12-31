@@ -4,7 +4,8 @@
 // runs the task; this window only draws what the worker posts. No Vue reactivity on the frame or
 // message path: the only reactive state is the screen shown over the stimulus, which is set when the
 // scene or the worker fails or the session ends. No cursor and nothing else over the stimulus
-// (ADR-0003 1b).
+// (ADR-0003 1b). Only in a rehearsal there is a pointer: nobody but a person looks on, who can move the animal here as in
+// the control window (src/console/drive.js).
 //
 // Electron's main process opens a window for every session (electron/v1Session.cjs), which so has a graphics
 // context and a clock of its own, and gives it what it shows. What keeps the scene from joining the session, such as
@@ -32,6 +33,9 @@ let scene = null
 let resizeObserver = null
 let unmounted = false
 let hasJoined = false
+const isRehearsal = ref(false)
+/** In a rehearsal, ends what keys and mouse do */
+let stopDriving = null
 
 function canvasSize() {
   const element = canvas.value
@@ -73,6 +77,7 @@ onMounted(async () => {
       scene?.resize(w, h, window.devicePixelRatio)
     })
     resizeObserver.observe(canvas.value)
+    if (config.rehearsal) await steer(config)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     screen.value = { kind: 'error', title: 'The session cannot start', message }
@@ -80,8 +85,16 @@ onMounted(async () => {
   }
 })
 
+async function steer({ experiment }) {
+  isRehearsal.value = true
+  document.title = `Rehearsal: ${experiment}` // in the task bar, too
+  const { attachDrive } = await import('@/console/drive.js')
+  if (!unmounted) stopDriving = attachDrive(window, parts => scene?.drive(parts), { mouse: canvas.value, look: scene.look })
+}
+
 function leave(reason) {
   unmounted = true
+  stopDriving?.()
   resizeObserver?.disconnect()
   scene?.stop(reason)
   scene = null
@@ -97,7 +110,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="experiment-scene">
+  <div class="experiment-scene" :class="{ rehearsal: isRehearsal }">
     <canvas ref="canvas" class="stimulus"></canvas>
     <div v-if="screen" class="scene-screen" :class="screen.kind">
       <div class="screen-content">
@@ -116,6 +129,11 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #000;
   cursor: none;
+}
+
+/* While the page holds the pointer, the browser hides it */
+.experiment-scene.rehearsal {
+  cursor: default;
 }
 
 .stimulus {

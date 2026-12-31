@@ -48,6 +48,10 @@
 // after the pose of the last one. What it changes in the picture goes to the render host at once, and its
 // events go to the runtime, followed by the answer.
 //
+// A rehearsal (docs/running-v1-experiments.md, Rehearsing) is a session with somebody at the ball. What that is to do goes to the
+// runtime with every heartbeat, and session.state tells who rolls it (options.rehearsal). How a walker does it is not for the link
+// to know (src/rehearsal/).
+//
 // Failure (plan item MOT-12): when the link is refused, closes or goes silent, a sample cannot be
 // applied, or a mistake in the experiment has stopped the task (once its task_fault and task_end are
 // sent, and every command has its answer), the worker freezes the stimulus (a render-state change with
@@ -61,8 +65,8 @@
 import type { CompiledWorldTransition } from '../compiler/ir.ts'
 import type { Action, Scalar } from '../experiment/types.ts'
 import type {
-  CommandData, EventData, HeartbeatData, HelloData, MotionDevice, Pose, SampleBatchData, TaskValue, TaskValues,
-  Versions, WelcomeData, WorldTransition,
+  CommandData, EventData, HeartbeatData, HeartbeatDrive, HelloData, MotionDevice, Pose, SampleBatchData, TaskValue, TaskValues,
+  SessionStateData, Versions, WelcomeData, WorldTransition,
 } from '../protocol/linkTypes.ts'
 import type { CoreTask } from '../task/coreTask.ts'
 import type { ActionSource, Performed, TaskRecord } from '../task/engine.ts'
@@ -168,6 +172,11 @@ export interface MotionLinkOptions {
    * says.
    */
   createCore(epoch: number, onEvent: (event: MotionEvent) => void, task: TaskOutput): SessionCore
+  /**
+   * Of a rehearsal: how the ball is to roll as a heartbeat goes out, null for no word about it; who rolls it now, whenever that changes;
+   * and that the runtime says so, too: it is one.
+   */
+  rehearsal?: { drive(): HeartbeatDrive | null, driver(who: SessionStateData['driver']): void, isOne(): void }
   /** Posts a message on the render port. */
   postToHost(message: ToRenderHost): void
   /** Posts a status to the scene window. */
@@ -218,6 +227,8 @@ export interface MotionLink {
   fromRenderHost(message: unknown): void
   /** Posts a render-state change, stamped with the last sample whose pose was posted. */
   setRenderState(change: Omit<RenderStateChange, 'seq' | 'epoch' | 't_dev_us'>): void
+  /** Tells the runtime that the walker of a rehearsal cannot get on, stamped with the last sample applied; not before the first. */
+  tellTrouble(what: Pick<Extract<EventData, { kind: 'walker' }>, 'trouble' | 'zone' | 'gave_up'>): void
   /** The scene closes: poses not yet sent go out, then the socket closes with code 1000. */
   stop(reason?: string): void
   /** Fails the link (see the file comment); code is the close code to send, if the socket is open. */
@@ -361,14 +372,14 @@ export function linkTaskEvent(record: TaskRecord, world: string): EventData | nu
       }
     }
     case 'action': {
-      const { action, trial = null } = record
+      const { action, trial = null, waits } = record
       if ('reward' in action) {
         const { reward } = action
         return 'durationMs' in reward
           ? { kind: 'reward', ...stamp, trial, duration_ms: reward.durationMs }
           : { kind: 'reward', ...stamp, trial, volume_ul: reward.volumeUl }
       }
-      if ('set' in action) return { kind: 'variables', ...stamp, values: linkValues(action.set) }
+      if ('set' in action) return { kind: 'variables', ...stamp, values: linkValues(action.set), ...(waits && { waits }) }
       if ('display' in action) return { kind: 'display', ...stamp, display: action.display }
       if ('freeze' in action) return { kind: 'freeze', ...stamp, freeze: action.freeze }
       return null
@@ -450,6 +461,7 @@ export function createMotionLink(options: MotionLinkOptions): MotionLink {
   let sessionState: string | null = null
   let sessionReason: string | undefined // why it was aborted, if the runtime says so
   let hasBegun = false // the session runs, or did
+  let driver: SessionStateData['driver'] // of a rehearsal, as the runtime has told it last
   let refusal: string | null = null
   // the last sample whose pose went to the render host: render-state changes carry its stamp
   let lastPosed: { seq: number, epoch: number, t_dev_us: number } | null = null
@@ -526,6 +538,8 @@ export function createMotionLink(options: MotionLinkOptions): MotionLink {
     const now = env.now()
     const data: HeartbeatData = { n: stats.heartbeatsSent, epoch: core.epoch }
     if (core.lastSeq !== null) data.last_seq = core.lastSeq
+    const drive = options.rehearsal?.drive()
+    if (drive) data.drive = drive
     send({ type: 'heartbeat', data })
     if (lastHeartbeatAt !== null) {
       stats.maxHeartbeatGapMs = Math.max(stats.maxHeartbeatGapMs, now - lastHeartbeatAt)
@@ -825,7 +839,7 @@ export function createMotionLink(options: MotionLinkOptions): MotionLink {
         return
       }
       case 'session.state': {
-        const data = message.data as { state?: unknown, reason?: unknown, experiment?: unknown } | undefined
+        const data = message.data as { state?: unknown, reason?: unknown, experiment?: unknown, driver?: SessionStateData['driver'], rehearsal?: true } | undefined
         const run = data?.experiment, { experiment: opened } = options
         if (opened !== undefined && typeof run === 'string' && run !== experimentId(opened)) {
           fail(`the session runs the experiment ${run}, but this scene opened ${opened}`, CLOSE.protocolError)
@@ -835,6 +849,8 @@ export function createMotionLink(options: MotionLinkOptions): MotionLink {
         sessionState = typeof data?.state === 'string' ? data.state : sessionState
         sessionReason = typeof data?.reason === 'string' ? data.reason : undefined
         if (sessionState === 'running' || sessionState === 'stopping') begin()
+        if (data?.driver !== driver) options.rehearsal?.driver(driver = data?.driver)
+        if (data?.rehearsal) options.rehearsal?.isOne()
         // The runtime waits a moment for the frames that the render host still holds (section 11)
         if (sessionState === 'stopping' && before !== 'stopping') options.postToHost({ type: 'flush' })
         // The end is near: the runtime closes the connection after the final state, so every
@@ -961,6 +977,10 @@ export function createMotionLink(options: MotionLinkOptions): MotionLink {
     } else stats.reportsDropped++
   }
 
+  function tellTrouble(what: Parameters<MotionLink['tellTrouble']>[0]): void {
+    if (state === 'running' && lastPosed) pending.push({ kind: 'walker', ...lastPosed, epoch: here().epoch, world: here().world, ...what })
+  }
+
   function stop(reason = 'the scene closed'): void {
     if (state === 'stopped') return
     const open = state === 'running' || state === 'connecting' ? socket : null
@@ -990,6 +1010,7 @@ export function createMotionLink(options: MotionLinkOptions): MotionLink {
     get core() { return core },
     start,
     fromRenderHost,
+    tellTrouble,
     setRenderState,
     stop,
     fail,

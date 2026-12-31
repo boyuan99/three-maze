@@ -230,7 +230,9 @@ section 2), which reads it without conversion. For v1 sessions this replaces the
   on a blanked frame the pose it would have drawn; left out only before the first pose, as the link
   protocol's frame record and `frames.tsv` in `docs/data-format-v1.md` define them) and the flags:
   bit 0 blanked, bit 1 frozen, bit 2 document hidden, bit 3 WebGL context lost, bit 4 programs or
-  textures rose after ready, bit 5 veiled and bit 6 covered (Several worlds, above). Hidden is
+  textures rose after ready, bit 5 veiled and bit 6 covered (Several worlds, above), and bit 7
+  looked: the heading drawn is not the pose's but what `heading` of the host's options made of it, which
+  only a rehearsal has, for a person's mouse (`src/rehearsal/mouseLook.ts`). Hidden is
   set when the page was hidden at any time since the previous frame (`noteHidden`); whether the context is
   lost the host asks at every frame.
 - **Batches.** The waiting records go out at the start of a frame, so the cost of a batch falls
@@ -471,7 +473,7 @@ worker) and the control window, never for an overlay on the stimulus. A result p
   143 Hz) would fail. Over 10 frames the clamp shifts the median by about 0.005 ms at most;
 - the 95th-minus-5th-percentile interval spread (linear interpolation) is under 0.5 ms
   (`interval_spread` otherwise). A vsync-locked clock showed at most 0.1 ms spread, Chromium's timer
-  fallback about 1.1 ms (three-maze-notes design/rendering.json, M4).
+  fallback about 1.1 ms, as the design review measured (M4).
 
 A stimulus display that is not the primary display and refreshes at a rate 2 Hz or more from the
 primary's warns (`not_primary_display`; Chromium paces frames by the primary display), as the step-0

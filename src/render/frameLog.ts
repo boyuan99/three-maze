@@ -9,7 +9,8 @@
 //   epoch, the pose presented (seq, the later seq when interpolating, the device time shown; for a
 //   blanked frame the pose it would have drawn), and the flags: blanked, frozen, document hidden,
 //   WebGL context lost, programs or textures rose after ready, the colour of a transition between
-//   two worlds in the picture (veiled), and nothing but that colour (covered). Hidden is set if the
+//   two worlds in the picture (veiled), nothing but that colour (covered), and, in a rehearsal, a heading that
+//   is not that of the pose but that of a person's mouse, ahead of the ball (looked). Hidden is set if the
 //   page was hidden at any time since the previous frame, context lost if it is lost by this one.
 // - Records go out at the start of a frame, so the cost of a batch falls inside a callback's
 //   measured time: at the last frame before the oldest waiting record would have waited
@@ -32,7 +33,7 @@ import type { FrameRecord, LongTaskEntry, RenderReady, RenderReportData } from '
 
 /** The frame record's flag bits (link protocol v1, render.report.schema.json, FrameRecord.flags) */
 export const FRAME_FLAGS = Object.freeze({
-  blank: 1, frozen: 2, hidden: 4, contextLost: 8, postReadyRise: 16, veiled: 32, covered: 64
+  blank: 1, frozen: 2, hidden: 4, contextLost: 8, postReadyRise: 16, veiled: 32, covered: 64, looked: 128
 })
 
 /** At most this many frames, or long-task entries, per batch (render.report.schema.json maxItems) */
@@ -62,6 +63,8 @@ export interface FrameLogInput {
   frozen: boolean
   /** How much of the picture the colour of a transition between worlds took, 0 to 1 */
   colorShare: number
+  /** In a rehearsal: the heading drawn was that of a person's mouse */
+  looked?: boolean
 }
 
 /** The renderer's counts after the frame (renderer.info): a rise after ready is flagged */
@@ -238,6 +241,7 @@ export function createFrameLog(options: FrameLogOptions): FrameLog {
     let flag = (frame.blank ? FRAME_FLAGS.blank : 0) | (frame.frozen ? FRAME_FLAGS.frozen : 0)
     if (frame.colorShare > 0) flag |= FRAME_FLAGS.veiled
     if (frame.colorShare === 1) flag |= FRAME_FLAGS.covered
+    if (frame.looked) flag |= FRAME_FLAGS.looked
     if (hiddenNow || hiddenSince) flag |= FRAME_FLAGS.hidden
     if (contextLost) flag |= FRAME_FLAGS.contextLost
     if (counts.programs > lastPrograms || counts.textures > lastTextures) flag |= FRAME_FLAGS.postReadyRise

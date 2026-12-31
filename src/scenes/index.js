@@ -1,6 +1,6 @@
 // The address of every page. The main process opens its windows by them: the control window
-// (electron/controlWindow.cjs), the scenes (electron/sceneWindows.cjs) and the scene designer
-// (electron/designer.cjs). In a browser they are pages like any others.
+// (electron/controlWindow.cjs), the scenes (electron/sceneWindows.cjs), that of Look (electron/lookWindow.cjs), that of the
+// results (electron/resultsWindow.cjs) and the scene designer (electron/designer.cjs). In a browser they are pages like any others.
 import { SCENE_KINDS } from '@/scenes/kinds.js'
 
 export const generateRoutes = () => [
@@ -9,6 +9,18 @@ export const generateRoutes = () => [
     path: '/',
     name: 'control',
     component: () => import('@/control/ControlWindow.vue')
+  },
+  {
+    // The window of Look: somebody looks round a maze or a world
+    path: '/look',
+    name: 'look',
+    component: () => import('@/control/look/LookWindow.vue')
+  },
+  {
+    // The window of the results of a session that is over
+    path: '/results',
+    name: 'results',
+    component: () => import('@/control/results/ResultsWindow.vue')
   },
   {
     // The stimulus window: an experiment in its maze

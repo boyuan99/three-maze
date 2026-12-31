@@ -16,7 +16,7 @@
 // - the spread of the intervals, 95th minus 5th percentile, is under 0.5 ms. A vsync-locked clock
 //   showed 16.7 ms intervals with at most 0.1 ms spread, Chromium's timer fallback (about 56.5 Hz,
 //   when the primary display sleeps or the rendering GPU does not drive it) 17.6 ms with about 1.1 ms
-//   (three-maze-notes design/rendering.json, M4);
+//   (design review, M4);
 // - the stimulus display is the primary display, or refreshes at the primary's rate: Chromium paces
 //   frames by the primary display (frameClock.js:57-64). This one only warns (not_primary_display).
 //

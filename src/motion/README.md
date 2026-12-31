@@ -42,7 +42,7 @@ From the motion worker to the render host (`ToRenderHost`):
 
 | Message | When | Content |
 |---|---|---|
-| `{type: 'pose', pose}` | once for every sample applied, in seq order, as soon as it is applied | `pose`: `seq`, `epoch`, `t_dev_us` (the sample's stamp, ADR-0002 Stamps), `x`, `feetY`, `z`, `yaw` (the feet and heading after the sample; the camera stands at `feetY` + eye height, `core.ts` `eyePose`) |
+| `{type: 'pose', pose, turned?}` | once for every sample applied, in seq order, as soon as it is applied | `pose`: `seq`, `epoch`, `t_dev_us` (the sample's stamp, ADR-0002 Stamps), `x`, `feetY`, `z`, `yaw` (the feet and heading after the sample; the camera stands at `feetY` + eye height, `core.ts` `eyePose`). `turned` is only in [a rehearsal](#a-rehearsal), and for the scene, not for the host |
 | `{type: 'render_state', change}` | when a render-state change is made, in the order done, but `display: 'on'` last: what a task does at a sample right before that sample's pose; what an operator has done between two samples at once | `change`: the stamp (ADR-0003 1a) `seq` and `t_dev_us` of the sample after which it was made (both absent before the first sample) and `epoch` (of a blank between two samples that of the last pose, so that it is seen at once), and any of `display` (`'blank'` or `'on'`), `freeze` (boolean), `cues` (object id to visible), `world` (the world of every pose from `epoch` on), `kept` with it (true: the agent has kept its place) and `transition` (what hides the change of world: a cut, a blank or a fade with its colour and duration; null when it is over) |
 | `{type: 'flush'}` | once, when the session is `stopping` | the render host reports the frames that it still holds, for which the runtime waits a moment (SPEC.md, R4) |
 
@@ -203,7 +203,14 @@ const answer = await core.perform({ teleport: 'start' }, { source: 'operator' })
   from a variable, a parameter or a factor where the file can have them. The functions that carry out the
   actions of the task carry these out (`src/task/engine.ts`).
 - **A setting** of the experiment (`setting` of a variable) can be set within its limits only. What an
-  operator has set it to outlives a trial that is lost and started again; other variables do not.
+  operator has set it to outlives a trial that is lost and started again; other variables do not. One that
+  applies from the next trial on keeps its value until that starts, and the event of the action has `waits`:
+  the `trial_start` then has the new value. Until it comes the operator can change it again or take it back.
+- **A side of a zone** that follows a setting (`edges` in the file) moves when the variable changes, in every
+  world: `Zones.follow()` gives the collider of the zone another place and size and refreshes the queries.
+  No world is stepped, and the agent does not notice: its poses are those of a run in which nothing moved
+  (`test/motion/fast/zones.test.ts`). Whether it is in the zone now is asked at the next sample or teleport,
+  so a line that has come over it is entered there like any other.
 - **A button** of the experiment is pressed with `{ press: 'probes' }`. Its actions were written with the
   task, so they are done as the task's own, like those of the entry of a state: what cannot be done then is
   passed over and logged, a `freeze` is the task's, the task is not told of the zones that a teleport makes
@@ -260,6 +267,26 @@ caused, and then the answer:
 - A session without a task, whose core has no `perform`, refuses all of them.
 - If a mistake in the experiment stops the task, at an action or at a sample, the link fails after the
   events that say so and the answers to all commands: that end refuses those that still wait for a sample.
+
+## A rehearsal
+
+In a rehearsal the walker or a person rolls the ball ([SPEC.md](../../protocol/v1/SPEC.md#rehearsal), section 13), and the
+motion worker does what it does in a session. Two things come to it, both in [`src/rehearsal/`](../rehearsal), and neither
+touches a pose:
+
+- `witness.ts` wraps the core and tells the walker after every sample how the animal and the task stand. The walker is
+  that of the scene designer ([walker.ts](../designer/walk/walker.ts)). It runs in a worker of its own (`walkerWorker.ts`),
+  because the map of a large world takes it some tenths of a second, and the poses must not wait for that. The scene
+  starts it only for a rehearsal, so no session loads any of its code.
+- `atTheBall.ts` has ready what the walker, or a person at the window of the stimulus, wants last, and the link sends it
+  with the next heartbeat. The runtime has the ball, and says with `session.state` who rolls it: only then does the walker
+  walk. What keeps it from getting on becomes an event of kind `walker`. Once `session.state` has said that this is a
+  rehearsal, it adds to the message of every pose what the ball and the animal have turned by then, and whether the animal is
+  held. `mouseLook.ts`, on the page, draws the turn of a person's mouse ahead of the ball with it: without such a word it
+  draws the poses.
+
+`test/frontend/rehearsal/` holds the poses with and without the witness against each other, bit for bit, and lets the walker
+run every design that ships.
 
 ## Not here yet
 
