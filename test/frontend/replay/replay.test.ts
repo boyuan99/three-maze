@@ -8,7 +8,7 @@
 import { execFile, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
@@ -144,14 +144,19 @@ describe.runIf(hasPython)('a session that is run again', () => {
 
   beforeAll(async () => {
     root = mkdtempSync(path.join(tmpdir(), 'three-maze-replay-'))
-    const played = await Promise.allSettled([ // so that none is left behind with its runtime if another one fails
-      ...Object.entries(SESSIONS).map(([session, play]) => playSession({ ...play, dataRoot: path.join(root, session), session })),
-      promisify(execFile)(process.execPath, commandOf('example.ts', '--seconds', '3', 'example'), {
+    const plays: Array<() => Promise<unknown>> = [
+      ...Object.entries(SESSIONS).map(([session, play]) => () => playSession({ ...play, dataRoot: path.join(root, session), session })),
+      () => promisify(execFile)(process.execPath, commandOf('example.ts', '--seconds', '3', 'example'), {
         encoding: 'utf8', windowsHide: true, env: { ...process.env, INIT_CWD: root },
       }).then(({ stdout }) => { example = stdout }),
-    ])
-    for (const one of played) if (one.status === 'rejected') throw one.reason
-  }, 120_000)
+    ], failed: unknown[] = []
+    // A session has two programs that keep its time: with more of them than processors the operator comes too late
+    await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, async () => {
+      // None is left behind with its runtime if another one fails
+      for (let play = plays.shift(); play; play = plays.shift()) await play().catch((error: unknown) => { failed.push(error) })
+    }))
+    if (failed.length) throw failed[0]
+  }, 300_000)
   afterAll(() => { if (root) rmSync(root, { recursive: true, force: true }) })
 
   // ---- the folders ----

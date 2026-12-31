@@ -7,9 +7,9 @@
 import { configDefaults, defineConfig, mergeConfig } from 'vitest/config'
 import viteConfig from './vite.config.js'
 
-// It holds the heartbeats of the motion worker to 0.1 s, which come later while the other tests keep every
-// processor busy. So it runs after them, by itself
-const BY_ITSELF = 'test/frontend/motion/runtime.test.ts'
+// The one holds the heartbeats of the motion worker to 0.1 s, and the other plays whole sessions in their own time:
+// both come out otherwise while the other tests keep every processor busy. So each runs after them, by itself
+const BY_THEMSELVES = { runtime: 'test/frontend/motion/runtime.test.ts', replay: 'test/frontend/replay/replay.test.ts' }
 
 export default mergeConfig(viteConfig, defineConfig({
   test: {
@@ -19,10 +19,11 @@ export default mergeConfig(viteConfig, defineConfig({
         test: {
           name: 'all',
           include: ['test/frontend/**/*.test.{js,mjs,ts,mts}', 'test/motion/fast/**/*.test.{js,mjs,ts,mts}'],
-          exclude: [...configDefaults.exclude, BY_ITSELF]
+          exclude: [...configDefaults.exclude, ...Object.values(BY_THEMSELVES)]
         }
       },
-      { extends: true, test: { name: 'runtime', include: [BY_ITSELF], sequence: { groupOrder: 1 } } }
+      ...Object.entries(BY_THEMSELVES).map(([name, file], i) => (
+        { extends: true, test: { name, include: [file], sequence: { groupOrder: i + 1 } } }))
     ],
     environment: 'node',
     globalSetup: 'test/frontend/ownTemp.ts',

@@ -1591,7 +1591,8 @@ class LinkServer:
                     " operator's token.")
         if not client.operator:
             return "This monitor may only look on: its hello did not bring the operator's token."
-        if self.state != "running":
+        # It runs from its first sample on; its state says so once that is on the disk (_begins)
+        if self.state != "running" and not (self.state == "armed" and self._has_begun):
             return _NOT_RUNNING[self.state]
         if self._ending:
             return _NOT_RUNNING["stopping"]

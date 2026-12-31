@@ -1114,6 +1114,38 @@ def test_operator_o3_nothing_is_done_unless_the_session_runs(run, sim_rig_path, 
     assert read_log(session.dir / COMMANDS).records == [] and session.files.late == 0
 
 
+def test_operator_o3_a_session_runs_from_its_first_sample_on(run, tmp_path, fast_rig, monkeypatch):
+    """Its state says so only once that is on the disk, which can take a second. Who ends the session
+    before then must not hear that it has not started, while the animal runs in it."""
+    go_on, notify = threading.Event(), Session._notify
+
+    def slowly(self, method, *args):
+        if method == "on_session_state" and self.state.value == "running":
+            go_on.wait(10)
+        notify(self, method, *args)
+
+    async def main():
+        runtime = InProcess(tmp_path, fast_rig, operator_token=TOKEN)
+        running_ = asyncio.create_task(runtime.run())
+        await runtime.until("armed")
+        w = StandIn(await runtime.client(READY, CLOCK))
+        await w.samples(3)
+        m = await monitor(runtime.server)
+        states = [runtime.server.state]
+        answers = [(await m.does(action))[0] for action in (NOTE, END)]
+        states.append(runtime.server.state)
+        go_on.set()
+        await w.until_the_end()
+        runtime.request_shutdown(process_module.SHUTDOWN)
+        return runtime, states, answers, await running_
+
+    monkeypatch.setattr(Session, "_notify", slowly)
+    runtime, states, answers, code = run(main(), timeout=20)
+    assert (states, answers, code) == (["armed"] * 2, ["done"] * 2, 0)
+    assert (record_of(runtime.session)["status"], runtime.session.ended_by) == ("complete", "operator")
+    assert [data["outcome"] for _, data in requests(runtime.session)] == ["done"] * 2
+
+
 # --- all of it or nothing (O1) --------------------------------------------------------------------
 
 @pytest.mark.parametrize("data, path", [

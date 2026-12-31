@@ -404,6 +404,11 @@ class InProcess(process_module.RuntimeProcess):
         while self.session is None or self.session.state.value != state:
             await asyncio.sleep(0.01)
 
+    async def says_running(self):
+        """Its samples flow before this, on a slow disk for a second: the state is recorded first."""
+        while self.server.state != "running":
+            await asyncio.sleep(0.001)
+
     async def client(self, *messages):
         """A motion client that has been welcomed and has sent these messages."""
         ws = await connect_async(self.server.url, proxy=None, compression=None)
@@ -706,7 +711,9 @@ def test_process_a_ball_that_the_session_has_stopped_is_not_silent(run, tmp_path
             await asyncio.sleep(0.01)
         before = len(runtime.session.alarms)
         await runtime.until("aborted")
-        after = [alarm["reason"] for alarm in runtime.session.alarms[before:]]
+        # On a slow computer a sample may have come just before the scene went, and not be sent any more
+        after = [alarm["reason"] for alarm in runtime.session.alarms[before:]
+                 if "never sent" not in alarm["reason"]]
         runtime.request_shutdown(process_module.SHUTDOWN)
         await running
         return after

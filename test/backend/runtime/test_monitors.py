@@ -82,6 +82,7 @@ def session(tmp_path_factory):
         async def samples(n=1):
             await whole(n)
             if w.epoch == 1 and not watching:
+                await box["runtime"].says_running()
                 watching.append(asyncio.create_task(watch(box["runtime"].server, box["later"])))
         w.samples = samples
         await two_worlds(w)
@@ -158,7 +159,9 @@ def test_monitors_t2_requests_and_alarms_stand_where_they_were_recorded(run, sim
     said = [(names.get(what) or e["event"]["kind"], e.get("trial")) for e in events
             for what in ("event", "request", "alarm") if what in e]
     recorded = [e["kind"] for e in events_of(session) if e["kind"] in KINDS | {*names.values()}]
-    assert [kind for kind, _ in said if kind != "output"] == recorded
+    kinds = [kind for kind, _ in said if kind != "output"]
+    # On a slow computer more samples have come by then. That they have no pose is an alarm at the end
+    assert recorded[:len(kinds)] == kinds and set(recorded[len(kinds):]) <= {"alarm"}
     assert [trial for _, trial in said] == [1] * 3 + [2] * (len(said) - 6) + [3] * 3
     assert [kind for kind, trial in said if trial == 2][:3] == ["trial_start", "command", "alarm"]
 

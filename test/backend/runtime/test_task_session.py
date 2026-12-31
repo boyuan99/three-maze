@@ -375,6 +375,7 @@ def test_task_v4_the_tasks_own_end_comes_after_its_last_reward(run, tmp_path, fa
     it. Whoever else wants the end wants it now."""
     async def script(w):
         await w.samples(3)
+        await runtime.says_running()
         await w.start(1, "a")
         for _ in range(2):              # the second waits for the first and for the rig's gap
             await w.say("reward", trial=1, duration_ms=120)
@@ -614,6 +615,7 @@ def test_task_p1_what_the_worker_does_not_say_at_the_end_raises_an_alarm(run, tm
         runtime.server.pose_wait_s = 0.2
         w = StandIn(await runtime.client(READY, CLOCK))
         await w.samples(3)
+        taking = asyncio.create_task(closed(w.ws))   # or its end would stand behind the samples
         while runtime.server.stream.last_sent_seq < 5:
             await asyncio.sleep(0.001)
         if leaves == "before":
@@ -625,7 +627,7 @@ def test_task_p1_what_the_worker_does_not_say_at_the_end_raises_an_alarm(run, tm
             await asyncio.sleep(0.001)              # until the end waits for the last pose
         if leaves == "at the end":
             await w.ws.close()
-        return runtime, await closed(w.ws), await running
+        return runtime, await taking, await running
 
     runtime, code, exit_code = run(main(), timeout=30)
     record = record_of(runtime.session)
