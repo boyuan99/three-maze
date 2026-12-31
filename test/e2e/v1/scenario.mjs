@@ -6,8 +6,9 @@
 // last one ended, with its control window or by a kill. Runs in the program's main process (designer/hook.cjs) and asks as
 // the pages do, through window.electron.
 //
-// The frames on this desktop follow a timer of Chromium and not the screen, so the frame clock fails its self-test here
-// on every PC. The first start is asked about that, and the later ones say beforehand that they are to run all the same.
+// The frames on this desktop follow a timer of Chromium and not the screen, so the frame clock fails its self-test here.
+// The first start is asked about that, and the later ones say beforehand that they are to run all the same. With two
+// screens that are awake the frames can follow the screen, and nobody is asked: --software-gl keeps them on the timer.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -34,7 +35,7 @@ const isRunning = (pid) => {
   try { return process.kill(pid, 0) } catch { return false }
 }
 
-export default async function scenario ({ answer, app, check, dialogs, dir, expect, fact, kill, pageOf, sleep, until, windows }) {
+export default async function scenario ({ answer, app, check, dialogs, dir, expect, fact, kill, pageOf, shot, sleep, until, windows }) {
   const root = app.getAppPath(), left = path.join(dir, '..', 'left-behind.json')
   const sim = path.join(root, 'rigs', 'sim.json'), shipped = path.join(root, 'public', 'experiments', ROOMS, `${ROOMS}.experiment.json`)
   const [control] = await until('the control window', () => windows().length && windows()[0].isVisible() && windows())
@@ -54,15 +55,18 @@ export default async function scenario ({ answer, app, check, dialogs, dir, expe
   const runtimes = () => page.evaluate(() => window.runtimes)
   const chooseRig = (file) => { answer('Choose the rig file', file); return bridge.chooseRig() }
 
+  /** What tells of a busy computer only. A processor that draws in the place of a graphics card can be too slow for the last frames */
+  const busy = ['worker_late', ...(/software/.test(app.getGPUFeatureStatus().webgl) ? ['last_frames_missing'] : [])]
   /** What a session has written down, and what is left of it */
   function record (runtime) {
     const { status, states, alarms, build, render, runtime: { pid }, task, subject, rig_info: info } = readJson(path.join(runtime.folder, 'session.json'))
     const reasons = states.flatMap(({ reason }) => reason ?? [])
-    return { status, reasons, alarms: alarms.filter(({ data }) => data?.code !== 'worker_late').map(({ reason }) => reason), build, render, task, subject, info, isLeft: isRunning(pid), samples: table(runtime.folder, 'samples.tsv').length }
+    return { status, reasons, alarms: alarms.filter(({ data }) => !busy.includes(data?.code)).map(({ reason }) => reason), build, render, task, subject, info, isLeft: isRunning(pid), samples: table(runtime.folder, 'samples.tsv').length }
   }
   // The black one that covers the animal's screen after a session is no window of a scene
   const isBlack = (window) => window.webContents.getURL().startsWith('data:')
-  const stimulus = () => windows().find(window => window !== control && !isBlack(window)), black = () => windows().find(isBlack)
+  const isOfResults = (window) => window.webContents.getURL().endsWith('#/results')
+  const stimulus = () => windows().find(window => window !== control && !isBlack(window) && !isOfResults(window)), black = () => windows().find(isBlack)
 
   /** Runs an experiment and gives its runtime, once it runs */
   async function run (design, more = {}) {
@@ -80,6 +84,61 @@ export default async function scenario ({ answer, app, check, dialogs, dir, expe
     check(name, its.status === status && reason.test(its.reasons.at(-1)) && !its.isLeft && !stimulus(), its)
   }
 
+  /** A rehearsal without a rig file, as a person does it on the page: from the press to the list of the sessions */
+  async function rehearse () {
+    const row = `[data-key="row experiment design:${ROOMS}.experiment.json"]`, voice = () => page.text('.voice__state')
+    await page.atTheFront(async () => {
+      await page.click(row)
+      await until('the experiment to be chosen', async () => await voice() === 'No rig file is chosen')
+      await sleep(600) // a button that has just come takes no press
+      await page.click('[data-key="rehearse"]')
+      await until('the rehearsal', async () => /^Rehearsal/.test(await voice()), START_MS)
+    })
+    const rehearsal = (await runtimes()).at(-1), rehearsed = () => fs.existsSync(path.join(rehearsal.folder, 'trials.tsv')) ? table(rehearsal.folder, 'trials.tsv') : []
+    check('rehearsal_runs_without_a_rig_file_in_a_folder_apart', path.dirname(rehearsal.folder) === path.join(root, 'data', 'rehearsals') && rehearsal.animal === null, rehearsal.folder)
+    const its = stimulus(), isBeside = screen.getAllDisplays().length === 1
+    check('its_stimulus_is_beside_the_control_window_or_on_a_screen_of_its_own', its.isFullScreen() === !isBeside && its.isVisible(), { bounds: its.getBounds(), isBeside })
+    const driver = async () => (await page.text('[data-key="fact ball"]')).trim()
+    check('walker_moves_the_animal', /walker$/.test(await driver()), await driver())
+    await until('the walker to earn two rewards', () => rehearsed().filter(({ rewards_done: done }) => Number(done) > 0).length >= 2, START_MS)
+    await shot(control, 'rehearsal')
+    await shot(its, 'rehearsal-stimulus')
+    await page.atTheFront(async () => {
+      await page.press('Left')
+      await until('the keys to take over', async () => /keys$/.test(await driver()))
+    })
+    const events = fs.readFileSync(path.join(rehearsal.folder, 'events.jsonl'), 'utf8')
+    check('and_gives_way_to_the_keys', !events.includes('"drive"') && events.includes('"walker":{"on":true}'))
+    await page.atTheFront(async () => {
+      await page.click('[data-key="ask-end"]')
+      await page.find('[data-key="end"]')
+      await sleep(600)
+      await page.click('[data-key="end"]')
+      await until('the page to say so', async () => /ended/.test(await page.text('[data-key="ended"]') ?? ''), START_MS)
+    })
+    // Here the frames can keep time (see above)
+    const isOutOfTime = /^Rehearsal ended, frames out of time/.test(await page.text('[data-key="ended"]'))
+    await ended()
+    const { status, alarms, isLeft } = record(rehearsal), { rehearsal: isOne, devices, rig: { name } } = readJson(path.join(rehearsal.folder, 'session.json'))
+    check('its_record_says_that_it_was_one', status === 'complete' && isOne === true && !isLeft && name === 'sim' && Object.values(devices).every(({ driver }) => driver === 'simulated'), { status, isOne, name, isLeft })
+    check('failed_frame_clock_is_told_and_stops_no_rehearsal', isOutOfTime ? alarms.length === 1 && /a rehearsal runs all the same$/.test(alarms[0]) : !alarms.length, { isOutOfTime, alarms })
+    check('no_screen_stays_black_after_it', !black() && !dialogs.length, dialogs)
+    const [kept] = await bridge.getSessionRecords()
+    check('it_is_among_the_sessions_as_a_rehearsal', kept?.isRehearsal === true && kept.dataFile === rehearsal.folder && kept.animal === null && kept.rewards >= 2 && kept.experimentHash?.length === 64, kept)
+    const results = await until('its results', () => windows().find(window => isOfResults(window) && window.isVisible() && window.getTitle().startsWith('Rehearsal of Three rooms, ')), START_MS)
+    const isInFront = results.isFocused()
+    await pageOf(results).painted()
+    await pageOf(results).click('[data-key="tab trials"]')
+    check('its_results_are_in_a_window_of_their_own', !isInFront && await until('its trials', async () => await pageOf(results).count('.frame .plan__way') >= 2), results.getTitle())
+    await shot(results, 'rehearsal-results')
+    await page.atTheFront(async () => {
+      await page.find('[data-key="run"]')
+      check('it_can_be_rehearsed_again_by_the_same_key_or_run', /Rehearse\s*Ctrl\s*Enter/.test(await page.text('[data-key="rehearse"]')) && !/Ctrl/.test(await page.text('[data-key="run"]')), [await page.text('[data-key="rehearse"]'), await page.text('[data-key="run"]')])
+      await page.click('[data-key="close-ended"]')
+      await until('the list to know of it', async () => !/not yet/.test(await page.text(`${row} .rehearsed`)))
+    })
+  }
+
   if (process.env.START === 'second') {
     const { runtime, own } = readJson(left)
     endedAs('session_that_ran_when_the_window_was_closed_is_complete', runtime, 'complete', /^the control window was closed$/)
@@ -88,8 +147,23 @@ export default async function scenario ({ answer, app, check, dialogs, dir, expe
     const { designs } = await bridge.getLibrary()
     check('added_experiment_is_still_on_the_list', designs.at(-1).path === own && designs.at(-1).problem === '', designs.at(-1))
 
+    // A rehearsal on a rig whose ball is on a port, and whose valve is on a card: neither is there, and nobody looks for them
+    const real = path.join(root, 'rigs', 'real.json'), v03 = readJson(path.join(root, 'rigs', 'example-v03-rig.json'))
+    fs.writeFileSync(real, JSON.stringify({
+      ...v03, name: 'real', dataRoot: '../data', devices: { ...v03.devices, ball: { ...v03.devices.ball, port: 'COM250' } }, safety: { reward: { maxPulseMs: 200, minIntervalMs: 50, maxTotalMsPerSession: 60000 } }
+    }))
+    await chooseRig(real)
+    const { isOpen, why, runtime: rehearsed } = await run(shipped, { rehearsal: true })
+    check('rehearsal_opens_no_device_of_the_rig', isOpen && rehearsed.folder.startsWith(path.join(root, 'data', 'rehearsals')), { isOpen, why, folder: rehearsed?.folder })
+    await until('its first samples', () => table(rehearsed.folder, 'samples.tsv').length > 3)
+    await bridge.closeStimulusWindow(`${ROOMS}.experiment.json`)
+    await ended()
+    const { rehearsal, devices, rig: { name } } = readJson(path.join(rehearsed.folder, 'session.json'))
+    check('and_says_so_in_its_record', rehearsal === true && name === 'real' && devices.ball.driver === 'simulated' && devices.ball.profile === 'legacy-v0.3' && devices.valve.driver === 'simulated', { rehearsal, name, devices })
+    await chooseRig(sim)
+
     // Nobody has to walk about in it by keys: that is the scene designer's, and tested there
-    check('rehearsal_opens_the_scene_designer', isDeepStrictEqual(await bridge.openScene('design:bench', { design: own, rehearsal: true }), { isOpen: true, why: '' }))
+    await bridge.openDesigner({ file: own, walk: true })
     const designer = pageOf(await until('the scene designer', stimulus))
     await designer.find('.walk__canvas:not(.is-waiting)')
     designer.window.close()
@@ -113,12 +187,15 @@ export default async function scenario ({ answer, app, check, dialogs, dir, expe
   check('no_rig_file_is_chosen_at_first', await bridge.getRig() === null)
   const none = await run(shipped)
   check('nothing_runs_without_a_rig_file', !none.isOpen && /^No rig file is chosen/.test(none.why) && !none.runtime, none)
+
+  await rehearse()
+
   const broken = path.join(root, 'rigs', 'broken.json')
   fs.writeFileSync(broken, JSON.stringify({ ...readJson(sim), devices: { ...readJson(sim).devices, ball: { driver: 'simulated', periodUs: 0 } } }))
   const rig = await chooseRig(broken)
   check('broken_rig_file_says_what_is_wrong_and_where', isDeepStrictEqual(rig.problems, ['/devices/ball/deviceId: missing (required)', '/devices/ball/periodUs: 0 is less than the minimum of 1']), rig)
   const refused = await run(shipped)
-  check('nothing_runs_with_a_broken_rig_file', !refused.isOpen && /^The rig file broken\.json cannot be used\. \/devices\/ball\/deviceId/.test(refused.why) && !refused.runtime && !stimulus() && !fs.existsSync(path.join(root, 'data')), refused)
+  check('nothing_runs_with_a_broken_rig_file', !refused.isOpen && /^The rig file broken\.json cannot be used\. \/devices\/ball\/deviceId/.test(refused.why) && !refused.runtime && !stimulus() && isDeepStrictEqual(fs.readdirSync(path.join(root, 'data')), ['rehearsals']), refused)
   fs.writeFileSync(sim, JSON.stringify({ ...readJson(sim), safety: { ...readJson(sim).safety, prime: { maxPulseMs: 60000 } } }))
   const chosen = await chooseRig(sim)
   check('simulated_rig_says_that_it_is_one', chosen.isSimulated && chosen.name === 'sim' && chosen.problems.length === 0 && (await page.evaluate(() => window.rigs)).length === 2, chosen)
@@ -197,16 +274,16 @@ export default async function scenario ({ answer, app, check, dialogs, dir, expe
     await bridge.closeStimulusWindow(entry.file)
     check('it_is_black_again_after_an_end_from_the_page', Boolean(black()) && !stimulus())
     await bridge.freeScreen()
-    check('operator_can_give_it_free', !black() && windows().length === 1, windows().length)
+    check('operator_can_give_it_free', !black() && windows().every(window => window === control || isOfResults(window)), windows().length)
   } else fact('one screen only: that it stays black after a session was not tried')
 
   // ---- as the operator does it, on the page ----
   const field = (name) => `[data-key="animal ${name}"] input`, state = () => page.text('.voice__state')
   const settled = () => sleep(600) // a button that has just come takes no press
   await page.atTheFront(async () => {
-    await page.find('[data-key="close-session"]')
+    await page.find('[data-key="close-ended"]')
     await settled()
-    await page.click('[data-key="close-session"]')
+    await page.click('[data-key="close-ended"]')
     await page.click(`[data-key="row experiment design:${ROOMS}.experiment.json"]`)
     await until('the question', async () => await state() === 'Which animal?')
     await page.click(field('id'))

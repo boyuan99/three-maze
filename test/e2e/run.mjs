@@ -2,7 +2,8 @@
 // Hardware-free end-to-end bench for three-maze (Windows). See test/e2e/README.md.
 //
 //   node test/e2e/run.mjs                      default: sim, s1, s2, lifecycle, lifecycle_v1, designer,
-//                                              window, v1 (about 210 s with a GPU)
+//                                              window, look, v1, chosen, valve, mouse (about 395 s
+//                                              with a GPU)
 //   node test/e2e/run.mjs --only s1,lifecycle  pick scenarios (--only all: every scenario)
 //   node test/e2e/run.mjs --list               list the scenarios
 //
@@ -67,7 +68,11 @@ const SCENARIOS = {
   lifecycle_v1: { kind: 'lifecycle', runtime: 'v1', default: true, about: 'the five lifecycle cases against the v1 rig runtime (threemaze/runtime/process.py) running a session on the simulated rig' },
   designer: { kind: 'program', default: true, about: 'the scene designer in the real program: a ready-made maze changed, saved under a Chinese name and opened again; its page dies; quitting with unsaved work' },
   window: { kind: 'program', default: true, about: 'the control window and the stimulus window in the real program, really shown on a desktop that nobody sees: screens, keyboard, the X, a page that hangs or dies, two starts' },
+  look: { kind: 'program', default: true, about: 'the window of Look in the real program, on a desktop that nobody sees: a maze and two experiments of v1 really drawn, Escape and the X, a session that begins beside it, the end of the program, two starts' },
   v1: { kind: 'program', default: true, about: 'sessions of v1 from the control window, on a desktop that nobody sees: the rig file, an experiment of three rooms to its end, every other end, what each session has written down, two starts' },
+  chosen: { kind: 'program', default: true, about: 'a PC with another port, card and drive than the files name: all three are chosen on the page, and sessions of v0.3 and v1, a rehearsal and a flush open them, on the simulated devices; two starts' },
+  valve: { kind: 'program', default: true, about: 'a person tests the valve on its page: one pulse, a series, stopped in every way, with its program killed in the middle and the whole program ended; judged by the voltages that the simulated card was given; three starts' },
+  mouse: { kind: 'program', default: true, about: 'a person at the stimulus window of a rehearsal, of v0.3 and of v1, turns with the mouse and runs with the keys: the picture has to follow in the next frame, by just the angle, and the records after it' },
   close: { kind: 'session', default: false, duration: 16, minRewards: 1, maxDuration: 60, quitPath: 'close-window', check: checkSessionOk, about: 'S1, but quit by closing the scene window (window-all-closed)' },
   // The screenshot in the middle, at 9 s, is of the blanked stimulus. Under a sky, because three.js then leaves white
   // behind as the colour that it clears to

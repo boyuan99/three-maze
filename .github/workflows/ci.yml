@@ -182,7 +182,7 @@ jobs:
       - name: Check the venv
         run: .venv/Scripts/python -m pip install -r requirements-dev.txt
       # The output folder must not be on D:, where the runner keeps the workspace and its temp
-      # folder (the simulated rig redirects D:\VirmenData); the user profile is on C:
+      # folder (the simulated rig redirects D:\three-maze-data); the user profile is on C:
       - name: Run the bench
         env:
           SCENARIOS: ${{ inputs.e2e-scenarios || 'sim,s2,lifecycle,lifecycle_v1,designer' }}

@@ -1,6 +1,6 @@
-"""Redirect the rig's data folder D:\\VirmenData to $THREEMAZE_SIM_DIR/VirmenData.
+"""Redirect the rig's data folder D:\\three-maze-data to $THREEMAZE_SIM_DIR/three-maze-data.
 
-Any path under D:\\VirmenData (either slash style, any case, also D:VirmenData and \\\\?\\D:\\...)
+Any path under D:\\three-maze-data (either slash style, any case, also D:three-maze-data and \\\\?\\D:\\...)
 given to builtins.open / io.open, os.makedirs, os.mkdir, os.listdir, os.scandir, os.stat,
 os.remove, os.unlink, os.rmdir, os.rename, os.replace or os.path.exists / isdir / isfile /
 getsize / getmtime is rewritten to the same relative path under the sim folder. Other paths, and
@@ -15,7 +15,7 @@ import ntpath
 import os
 import re
 
-_VIRMEN = re.compile(r"^(?:\\\\\?\\)?d:\\?virmendata(?:\\(?P<rest>.*))?$", re.IGNORECASE)
+_FOLDER = re.compile(r"^(?:\\\\\?\\)?d:\\?three-maze-data(?:\\(?P<rest>.*))?$", re.IGNORECASE)
 _MISSING = object()
 
 _settings = None
@@ -25,7 +25,7 @@ real = {}  # name -> original function, for code that needs to bypass the redire
 
 
 def translate(path):
-    """Return the redirected path (str) for a path under D:\\VirmenData, else the path unchanged."""
+    """Return the redirected path (str) for a path under D:\\three-maze-data, else the path unchanged."""
     routed = _route(path, None)
     return path if routed is _MISSING else routed
 
@@ -40,14 +40,14 @@ def _route(path, fn_name):
     else:
         return path  # file descriptors, bytes paths
     norm = ntpath.normpath(text)
-    match = _VIRMEN.match(norm)
+    match = _FOLDER.match(norm)
     if not match:
         return path
     if _settings.data_mode == "missing":
         _note("redirect_missing", fn_name, text, None)
         return _MISSING
     rest = match.group("rest")
-    target = os.path.join(_settings.virmen_dir, rest) if rest else _settings.virmen_dir
+    target = os.path.join(_settings.data_dir, rest) if rest else _settings.data_dir
     _note("redirect", fn_name, text, target)
     return target
 
@@ -123,8 +123,9 @@ def _wrap2(name, original):
 def install(settings, log):
     global _settings, _log
     _settings, _log = settings, log
+    os.environ["THREEMAZE_DATA_DIR"] = r"D:\three-maze-data"  # in the place of the one of whoever runs this
     if settings.data_mode == "ok":
-        os.makedirs(settings.virmen_dir, exist_ok=True)  # the folder exists on the rig
+        os.makedirs(settings.data_dir, exist_ok=True)  # the folder exists on the rig
 
     one_path = [
         # (owner, attribute, name of the path argument, behaviour when the drive is "missing")

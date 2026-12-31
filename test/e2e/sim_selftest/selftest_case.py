@@ -132,23 +132,23 @@ def case_main():
         ctx_task.write(0.0)
     expect_raises("context manager closed the task", lambda: ctx_task.write(0.0), DaqError, "-200088")
 
-    # --- D:\VirmenData ------------------------------------------------------------------------
-    os.makedirs(r"D:\VirmenData", exist_ok=True)
-    data_path = "D:\\VirmenData\\selftest-%d.txt" % os.getpid()
+    # --- D:\three-maze-data ------------------------------------------------------------------------
+    os.makedirs(r"D:\three-maze-data", exist_ok=True)
+    data_path = "D:\\three-maze-data\\selftest-%d.txt" % os.getpid()
     with open(data_path, "w") as fh:
         fh.write("1\t2\n")
-    target = os.path.join(rt.settings.virmen_dir, os.path.basename(data_path))
+    target = os.path.join(rt.settings.data_dir, os.path.basename(data_path))
     check("open redirected", os.path.isfile(target), target)
     check("exists (forward slashes, lower case)", os.path.exists(data_path.replace("\\", "/").lower()))
-    check("isdir D:/VirmenData", os.path.isdir("D:/VirmenData"))
+    check("isdir D:/three-maze-data", os.path.isdir("D:/three-maze-data"))
     sidecar = os.path.splitext(data_path)[0] + ".renderer.jsonl"
     with open(sidecar, "a", encoding="utf-8") as fh:
         fh.write("{}\n")
-    check("sidecar redirected", os.path.isfile(os.path.join(rt.settings.virmen_dir, os.path.basename(sidecar))))
+    check("sidecar redirected", os.path.isfile(os.path.join(rt.settings.data_dir, os.path.basename(sidecar))))
     import pathlib
     check("pathlib read", pathlib.Path(data_path).read_text() == "1\t2\n")
     check("other D: paths untouched", not os.path.exists(r"D:\Other"))
-    check("escape via .. is not redirected", not os.path.exists("D:\\VirmenData\\..\\" + os.path.basename(data_path)))
+    check("escape via .. is not redirected", not os.path.exists("D:\\three-maze-data\\..\\" + os.path.basename(data_path)))
     os.remove(data_path)
     os.remove(sidecar)
     check("remove redirected", not os.path.exists(target))
@@ -204,15 +204,15 @@ def case_daq_missing():
 
 def case_data_missing():
     # Windows localizes the text after "[WinError 3]"; the path must be the drive root
-    expect_raises("makedirs on missing D:", lambda: os.makedirs(r"D:\VirmenData", exist_ok=True), FileNotFoundError,
+    expect_raises("makedirs on missing D:", lambda: os.makedirs(r"D:\three-maze-data", exist_ok=True), FileNotFoundError,
                   "[WinError 3]")
     try:
-        os.makedirs(r"D:\VirmenData", exist_ok=True)
+        os.makedirs(r"D:\three-maze-data", exist_ok=True)
     except FileNotFoundError as exc:
         check("makedirs fails at the drive root", exc.filename == "D:\\", exc.filename)
-    expect_raises("open on missing D:", lambda: open(r"D:\VirmenData\x.txt", "w"), FileNotFoundError,
-                  "[Errno 2] No such file or directory: 'D:\\\\VirmenData\\\\x.txt'")
-    check("exists is False", not os.path.exists(r"D:\VirmenData"))
+    expect_raises("open on missing D:", lambda: open(r"D:\three-maze-data\x.txt", "w"), FileNotFoundError,
+                  "[Errno 2] No such file or directory: 'D:\\\\three-maze-data\\\\x.txt'")
+    check("exists is False", not os.path.exists(r"D:\three-maze-data"))
 
 
 def case_speed():

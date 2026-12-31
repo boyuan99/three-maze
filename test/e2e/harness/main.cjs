@@ -101,6 +101,8 @@ const BLANK_S = E.BLANK_S ? E.BLANK_S.split(',').map(Number) : null
 const WAIT_FOR_FILE = E.WAIT_FOR_FILE || null
 const SOFTWARE_GL = E.E2E_SOFTWARE_GL === '1'
 const REHEARSAL = E.REHEARSAL === '1'
+// What somebody has said of the animal before the start; a rehearsal has none
+const ANIMAL = REHEARSAL ? null : { id: 'M0417-\u5c0f\u767d', sex: 'female', weight_g: 23.4, notes: 'left ear marked' }
 const WINDOW_WIDTH = 1440
 const WINDOW_HEIGHT = 900
 
@@ -168,6 +170,7 @@ const summary = {
     component: null, frame_clock_warnings: 0, gone: null, failed_loads: [], network_errors: [], preload_errors: []
   },
   ipc: { calls: {} },
+  animal: ANIMAL && { said: ANIMAL, ran: [] }, // and as the program was told that it has run
   rehearsal: REHEARSAL ? { steps: [], title: null, error: null } : null, // what was done in it, and when
   // The page's WebSocket traffic as the renderer saw it (Chrome DevTools Protocol, read only)
   ws: { attached: false, error: null, detached: null, sockets: [], sent: {}, received: {}, first_ms: {}, last_ms: {} },
@@ -605,7 +608,8 @@ async function openScene (id, given) {
     BrowserWindow: SceneWindow, ipcMain: loggingIpcMain, screen, powerSaveBlocker, screens, controlWindow: () => null, isControlPage,
     pageUrl: (route) => `${APP_URL}/#/${route}`, preload: path.join(REPO_ROOT, 'electron', 'preload.cjs'), isDevelopment: false,
     gate: () => gate,
-    keepScene: async () => {} // the fixture has it
+    keepScene: async () => {}, // the fixture has it
+    onSubject: (subject) => { summary.animal.ran.push(subject) }
   })
   const { isOpen, why } = await scenes.openScene(id, given)
   if (!isOpen) {
@@ -821,7 +825,7 @@ app.whenReady().then(async () => {
     log(ok ? `found ${WAIT_FOR_FILE}` : `WARNING: ${WAIT_FOR_FILE} did not appear within 15 s; starting anyway`)
   }
 
-  // main.js: app.whenReady -> screens.start(); rig mode: startRigRenderer(dist); await startPythonBackend();
+  // main.js: app.whenReady -> screens.start(), and what is chosen for the computer, of which there is nothing here; rig mode: startRigRenderer(dist); await startPythonBackend();
   // then the control window
   await screens.start()
   if (RENDERER_DIR) {
@@ -883,7 +887,7 @@ app.whenReady().then(async () => {
     config,
     basePath: config?._basePath || null,
     experimentFile: EXPERIMENT_FILE || null,
-    ...(REHEARSAL ? { rehearsal: true } : {})
+    ...(REHEARSAL ? { rehearsal: true } : { subject: ANIMAL })
   }
   if (!await openScene(SCENE_ID, sceneData)) {
     finishAndQuit()

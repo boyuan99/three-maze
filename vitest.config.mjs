@@ -25,6 +25,7 @@ export default mergeConfig(viteConfig, defineConfig({
       { extends: true, test: { name: 'runtime', include: [BY_ITSELF], sequence: { groupOrder: 1 } } }
     ],
     environment: 'node',
+    globalSetup: 'test/frontend/ownTemp.ts',
     // A limit is there to end what hangs. Vitest's own, 5 s for a test and 10 s for a hook, also end a test
     // of a few tenths of a second while other programs use the whole computer, and a hook that builds the pages
     testTimeout: 60_000,

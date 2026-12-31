@@ -2,11 +2,12 @@
 //
 // Session scenarios read: summary.json (harness/main.cjs), monitor.json (harness/monitor.py),
 // runner.json (run.mjs), ws.jsonl (the page's WebSocket frames), backend.log, and the simulated
-// rig's own logs in sim/ (serial.jsonl, daq.jsonl, sim.jsonl, VirmenData/). The rig's logs are
+// rig's own logs in sim/ (serial.jsonl, daq.jsonl, sim.jsonl, three-maze-data/). The rig's logs are
 // written by the backend process itself, so they survive an Electron crash.
 import fs from 'node:fs'
 import path from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
+import { isDeepStrictEqual } from 'node:util'
 
 // ---------------------------------------------------------------- reading
 export function readJson (file, fallback = null) {
@@ -518,13 +519,13 @@ export function analyzeSession (dir) {
       driven: [...new Set(drives.map(r => JSON.stringify(r.msg?.data)))],
       stood_at: [...new Set(atStart.map(r => round(r.z, 2)))],
       looked_to: [...new Set(atStart.map(r => Math.round(r.theta * 180 / Math.PI)))], // degrees to the left, in this order
-      data_folder: fs.existsSync(path.join(simDir, 'VirmenData')) ? fs.readdirSync(path.join(simDir, 'VirmenData')) : []
+      data_folder: fs.existsSync(path.join(simDir, 'three-maze-data')) ? fs.readdirSync(path.join(simDir, 'three-maze-data')) : []
     }
     F.serial.last_read_seq = seqs[seqs.length - 1] ?? null // the stand-in for the ball keeps no log of its own
   }
 
   // ---- data file and renderer-status sidecar
-  const vd = path.join(simDir, 'VirmenData', s.rehearsal ? 'rehearsals' : '')
+  const vd = path.join(simDir, 'three-maze-data', s.rehearsal ? 'rehearsals' : '')
   const listing = fs.existsSync(vd) ? fs.readdirSync(vd) : []
   F.data_files = listing.filter(f => f.endsWith('.txt') && !f.endsWith('.renderer.jsonl'))
   F.sidecars = listing.filter(f => f.endsWith('.renderer.jsonl'))
@@ -567,6 +568,18 @@ export function analyzeSession (dir) {
       messages: [...new Set(recs.map(r => r.message))],
       effective_hz: [...new Set(recs.map(r => r.details?.effectiveHz).filter(x => x !== undefined).map(x => round(x, 2)))],
       dropped_frames: recs.map(r => r.details?.droppedFrames).filter(x => x !== undefined)
+    }
+  }
+
+  // ---- what was said of the animal: the record beside the data file, and whether a log has any of it
+  if (s.animal) {
+    const { id, notes } = s.animal.said, files = listing.filter(f => f.endsWith('.operator.jsonl'))
+    F.animal = {
+      ...s.animal,
+      files,
+      recorded: files.flatMap(f => readJsonl(path.join(vd, f))).filter(({ action }) => action === 'animal'),
+      // What the program writes. The bench itself notes all that goes between its processes (ipc.log, ws.jsonl)
+      logs_with_it: ['backend.log', 'renderer.log', 'main.log', 'network.log'].filter(name => [id, notes].some(word => readText(path.join(dir, name)).includes(word)))
     }
   }
 
@@ -1091,10 +1104,22 @@ export function checkSessionOk (F, { minTrials = 1, softwareGl = false, sky = fa
   const sc = F.sidecar
   check('renderer_status_sidecar', !!sc && sc.lines >= 1 && sc.bad_lines === 0 && sc.lines <= F.ws.renderer_status_out,
     sc ? { ...sc, renderer_status_sent: F.ws.renderer_status_out } : { sidecars: F.sidecars, renderer_status_sent: F.ws.renderer_status_out })
+  animalCheck(F, check)
   gracefulQuitCheck(F, check)
   noErrorsCheck(F, check)
   windowAndProcessChecks(F, check)
   return list
+}
+
+/**
+ * All that was said of the animal is once in the record beside the data file, under the name of that, and nothing of it
+ * is in a log. The program hears once that it has run: from then on it is one of those that can be chosen.
+ */
+function animalCheck (F, check) {
+  const { said, ran, files, recorded, logs_with_it: logs } = F.animal
+  check('animal_is_recorded_beside_the_data_and_in_no_log',
+    files.join() === F.data_files.map(file => file.replace(/\.txt$/, '.operator.jsonl')).join() && isDeepStrictEqual(recorded.map(line => line.arguments), [said]) &&
+    isDeepStrictEqual(ran, [said]) && !logs.length, F.animal)
 }
 
 /**
@@ -1328,6 +1353,8 @@ export function checkSessionMissingTeensy (F) {
     { experiment_start_sent: F.ws.start_out.length, backend_experiment_started: F.log.experiment_started })
   outputsSafeCheck(F, check, { pulses: 'none' })
   check('no_data_rows', !F.data || F.data.rows === 0, { data_files: F.data_files, rows: F.data?.rows })
+  // It can be chosen for the next try as it was typed
+  check('animal_counts_as_none_that_has_run', !F.animal.ran.length && !F.animal.files.length && !F.animal.logs_with_it.length, F.animal)
   const r = F.summary.renderer || {}
   check('only_the_expected_errors', (r.errors || []).length >= 1 && (r.errors || []).every(e => /Failed to register experiment/.test(e.message) && COM.test(e.message)) &&
     F.log.errors.every(e => COM.test(e)) && F.log.tracebacks <= 1 && !r.gone && !(r.network_errors || []).length &&
@@ -1409,7 +1436,7 @@ export function checkSessionRehearsal (F, { minTrials = 1, softwareGl = false } 
   const [down, up, , arrowUp, walker] = R.steps.map(step => step.t_ms)
   const ends = F.log.trial_end.map(t => t.ms)
   check('a_key_ran_to_the_first_reward', !R.error && R.steps.map(step => step.what).join() === 'key down,key up,arrow down,arrow up,walker asked,walker_done' &&
-    R.driven.join() === '{"forward":0.6,"left":0,"turn":0},{"forward":0,"left":0,"turn":0},{"forward":0,"left":0,"turn":1}' && R.drives >= 10 &&
+    R.driven.join() === '{"forward":0.6,"left":0,"turn":0,"look":0},{"forward":0,"left":0,"turn":0,"look":0},{"forward":0,"left":0,"turn":1,"look":0}' && R.drives >= 10 &&
     R.first_drive_ms >= down - 100 && R.last_drive_ms <= arrowUp + 500 && ends[0] > down && ends[0] < up, { ...R, trial_ends_ms: ends })
   check('then_stood_at_the_start', R.stood_at.length === 1 && Math.abs(R.stood_at[0]) < 10, { stood_at: R.stood_at, resets: F.ws.resets_in })
   // For 0.2 s at 120 degrees a second, and more if the PC is busy

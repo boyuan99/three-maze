@@ -1,5 +1,5 @@
 'use strict'
-// The real program under a scenario: what the scenarios `designer`, `window` and `v1` put around electron/main.js.
+// The real program under a scenario: what the scenarios `designer`, `window`, `look`, `v1` and `chosen` put around electron/main.js.
 // Started by start.mjs as `electron -r hook.cjs <app folder>`: Electron loads this first and then the
 // program, from its first line on, with its own windows, preload script, file handlers and rig mode.
 // Only what would reach out of the test is replaced, before the program loads:
@@ -11,7 +11,8 @@
 //   file to choose. A dialog that nobody expects is cancelled and fails the scenario;
 // - what it would open or show in the Explorer is noted instead;
 // - the Python backend is a stand-in that reports a port and stops when it is told to. It holds the port
-//   itself, so that no page can reach the backend of a three-maze that somebody is using;
+//   itself, so that no page can reach the backend of a three-maze that somebody is using. With REAL_BACKEND=1 it is the
+//   program's own, on a port that is free, and only with the simulated devices of ../sim (THREEMAZE_SIM=1);
 // - the user-data folder is the run's own, and rig mode serves on a free port.
 //
 // The scenario then runs in the program's main process and works with real mouse and keyboard events
@@ -117,8 +118,29 @@ function standInBackend () {
   return child
 }
 const { spawn } = childProcess
-childProcess.spawn = (command, args, options) =>
-  args.includes('backend.src.main') ? standInBackend() : spawn(command, args, options)
+// The backend looks for a port with a socket that Windows lets onto a port in use, and then fails: another three-maze may be open
+const ON_A_FREE_PORT = `
+import socket
+from backend.src import main
+if __import__('serial').Serial.__module__ != 'threemaze_sim.teensy':
+    raise SystemExit('pySerial has the real ports of this computer: refusing to run')
+def is_free(port):
+    try:
+        for family, address in ((socket.AF_INET, '127.0.0.1'), (socket.AF_INET6, '::1')):
+            with socket.socket(family) as one:
+                one.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                one.bind((address, port))
+        return True
+    except OSError:
+        return False
+main.find_available_port = lambda *_: next(filter(is_free, range(8774, 8764, -1)), None)
+main.main()`
+function realBackend (command, args, options) {
+  if (process.env.THREEMAZE_SIM !== '1') throw new Error('the real backend runs with the simulated devices only')
+  return spawn(command, ['-c', ON_A_FREE_PORT], options)
+}
+childProcess.spawn = (command, args, options) => !args.includes('backend.src.main') ? spawn(command, args, options)
+  : process.env.REAL_BACKEND === '1' ? realBackend(command, args, options) : standInBackend()
 syncBuiltinESMExports()
 
 // `import ... from 'electron'` in the program gives it these

@@ -5,16 +5,31 @@
 // its page is told in the place of the backend. The program is started twice with the same user-data folder: the
 // second start finds the window, its theme and the records as the first one has left them. Runs in the program's main
 // process (designer/hook.cjs) and asks as the pages do, through window.electron.
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { nativeTheme, screen } from 'electron'
+import { app, nativeTheme, screen } from 'electron'
 import { childEnv, E2E_DIR, PYTHON, runToEnd } from '../lib/proc.mjs'
 
 const EXPERIMENT = 'hallway04_experiment.py'
 const ID = `serial_custom_experiment_${EXPERIMENT}`
 const RECORD = { sessionId: 'hallway04_experiment-1766650000000', startedAt: 1766650000000, trials: 112 }
 const GONE = 12345 // no screen has this id
+/** What lies in the recycle bin of Windows under a name that no other file has, since a moment: the file, and its note of where it came from */
+function inTheBin (name, since) {
+  const bin = path.join(path.parse(app.getPath('userData')).root, '$Recycle.Bin'), found = []
+  for (const user of fs.readdirSync(bin)) {
+    let notes = []
+    try { notes = fs.readdirSync(path.join(bin, user)).filter(one => one.startsWith('$I')).map(one => path.join(bin, user, one)) } catch { /* that of somebody else */ }
+    for (const note of notes) {
+      // What the person at this computer has thrown away before is not looked at
+      if (fs.statSync(note, { throwIfNoEntry: false })?.mtimeMs >= since && fs.readFileSync(note).includes(Buffer.from(name, 'utf16le'))) found.push(note.replace(/\$I(?=[^\\]*$)/, '$R'), note)
+    }
+  }
+  return found
+}
 /** What is there as soon as the page of the control window is */
 const BAR = '[data-key="page experiments"]'
 /** What the backend would tell of the session, as far as its page asks for it */
@@ -27,7 +42,7 @@ const STATUS = {
 /** Those of the menu that Electron gives every window, and Alt + F, which opens it */
 const KEYS = ['Control+R', 'Control+Shift+R', 'F5', 'Control+F5', 'Control+W', 'Control+Plus', 'Control+-', 'Control+0', 'Control+M', 'F11', 'Alt+F']
 
-export default async function scenario ({ answer, app, check, dialogs, dir, expect, fact, opened, pageOf, sleep, until, windows }) {
+export default async function scenario ({ answer, check, dialogs, dir, expect, fact, opened, pageOf, sleep, until, windows }) {
   const left = path.join(dir, '..', 'left-behind.json')
   expect('WebSocket') // the pages of both windows look for the backend, and nobody answers
   const [control] = await until('the control window', () => windows().length && windows()[0].isVisible() && windows())
@@ -264,8 +279,39 @@ export default async function scenario ({ answer, app, check, dialogs, dir, expe
   control.focus()
   check('no_attention_is_asked_for_a_window_that_has_it', await bridge.askAttention(true))
 
+  // ---- a rehearsal that is deleted: its files are in the recycle bin of Windows, and those beside them where they were ----
+  const name = `rehearsal_${randomUUID()}-20251225-090000`, folder = path.join(dir, 'three-maze-data', 'rehearsals')
+  // As a path is of which somebody has written the beginning by hand, with slashes: Electron itself takes none of these
+  const rehearsal = { ...RECORD, sessionId: 'rehearsal', isRehearsal: true, dataFile: path.join(folder, `${name}.txt`).replaceAll('\\', '/') }
+  const began = Date.now() - 2000
+  fs.mkdirSync(folder, { recursive: true })
+  for (const file of [`${name}.txt`, `${name}.renderer.jsonl`, 'rehearsal_of_another-20251225-090000.txt']) fs.writeFileSync(path.join(folder, file), 'made up')
+  await bridge.keepSessionRecord(rehearsal)
+  const gone = await bridge.discardRehearsals(['rehearsal']), binned = inTheBin(name, began)
+  check('rehearsal_goes_to_the_recycle_bin', isDeepStrictEqual(gone, [{ sessionId: 'rehearsal', isGone: true, files: 2, why: '' }]) && isDeepStrictEqual(fs.readdirSync(folder), ['rehearsal_of_another-20251225-090000.txt']) &&
+    !(await bridge.getSessionRecords()).some(({ sessionId }) => sessionId === 'rehearsal'), { gone, left: fs.readdirSync(folder) })
+  check('and_can_be_put_back_from_there', binned.length === 4 && binned.filter(file => fs.readFileSync(file).equals(Buffer.from('made up'))).length === 2, binned.map(file => path.basename(file)))
+  // One of v1 is a folder, which goes as a whole
+  const v1 = `ses-20251225T090000_rig-${randomUUID()}`
+  fs.mkdirSync(path.join(folder, v1, 'video'), { recursive: true })
+  fs.writeFileSync(path.join(folder, v1, 'samples.tsv'), 'made up')
+  await bridge.keepSessionRecord({ ...rehearsal, sessionId: v1, dataFile: path.join(folder, v1) })
+  const [whole] = await bridge.discardRehearsals([v1]), itsFolder = inTheBin(v1, began)
+  check('rehearsal_of_v1_goes_there_with_its_folder', whole.isGone && !fs.existsSync(path.join(folder, v1)) && itsFolder.length === 2 && fs.existsSync(path.join(itsFolder[0], 'samples.tsv')), { whole, inTheBin: itsFolder.map(file => path.basename(file)) })
+  for (const file of [...binned, ...itsFolder]) fs.rmSync(file, { recursive: true }) // these and no others
+  // A file that another program has open stays, and so does its record, without a question of Windows
+  const held = path.join(folder, 'held-20251225-090000.txt')
+  fs.writeFileSync(held, 'made up')
+  const holder = spawn(PYTHON, ['-c', 'import sys; file = open(sys.argv[1]); print("open", flush=True); sys.stdin.read()', held], { env: childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
+  await new Promise(resolve => holder.stdout.once('data', resolve))
+  await bridge.keepSessionRecord({ ...rehearsal, sessionId: 'held', dataFile: held })
+  const [refused] = await bridge.discardRehearsals(['held'])
+  check('what_another_program_has_open_stays_with_its_record', !refused.isGone && /could not be moved to the recycle bin/.test(refused.why) && fs.existsSync(held) && (await bridge.getSessionRecords()).some(({ sessionId }) => sessionId === 'held'), refused)
+  holder.stdin.end()
+  await new Promise(resolve => holder.once('exit', resolve))
+
   // ---- what the second start has to find ----
-  check('record_is_on_the_disk', await bridge.keepSessionRecord(RECORD) && fs.existsSync(path.join(app.getPath('userData'), 'sessions.json')))
+  check('record_is_on_the_disk', await bridge.keepSessionRecord(RECORD) && fs.existsSync(path.join(app.getPath('userData'), 'sessions', '2025-12.json')))
   await page.evaluate((id) => { window.electron.setPreferredDisplay(id) }, GONE)
   control.setBounds({ x: own.workArea.x + 33, y: own.workArea.y + 44, width: 1111, height: 666 })
   check('smaller_than_960_x_600_is_not_possible', (() => {

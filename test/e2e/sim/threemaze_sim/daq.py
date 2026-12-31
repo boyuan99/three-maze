@@ -2,13 +2,14 @@
 nidaqmx.system.Device by SimCard.
 
 The real nidaqmx package is still imported, so nidaqmx.constants, nidaqmx.errors etc. are the
-real ones. SimTask supports what the experiments use, and what the backend's own water delivery did
-(backend/src/hardware/water_delivery.py at commit 4310070), and the rig runtime's driver nidaq_ao:
+real ones. SimTask supports what the experiments use, and the rig runtime's driver nidaq_ao:
 creating a task, ao_channels.add_ao_voltage_chan(...), do_channels.add_do_chan(...),
 timing.samp_timing_type = ..., timing.cfg_samp_clk_timing(...), write(), start/stop, close(),
 and the context manager. Like DAQmx:
 - writes and other calls after close() raise DaqError -200088 (task invalid or does not exist);
 - an AO value outside the channel's [min_val, max_val] raises DaqWriteError -200561;
+- a card without a clock gives 0 to 5 V, as the USB-6008: a write to a channel that is to give more
+  raises DaqError -200077;
 - a write to a task without channels raises DaqError -200478;
 - a second close() only warns (DaqResourceWarning); a task garbage-collected while open warns;
 - a task with a sample clock puts out its samples by the card's own time once it is started, and
@@ -49,6 +50,7 @@ _names_lock = threading.Lock()
 _live_names = set()
 _owners = {}   # output -> the task with a sample clock that it belongs to
 TIMEBASE_HZ = 20e6   # a sample clock is a whole part of it
+MOST_VOLTS = 5.0     # of a USB-6008
 
 
 def _plain(value):
@@ -292,6 +294,13 @@ class SimTask:
             samples = _samples(data)
             channel = self._channels[0]
             if len(self._channels) == 1 and channel.kind == "ao":
+                if runtime.settings.daq_mode == "ok" and channel.max_val > MOST_VOLTS:
+                    raise DaqError(
+                        "Requested value is not a supported value for this property. The property value may be"
+                        " invalid because it conflicts with another property.\n\nProperty: DAQmx_AO_Max\n"
+                        f"Requested Value: {channel.max_val}\nMaximum Value: {MOST_VOLTS}\n"
+                        f"Channel Name: {channel.name}\n\nStatus Code: -200077",
+                        DAQmxErrors.INVALID_ATTRIBUTE_VALUE, task_name=self._name)
                 for sample in samples:
                     if not channel.min_val <= float(sample) <= channel.max_val:
                         raise DaqWriteError(

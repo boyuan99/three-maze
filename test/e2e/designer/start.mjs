@@ -1,10 +1,12 @@
 // Runs a scenario in the real program and judges it: that of the scene designer (scenario.mjs), that of the control
-// window and the stimulus window (../window/scenario.mjs) or that of the sessions of v1 (../v1/scenario.mjs); the last
-// two start the program more than once. test/e2e/run.mjs uses it (`--only designer,window,v1`); on its own it needs no
-// bench lock, because it uses no fixed port and measures nothing. The scenarios `window` and `v1` need the Python of the
-// venv:
+// window and the stimulus window (../window/scenario.mjs), that of the window of Look (../look/scenario.mjs), that of the
+// sessions of v1 (../v1/scenario.mjs), that of a PC with another port, card and drive (../chosen/scenario.mjs), that of
+// a test of the valve (../valve/scenario.mjs), which like the four before it starts the program more than once, or that of
+// a person with the mouse (../mouse/scenario.mjs). test/e2e/run.mjs uses it
+// (`--only designer,window,look,v1,chosen,valve,mouse`); on its own it needs no bench lock, because it uses no fixed port and
+// measures nothing. All but the first need the Python of the venv:
 //
-//   node test/e2e/designer/start.mjs [--window | --v1] [--out DIR] [--renderer DIR] [--software-gl] [--keep]
+//   node test/e2e/designer/start.mjs [--window | --look | --v1 | --chosen | --valve | --mouse] [--out DIR] [--renderer DIR] [--software-gl] [--keep]
 //
 // The program runs from a throw-away folder, <DIR>/app: this checkout's package.json, electron/, experiments and
 // mazes, byte for byte, and `dist` leading to a fresh build of the renderer. So electron/main.js runs in rig
@@ -18,32 +20,45 @@ import { childEnv, E2E_DIR, electronPath, PYTHON, REPO_ROOT, sleep, viteBuild } 
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
+/** An experiment of v1, for the list of the control window */
+const ROOMS = path.join('public', 'experiments', 'three-rooms')
+/** ... and the one whose maze is that of an experiment of v0.3 */
+const HALLWAY = path.join('public', 'experiments', 'hallway04')
 /**
  * What a session of v1 needs besides: its rig files and experiments, as copies, for the scenario changes some, and a rig
  * file lays the data beside its folder; and the rig runtime with its Python, which nobody changes, as links
  */
-const V1 = { copies: ['rigs', path.join('public', 'experiments', 'three-rooms')], links: ['threemaze', '.venv'] }
+const V1 = { copies: ['rigs', ROOMS], links: ['threemaze', '.venv'] }
+/** ... and the backend of v0.3, for a scenario that runs the real one */
+const BOTH = { ...V1, links: [...V1.links, 'backend'] }
 
-/** The program's folder for one run. The main process checks an experiment with the code in src/. Without v1 electron/main.js only looks whether the venv is there; the hook does not start it. */
-function writeApp (folder, rendererDir, isV1) {
-  const { copies, links } = isV1 ? V1 : { copies: [], links: [] }
+/** The program's folder for one run. The main process checks an experiment with the code in src/. Without the venv of v1 electron/main.js only looks whether there is one; the hook does not start it. */
+function writeApp (folder, rendererDir, { copies = [], links = [] } = {}) {
   for (const part of ['electron', 'experiments', path.join('public', 'mazes'), ...copies]) {
     fs.cpSync(path.join(REPO_ROOT, part), path.join(folder, part), { recursive: true })
   }
   fs.copyFileSync(path.join(REPO_ROOT, 'package.json'), path.join(folder, 'package.json'))
   fs.symlinkSync(path.resolve(rendererDir), path.join(folder, 'dist'), 'junction')
   for (const part of ['src', ...links]) fs.symlinkSync(path.join(REPO_ROOT, part), path.join(folder, part), 'junction')
-  if (isV1) return
+  if (links.includes('.venv')) return
   const scripts = path.join(folder, '.venv', 'Scripts')
   fs.mkdirSync(scripts, { recursive: true })
   for (const name of ['python.exe', 'pythonw.exe']) fs.writeFileSync(path.join(scripts, name), '')
 }
 
-/** The scenarios. `starts`: what each start of the program is called, all with the same user-data folder. `deadlineS`: how long one may take */
+/**
+ * The scenarios. `starts`: what each start of the program is called, all with the same user-data folder. `deadlineS`: how
+ * long one may take. `needs`: what it has to have besides in its folder, as copies and as links. `simEnv`: the backend is
+ * the real one, and it and the rig runtime have the simulated devices of ../sim, with these variables
+ */
 export const PROGRAM_SCENARIOS = {
   designer: { file: path.join(HERE, 'scenario.mjs'), starts: [''], ownDesktop: false, deadlineS: 120 },
   window: { file: path.join(E2E_DIR, 'window', 'scenario.mjs'), starts: ['first', 'second'], ownDesktop: true, deadlineS: 120 },
-  v1: { file: path.join(E2E_DIR, 'v1', 'scenario.mjs'), starts: ['first', 'second', 'third'], ownDesktop: true, deadlineS: 420 }
+  look: { file: path.join(E2E_DIR, 'look', 'scenario.mjs'), starts: ['first', 'second'], ownDesktop: true, deadlineS: 120, needs: { copies: [ROOMS] } },
+  v1: { file: path.join(E2E_DIR, 'v1', 'scenario.mjs'), starts: ['first', 'second', 'third'], ownDesktop: true, deadlineS: 420, needs: V1 },
+  chosen: { file: path.join(E2E_DIR, 'chosen', 'scenario.mjs'), starts: ['first', 'second'], ownDesktop: true, deadlineS: 240, needs: BOTH, simEnv: { THREEMAZE_SIM_DATA: 'missing', THREEMAZE_SIM_SPEED: '3' } },
+  valve: { file: path.join(E2E_DIR, 'valve', 'scenario.mjs'), starts: ['first', 'second', 'third'], ownDesktop: true, deadlineS: 180, needs: BOTH, simEnv: { THREEMAZE_SIM_DATA: 'missing' } },
+  mouse: { file: path.join(E2E_DIR, 'mouse', 'scenario.mjs'), starts: [''], ownDesktop: true, deadlineS: 180, needs: { ...BOTH, copies: [...BOTH.copies, HALLWAY] }, simEnv: {} }
 }
 
 /**
@@ -51,9 +66,9 @@ export const PROGRAM_SCENARIOS = {
  * folder that it writes to. `dir`: that of the scenario, new or empty at the first start
  */
 export function programCommand (name, start, dir, { rendererDir, softwareGl = false }) {
-  const { file, ownDesktop, deadlineS } = PROGRAM_SCENARIOS[name]
+  const { file, ownDesktop, deadlineS, needs, simEnv } = PROGRAM_SCENARIOS[name]
   const folder = path.join(dir, 'app')
-  if (!fs.existsSync(folder)) writeApp(folder, rendererDir, name === 'v1')
+  if (!fs.existsSync(folder)) writeApp(folder, rendererDir, needs)
   const out = path.join(dir, start)
   fs.mkdirSync(out, { recursive: true })
   const program = [electronPath(), '-r', path.join(HERE, 'hook.cjs'), folder]
@@ -65,7 +80,8 @@ export function programCommand (name, start, dir, { rendererDir, softwareGl = fa
     env: {
       ...childEnv({
         SCENARIO: file, START: start, OUT_DIR: out, USER_DATA: path.join(dir, 'userdata'), OWN_DESKTOP: ownDesktop ? '1' : '0',
-        DEADLINE_S: String(deadlineS), E2E_SOFTWARE_GL: softwareGl ? '1' : '0'
+        DEADLINE_S: String(deadlineS), E2E_SOFTWARE_GL: softwareGl ? '1' : '0',
+        ...simEnv && { REAL_BACKEND: '1', THREEMAZE_SIM: '1', THREEMAZE_SIM_DIR: path.join(out, 'sim'), PYTHONPATH: path.join(E2E_DIR, 'sim'), ...simEnv }
       }),
       NODE_ENV: undefined
     }
@@ -87,7 +103,7 @@ async function remove (folder) {
 /** Removes what the starts of a scenario leave behind and nobody needs */
 export async function clearProgram (dir) {
   // The links alone: what they lead to is not ours to remove
-  for (const name of ['dist', 'src', ...V1.links]) {
+  for (const name of ['dist', 'src', ...BOTH.links]) {
     const file = path.join(dir, 'app', name)
     if (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) fs.rmdirSync(file)
   }
@@ -114,7 +130,7 @@ export function judgeProgram (out, exit) {
 async function main () {
   const argv = process.argv.slice(2)
   const option = (name) => argv.includes(name) ? path.resolve(argv[argv.indexOf(name) + 1]) : null
-  const scenario = argv.includes('--window') ? 'window' : argv.includes('--v1') ? 'v1' : 'designer'
+  const scenario = Object.keys(PROGRAM_SCENARIOS).find(name => argv.includes(`--${name}`)) ?? 'designer'
   const out = option('--out') ?? fs.mkdtempSync(path.join(os.tmpdir(), `three-maze-${scenario}-`))
   const dir = path.join(out, scenario)
   fs.rmSync(dir, { recursive: true, force: true })
