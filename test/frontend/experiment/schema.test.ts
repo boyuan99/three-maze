@@ -111,7 +111,7 @@ describe('the schema and the vocabulary (schema/vocabulary.json)', () => {
     expect(event!.pattern).toBe(PHASE1_EVENT_PATTERN)
     expect(keys(action)).toEqual([...PHASE1_ACTIONS])
     expect(action!.properties!.display!.enum).toEqual([...ACTION_OPERATIONS.display])
-    expect(keys(timer).filter(key => key !== 'duration')).toEqual([...ACTION_OPERATIONS.timer])
+    expect(keys(timer).filter(key => !key.startsWith('duration'))).toEqual([...ACTION_OPERATIONS.timer])
     expect([trial!.else!.const, ...keys(trialEnd)]).toEqual([...ACTION_OPERATIONS.trial])
   })
 })
@@ -179,6 +179,7 @@ describe('the schema', () => {
       roughness: at('/$defs/material/properties/roughness'),
       metalness: at('/$defs/material/properties/metalness'),
       wallBase: at('/$defs/wall/properties/base'),
+      edgeTimes: at('/$defs/edge/properties/times'),
     }).toEqual(others)
     const { transition, ...ofSwitch } = SWITCH_DEFAULTS
     expect(definitions.worldSwitch!.properties!.transition!.description).toContain(`Default: a ${transition}`)

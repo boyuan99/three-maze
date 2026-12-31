@@ -101,6 +101,31 @@ export interface ManifestZone extends Placed {
   zone: string
   tags: string[]
   shape: ZoneShape
+  /** Of a cuboid that is not turned: sides that move with variables of the task. Translation and shape are those at the start. */
+  edges?: ZoneEdges
+}
+
+/** Where a side of a zone stands on its axis: at a place, or at the value of a variable of the task times a number. */
+export type ZoneSide = number | { var: string, times: number }
+/** The two sides, the lower one first, along each axis on which one of them moves. */
+export type ZoneEdges = Partial<Record<(typeof ZONE_AXES)[number], [ZoneSide, ZoneSide]>>
+export const ZONE_AXES = ['x', 'y', 'z'] as const
+
+/**
+ * Where a zone with moving sides stands for some values: along each axis that is concerned (0 x, 1 y, 2 z) its middle
+ * and its whole extent. The compiler asks it for the start of a session, and the zone sensor (./zones.ts) for every
+ * value after it, so that a side that is chosen before a session stands where one does that is moved there.
+ */
+export function movedZone(
+  edges: ZoneEdges, valueOf: (variable: string) => number,
+): Array<{ axis: 0 | 1 | 2, middle: number, extent: number }> {
+  const placeOf = (side: ZoneSide) => (typeof side === 'number' ? side : side.times * valueOf(side.var))
+  return ([0, 1, 2] as const).flatMap((axis) => {
+    const sides = edges[ZONE_AXES[axis]]
+    if (!sides) return []
+    const [low, high] = sides.map(placeOf) as [number, number]
+    return [{ axis, middle: (low + high) / 2, extent: high - low }]
+  })
 }
 
 /** What happens where the agent's ground ray finds no floor (ADR-0001 R4). */
@@ -305,6 +330,24 @@ function placed(entry: Json, path: string, ids: Set<string>): void {
   strings(entry.sources, `${path}.sources`, 1)
 }
 
+function zoneEdges(zone: Json, path: string): void {
+  const { edges } = zone, { kind } = zone.shape as ZoneShape
+  if (kind !== 'cuboid') fail(path, 'only a cuboid has sides that move')
+  if ((zone.rotation as Quat).some((part, i) => part !== (i === 3 ? 1 : 0))) {
+    fail(path, 'only a zone that is not turned has sides that move')
+  }
+  for (const [axis, sides] of Object.entries(object(edges, path, [], [...ZONE_AXES]))) {
+    const at = `${path}.${axis}`
+    if (!Array.isArray(sides) || sides.length !== 2) fail(at, 'must be two sides, the lower one first')
+    sides.forEach((side: unknown, i: number) => {
+      if (typeof side === 'number') return numbers([side], at)
+      const { var: variable, times } = object(side, `${at}[${i}]`, ['var', 'times'])
+      string(variable, `${at}[${i}].var`)
+      return numbers([times], `${at}[${i}].times`)
+    })
+  }
+}
+
 const PLACED = ['id', 'translation', 'rotation', 'enabled', 'sources']
 const SOLID_KINDS: Array<SolidShape['kind']> =
   ['cuboid', 'ball', 'cylinder', 'trimesh', 'convexHull']
@@ -357,11 +400,12 @@ export function validateManifest(value: unknown): ColliderManifest {
   })
   m.zones.forEach((item: unknown, i: number) => {
     const path = `manifest.zones[${i}]`
-    const z = object(item, path, [...PLACED, 'zone', 'tags', 'shape'])
+    const z = object(item, path, [...PLACED, 'zone', 'tags', 'shape'], ['edges'])
     placed(z, path, ids)
     string(z.zone, `${path}.zone`)
     strings(z.tags, `${path}.tags`)
     shape(z.shape, `${path}.shape`, ZONE_KINDS)
+    if (z.edges !== undefined) zoneEdges(z, `${path}.edges`)
   })
   return value as ColliderManifest
 }

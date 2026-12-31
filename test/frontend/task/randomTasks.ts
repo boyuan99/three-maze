@@ -110,7 +110,8 @@ export function randomCase({ next, pick, maybe, some }: Random, wild: boolean): 
     if (chance < 0.18) return { teleport: pick(SPAWNS) }
     if (chance < 0.26) return { freeze: maybe(0.4) }
     if (chance < 0.33) return { display: pick(['blank', 'on'] as const) }
-    if (chance < 0.46) return { timer: { start: pick(TIMERS), duration: duration() } }
+    if (chance < 0.43) return { timer: { start: pick(TIMERS), duration: duration() } }
+    if (chance < 0.46) return { timer: { start: pick(TIMERS), durationMs: maybe(0.7) ? 1000 * pick(seconds) : readsNumber(0.2) } }
     if (chance < 0.5) return { timer: { cancel: pick(TIMERS) } }
     if (chance < 0.62) return { trial: maybe(0.6) ? 'start' : { end: pick(OUTCOMES) } }
     if (chance < 0.8) return { set: assignments() }
@@ -185,12 +186,16 @@ export function randomCase({ next, pick, maybe, some }: Random, wild: boolean): 
     ...(maybe(0.15) ? { maxDuration: 1 + next() * 60 } : {}),
     ...(maybe(0.6) ? { whenBlocksDone: maybe(0.15) } : {}),
   }
+  const applies = () => (maybe(0.4) ? { applies: 'nextTrial' as const } : maybe(0.1) ? { applies: 'atOnce' as const } : {})
   const buttons = Object.fromEntries(BUTTONS.filter(() => maybe(0.7)).map(id => [id, { label: id, do: [action(), ...actions(3)] }]))
   const task: Task = {
     buttons,
     variables: {
-      n: { initial: 0, ...(maybe(0.5) ? { setting: { label: 'N', min: -3, max: 20 } } : {}) },
-      m: { enum: [0, 1, 2, 3], initial: 0, ...(maybe(0.5) ? { resetEachTrial: true } : { setting: { label: 'M', min: 0, max: 2 } }) },
+      n: { initial: 0, ...(maybe(0.5) ? { setting: { label: 'N', min: -3, max: 20, ...applies() } } : {}) },
+      m: {
+        enum: [0, 1, 2, 3], initial: 0,
+        ...(maybe(0.5) ? { resetEachTrial: true } : { setting: { label: 'M', min: 0, max: 2, ...applies() } }),
+      },
       c: { enum: ['l', 'r', true], initial: 'l', ...(maybe(0.5) ? { resetEachTrial: true } : {}) },
       flag: { initial: false, resetEachTrial: maybe(0.5) }, k: { initial: 0 },
       hits: {
@@ -231,6 +236,7 @@ export function spoilt({ pick }: Random): Action | Press {
     { teleport: 'roof' }, { switchWorld: 'nowhere' }, { switchWorld: { world: 'b', spawn: 'roof' } },
     { switchWorld: { world: { var: 'gone' } } }, { switchWorld: { world: { var: 'c' } } },
     { timer: { start: 'U', duration: 1 } }, { timer: { cancel: 'U' } }, { timer: { start: 'T', duration: -1 } },
+    { timer: { start: 'T', durationMs: -1 } },
     { timer: { start: 'r', duration: { var: 'c' } } }, { timer: { start: 's', duration: { factor: 'gone' } } },
     { reward: { durationMs: 0 } }, { reward: { volumeUl: -2 } }, { reward: { durationMs: { var: 'flag' } } },
     { reward: { durationMs: { param: 'gone' } } }, { set: { gone: 1 } }, { set: { n: 'many' } },

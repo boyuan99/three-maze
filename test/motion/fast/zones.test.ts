@@ -448,6 +448,90 @@ describe('zones switched at run time', () => {
   })
 })
 
+describe('zones with sides that follow a variable', () => {
+  /** Both ends of the hallway, from where the variable says to the walls, and a zone that never moves. */
+  const ENDS: ManifestZone[] = [
+    zone('ahead', [40, 10, 30], [0, 5, -85], { edges: { z: [-100, { var: 'end', times: -1 }] } }),
+    zone('behind', [40, 10, 30], [0, 5, 85], { edges: { z: [{ var: 'end', times: 1 }, 100] } }),
+    zone('middle', [40, 10, 10], [0, 5, -20]),
+  ]
+  /** The same as they would be compiled for this value. */
+  const endsAt = (end: number): ManifestZone[] => ENDS.map((one) => (one.edges
+    ? zone(one.zone, [40, 10, 100 - end], [0, 5, (one.zone === 'ahead' ? -1 : 1) * (100 + end) / 2]) : one))
+  /** A number from 0 to 1 for every step of a run, the same each time. */
+  const drawn = (k: number) => (Math.sin(k * 12.9898) * 43758.5453) % 1 / 2 + 0.5
+
+  it('are, wherever they were moved, exactly the zones that would have been compiled there', () => {
+    const s = session(hallway({ zones: ENDS })), records = s.q.colliders
+    for (const end of [70, 20, 90, 52.3, 33.333, 70]) {
+      s.zones.follow({ end, word: 'any other variable' })
+      const built = session(hallway({ zones: endsAt(end) }))
+      for (const id of ['ahead', 'behind', 'middle']) {
+        const [a, b] = [records, built.q.colliders].map((all) => all.get(id)!)
+        expect([a.translation(), a.halfExtents()], `${id} at ${end}`).toEqual([b.translation(), b.halfExtents()])
+      }
+      // points about the line, to a millionth, are in the one if they are in the other
+      for (let k = -40; k <= 40; k++) {
+        const z = -end + k * 1e-6
+        s.zones.update(0, 0, 0)
+        built.zones.update(0, 0, 0)
+        expect(s.zones.update(0, 0, z), `${end} ${k}`).toEqual(built.zones.update(0, 0, z))
+      }
+      built.free()
+    }
+    s.free()
+  })
+
+  it('never touch the agent: every pose is that of a run without zones, however often they move', () => {
+    for (const [speed, rate, turn] of [[30, 20, 0.05], [141, 20, 0.21], [100, 120, -0.03]]) {
+      const [a, b] = [ENDS, []].map((zones) => {
+        const s = session(hallway({ zones }), { z: 60.37 })
+        for (let i = 0; i < 40 * 20; i++) {
+          if (i % 7 === 0) s.zones.follow({ end: 20 + 70 * drawn(i) })
+          // along the walls and into the corners
+          s.run(1, rate, () => [speed / rate, (drawn(i) - 0.5) * speed / rate, turn * (drawn(i + 0.5) - 0.3)])
+        }
+        s.free()
+        return s
+      })
+      expect(a.records.some((r) => r.contact)).toBe(true)
+      a.records.forEach((r, i) => expect(r, `${speed}/${rate} seq ${r.seq}`).toEqual(b.records[i]))
+      expect(zoneEvents(a.events).length).toBeGreaterThan(20)
+    }
+  })
+
+  it('are entered and left at the next sample where they have come over the agent, or gone', () => {
+    const s = session(hallway({ zones: ENDS }), { z: -50 })
+    const rest = () => s.run(1, 20, () => [0, 0, 0])
+    const news = (act: () => void) => {
+      const { length } = s.events
+      act()
+      return zoneEvents(s.events.slice(length)).map(({ zone: id, edge, cause, seq }) => [id, edge, cause, seq])
+    }
+    expect(news(rest)).toEqual([])
+    expect(news(() => s.zones.follow({ end: 40 }))).toEqual([])
+    expect(s.zones.inside).toEqual([])
+    expect(news(rest)).toEqual([['ahead', 'enter', 'move', 1]])
+    expect(news(() => { s.zones.follow({ end: 60 }); rest() })).toEqual([['ahead', 'exit', 'move', 2]])
+    expect(news(() => { s.zones.follow({ end: 50 }); s.core.teleport({ x: 0, z: -50 }) })).toEqual([['ahead', 'enter', 'teleport', 2]])
+    expect(s.steps()).toBe(0)
+    s.free()
+  })
+
+  it('refuse what would be no box, and a value that is no number, and stay as they are', () => {
+    const s = session(hallway({ zones: ENDS }))
+    const before = s.q.colliders.get('ahead')!.halfExtents()
+    expect(() => s.zones.follow({ end: 100 })).toThrow(/the zone 'ahead' would be no box with \{"end":100\}/)
+    expect(() => s.zones.follow({})).toThrow(/the zone 'ahead' follows the variable 'end', which is undefined/)
+    expect(s.q.colliders.get('ahead')!.halfExtents()).toEqual(before)
+    // a world without any takes all values
+    const plain = session(hallway())
+    expect(() => plain.zones.follow({ end: 'far' })).not.toThrow()
+    s.free()
+    plain.free()
+  })
+})
+
 describe('falls', () => {
   it('carry the zone point with the feet: a zone below an open edge catches the fall', () => {
     // Hallway02 has no walls (public/mazes/Hallway02): the agent walks off its side

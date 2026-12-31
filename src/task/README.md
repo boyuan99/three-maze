@@ -4,8 +4,8 @@ It runs the task of an experiment file ([its form](../../docs/scene-designer.md#
 
 | File | What is in it |
 |---|---|
-| `engine.ts` | the state machine: states, transitions, timers, trials, the switch to another world, an operator's actions and the buttons they press, the end. Its head says in which order things happen at a sample. What concerns the animal or the picture it asks of a `TaskHost` |
-| `coreTask.ts` | this host on the motion core, as a session and walk mode have it |
+| `engine.ts` | the state machine: states, transitions, timers, trials, the switch to another world, an operator's actions, the settings that wait for the next trial and the buttons they press, the end. Its head says in which order things happen at a sample. What concerns the animal or the picture it asks of a `TaskHost` |
+| `coreTask.ts` | this host on the motion core, as a session and walk mode have it; it moves the sides of zones that follow a setting |
 | `worlds.ts` | the mover and the zones of the world that the animal is in |
 | `counts.ts` | the variables that count over the last trials: which trials one looks back on, and what number they make |
 | `actions.ts` | what can be wrong with an action, each thing in one sentence |

@@ -18,7 +18,12 @@
         { "type": "wall", "id": "right", "from": [10.5, 10], "to": [10.5, -170], "height": 12, "material": "wall" }
       ],
       "spawns": { "start": { "position": [0, 0, 0] } },
-      "zones": { "goal": { "position": [0, 5, -155], "size": [20, 10, 20] } },
+      "zones": {
+        "goal": {
+          "position": [0, 5, -155], "size": [20, 10, 20],
+          "edges": { "+z": { "var": "goalAtCm", "times": -1 } }
+        }
+      },
       "taskParams": { "rewardMs": 60, "side": "left" }
     },
     "novel": {
@@ -60,6 +65,10 @@
       "limitS": {
         "initial": 60,
         "setting": { "label": "Longest run", "unit": "s", "min": 10, "max": 300 }
+      },
+      "goalAtCm": {
+        "initial": 145,
+        "setting": { "label": "Goal at", "unit": "cm", "min": 60, "max": 160, "applies": "nextTrial" }
       }
     },
     "buttons": {
@@ -159,7 +168,8 @@
               {
                 "do": [
                   { "reward": { "volumeUl": 2 } },
-                  { "timer": { "start": "rest", "duration": { "param": "restS" } } }
+                  { "timer": { "start": "rest", "duration": { "param": "restS" } } },
+                  { "timer": { "start": "drop", "durationMs": 250 } }
                 ]
               }
             ],
@@ -171,7 +181,8 @@
                 ],
                 "goto": "next"
               }
-            ]
+            ],
+            "timer:drop": [{ "do": [{ "reward": { "volumeUl": 1 } }] }]
           }
         }
       }

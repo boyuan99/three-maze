@@ -61,7 +61,7 @@ The arrows go one way. `src/experiment` uses nobody, `src/compiler` uses `src/ex
 | `task` | `core`, `analysis`, `generators`, the ways of `walk`, the compiler, `src/motion`, `src/task` |
 | `ui` | all of them, `src/ui` and Vue |
 
-Of the rest of the program, only the route to its page needs the designer, and the map of an experiment in the control window (`src/console/designMap.ts`), which takes its drawing from `analysis` and the ways through a task from `task`.
+Of the rest of the program, only the route to its page needs the designer, and the map of an experiment in the control window (`src/console/designMap.ts`), which takes its drawing from `analysis` and the ways through a task from `task`. A rehearsal of an experiment (`src/rehearsal/`) lets the walker of `walk` go in the place of the animal, with the map of `analysis`; no session loads any of it.
 
 How numbers are typed and written (`src/ui/numbers.ts`) is the same everywhere, so every folder may use that file.
 
@@ -84,6 +84,7 @@ A **command** is a function on a draft of a scope that changes it in place and r
 | `core/commands.ts` | things of a world: move, rotate, resize, align, mirror, repeat, group, rename, add, remove |
 | `core/worlds.ts` | adds, duplicates, removes and reorders worlds |
 | `core/clip.ts` | copy and paste as JSON (`three-maze-clip`; pasting also takes objects, worlds and whole files, in any unit), and the unit of the file |
+| `core/edges.ts` | the sides of zones that stand where a setting says, after any of these: the setting has the last word |
 | `task/edit.ts`, `task/rules.ts` | the task; the rules that switch worlds |
 
 A **name** is a letter followed by letters, digits or `_`, at most 64 characters in all, and differs from the others of its kind in more than letter case. `core/tree.ts` says why a text is none (`idProblem()`) and finds one that is free (`freeId()`); `app/names.ts` makes one of what a person types: 'left arm wall' becomes `leftArmWall`.
@@ -296,7 +297,9 @@ A file says `"1.1"` if it uses one of the following, and `"1.0"` otherwise; the 
 | `{"countOf": "correct", "inLast": 10}` as a variable | It counts by itself how many of the last 10 trials ended with this outcome, or with one of a list. `among`, a list of outcomes: only trials that ended with one of these count as trials. It begins at 0, and has a trial as soon as that is ended. `{"set": {"right": 0}}` forgets all trials so far; nothing else can be set. It cannot be a `setting`; a button can begin it anew |
 | `seedPerSession` in `trials` | `true`: every session draws a seed of its own, and has its trials in another order. The seed in the file is then for rehearsals, and for whoever starts a session without giving one |
 | `maxRun` of a `balancedShuffle` | `{"balancedShuffle": ["left", "right"], "maxRun": 3}`: never more than three of one value in a row, also from one block to the next, and still each equally often in every block |
-| `setting` in a variable that is a number | `{"label": "Reward", "unit": "ms", "min": 20, "max": 300}`: the operator can change it within these limits, before a session and while it runs. `unit` may be left out. Not together with `resetEachTrial` |
+| `setting` in a variable that is a number | `{"label": "Reward", "unit": "ms", "min": 20, "max": 300}`: the operator can change it within these limits, before a session and while it runs. `unit` may be left out. Not together with `resetEachTrial`. With `"applies": "nextTrial"` a change that is made while a session runs counts from the next trial on, so that no trial has two values of it; without it (`"atOnce"`) from the next sample on |
+| `edges` in a zone | `{"+z": {"var": "trialEndCm", "times": -1}}`: this side stands where a setting says, here at z = −`trialEndCm`, and moves with it. The keys are the sides: `-x`, `+x`, `-y`, `+y`, `-z`, `+z`. `times` may be left out for 1. The opposite side stays. `position` and `size` say where the zone stands at first, with the setting at its `initial`. Only the operator moves it: nothing in the task may set the variable |
+| `durationMs` of a timer | `{"timer": {"start": "pulse", "durationMs": {"var": "rewardMs"}}}`: milliseconds in the place of the seconds of `duration`, for a timer as long as a reward |
 | `buttons` in the task | `{"probes": {"label": "Five trials without water", "do": [actions]}}`: when the operator presses it, the actions are done at once, whatever the state, as those of the entry of a state are |
 
 A switch happens at one sample; the transition is only what is seen of it. The animal stands on the spawn point of the other world at once, or where it was if its place is kept. It has left the zones it was in and entered those at its new place, without the task's `exit:` and `enter:` transitions being taken, and no picture shows one world with the other's position. If the place is kept the picture goes on without a stop, and under a fade the animal runs on in the old world until the colour covers it, unless it is held. A second switch before the first is over takes its place. Names of zones and spawn points in the task mean those of the world the animal is in, so worlds that name their goal alike share one transition. The table of trials says in which `world` each trial was.
@@ -393,7 +396,7 @@ Every world then has a parameter `world` with its own name (`nameWorlds()`), so 
 
 `tools/gallery/designs/<id>.ts` holds one design each. `npm run gallery` (`tools/gallery/build.ts`) builds them into `public/experiments/<id>/`: the experiment, its images and a plan, and the list `public/experiments/index.json`, which the start page reads (`gallery/index.ts`). `npm run gallery:pictures` adds two photographs, the maze as a model and what the animal sees. The tests of `test/frontend/designer/gallery` build every design again, compare it with what ships, want it free of errors and warnings, and have an automatic walker run it.
 
-A design whose rewards all have one size offers it to the operator: `defineDesign()` (`tools/gallery/helpers.ts`) lets the rewards read the variable `rewardMs`, with the setting Reward from 20 to 300 ms. One that gives rewards of several sizes, or reads them from somewhere, stays as it is written.
+A design whose rewards all have one size offers it to the operator: `defineDesign()` (`tools/gallery/helpers.ts`) lets the rewards read the variable `rewardMs`, with the setting Reward from 20 to 300 ms. One that gives rewards of several sizes, or reads them from somewhere, stays as it is written; those of the family *From v0.3* have the settings and limits of the Python files.
 
 A design must ask the animal for what it says it asks for. `habits.test.ts` lets animals with simple habits, such as always going left, live through whole sessions and holds in a table what each of them earns, on average and in the luckiest session: a design that draws anything has its trials in another order every time (`designs.test.ts` wants that), and some orders suit a habit. Worlds that a design compares are equally light to a mouse, with the same green and the same blue on average and only the red different (`tools/gallery/light.ts`): `light.test.ts` holds that, and how clearly the landmarks stand out to one. Where a design says that only the horizon tells the arms or the starts apart, nothing below it may: the same test compares the views without the sky, and `specksAllRound()` (`tools/gallery/worlds.ts`) makes a floor that looks the same from four or eight sides. `references.test.ts` wants the source of every paper that a design names.
 
@@ -417,7 +420,7 @@ One list shows them all, errors first. A code never changes its meaning. An **er
 
 | Code | Severity | Meaning | Repair |
 |---|---|---|---|
-| TM201 | error | A reference to something that does not exist, or not in the world where it is needed; a value chosen for a setting that the experiment does not offer | writes the name probably meant |
+| TM201 | error | A reference to something that does not exist, or not in the world where it is needed; a value chosen for a setting that the experiment does not offer; a side of a zone that follows a variable where there is none, or no task | writes the name probably meant; lets the side stand still |
 | TM201 | warning | The variable that says which world to go to can hold a value that is no world | |
 | TM202 | error | An id used twice, or two that differ only in letter case | renames the second |
 | TM202 | warning | A name in `perTrial` that two things have, such as a variable and a factor, or that is a column anyway: only one of them is recorded | |
@@ -435,7 +438,7 @@ One list shows them all, errors first. A code never changes its meaning. An **er
 | TM304 | warning | A comparison that always comes out the same, because the parameter or factor never has the value, or a count over the last trials never the number. A count of trials with an outcome that `among` leaves out. A variable with a list of values that only ever grows or shrinks: in the end its value is not in the list, and the session stops | adds the outcome to `among` |
 | TM305 | error | Transitions that need no event and would go round for ever | |
 | TM306 | error | An action or a value that cannot work here: a factor without a block to draw it for, or without `seed`; a parameter that a block or a world lacks; a time or an amount that is no number or too small; a comparison by size with what is no number; a factor that is read before a trial has started; the end of a trial that never started; a condition that refers to itself, or is too long to decide; a button that does nothing | adds the seed, or renames the parameter |
-| TM306 | warning | The session would stop if it comes to what is read here before there is a value that will do: before the first trial has started, before the variable has been set, or after the last planned trial | ends the session with the blocks |
+| TM306 | warning | The session would stop if it comes to what is read here before there is a value that will do: before the first trial has started, before the variable has been set, or after the last planned trial. A setting whose change counts from the next trial on, in a task that starts none | ends the session with the blocks; lets the change count at once |
 | TM307 | warning | A world that no action switches to | |
 
 ### Shapes that cannot be built or walked on
@@ -447,7 +450,7 @@ One list shows them all, errors first. A code never changes its meaning. An **er
 | TM402 | error | A cylinder with a collider of more than 40 cm across or high | keeps it visible, without a collider |
 | TM403 | error | A ball with a collider of more than 60 cm radius | keeps it visible, without a collider |
 | TM404 | error | A wall without a length, or a shape too large for a collider (over 10,000 pieces of 40 cm in the world) | deletes the wall, or as above |
-| TM405 | error | Values that do not fit each other: a fog complete before it begins, `uniform` from high to low, weights that are not as many as the values or all 0; a `maxRun` below what the values allow, since one of them comes too often; a setting with its limits the wrong way round or a start value outside them, of a variable that is no number, or of one that every trial sets back | swaps the two distances, or the two numbers; writes the least `maxRun` |
+| TM405 | error | Values that do not fit each other: a fog complete before it begins, `uniform` from high to low, weights that are not as many as the values or all 0; a `maxRun` below what the values allow, since one of them comes too often; a setting with its limits the wrong way round or a start value outside them, of a variable that is no number, or of one that every trial sets back. A side of a zone that follows what is no setting, or what the task itself sets; one that `position` and `size` put elsewhere than the setting has it at first; a zone that would be no box with some value that the operator can choose, or that is turned | swaps the two distances, or the two numbers; writes the least `maxRun`; puts the zone where its setting starts, turns it back, or lets it stand still |
 
 ### The world as the animal meets it
 

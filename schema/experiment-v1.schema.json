@@ -878,6 +878,39 @@
           "description": "Turn about the vertical axis in degrees; positive turns to the left seen from above.",
           "type": "number",
           "default": 0
+        },
+        "edges": {
+          "description": "Sides of the box that stand where a setting of the task says, each at its value (format 1.1). `position` and `size` are those with the value that the setting starts as. Not in a zone that is turned.",
+          "$ref": "#/$defs/edges"
+        }
+      }
+    },
+    "edges": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "-x": { "description": "The side at the least x.", "$ref": "#/$defs/edge" },
+        "+x": { "description": "The side at the greatest x.", "$ref": "#/$defs/edge" },
+        "-y": { "description": "The bottom.", "$ref": "#/$defs/edge" },
+        "+y": { "description": "The top.", "$ref": "#/$defs/edge" },
+        "-z": { "description": "The side at the least z.", "$ref": "#/$defs/edge" },
+        "+z": { "description": "The side at the greatest z.", "$ref": "#/$defs/edge" }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["var"],
+      "additionalProperties": false,
+      "properties": {
+        "var": {
+          "description": "The id of a variable with a `setting`, which no action of the task sets.",
+          "$ref": "#/$defs/id"
+        },
+        "times": {
+          "description": "The side stands at the variable's value times this number, in the length unit of the file.",
+          "type": "number",
+          "default": 1
         }
       }
     },
@@ -986,6 +1019,11 @@
         "max": {
           "description": "The highest value that the operator can give it, above `min`.",
           "type": "number"
+        },
+        "applies": {
+          "description": "From when on a change counts that the operator makes while a session runs: atOnce, or nextTrial, from the start of the next trial on.",
+          "enum": ["atOnce", "nextTrial"],
+          "default": "atOnce"
         }
       }
     },
@@ -1126,7 +1164,7 @@
       "else": { "$ref": "#/$defs/scalar" }
     },
     "duration": {
-      "$comment": "Seconds, or where to read them.",
+      "$comment": "How long, or where to read it.",
       "if": { "type": "object" },
       "then": { "$ref": "#/$defs/source" },
       "else": { "type": "number", "minimum": 0 }
@@ -1460,7 +1498,12 @@
       "additionalProperties": false,
       "if": { "required": ["cancel"] },
       "then": { "maxProperties": 1 },
-      "else": { "required": ["start", "duration"] },
+      "else": {
+        "required": ["start"],
+        "if": { "required": ["durationMs"] },
+        "then": { "not": { "required": ["duration"] } },
+        "else": { "required": ["duration"] }
+      },
       "properties": {
         "start": {
           "description": "The id of the timer to start; its event is timer:<id>.",
@@ -1468,6 +1511,10 @@
         },
         "duration": {
           "description": "After how many seconds the event comes.",
+          "$ref": "#/$defs/duration"
+        },
+        "durationMs": {
+          "description": "After how many milliseconds the event comes, in the place of `duration` (format 1.1): a state can wait as long as a pulse of the valve lasts.",
           "$ref": "#/$defs/duration"
         },
         "cancel": {

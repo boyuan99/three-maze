@@ -11,7 +11,7 @@
 // seconds; at 120 samples/s that is 0.008333 s, not 1/120.
 //
 // The cases reproduce the worlds and inputs of the inclined-face study's scripts
-// (proto/verify/inclined/mover_fix/ in the three-maze-notes repository; t3_walls.mjs is vendored
+// (mover_fix/ in the design-review workspace, which is not published; t3_walls.mjs is vendored
 // as reference/t3_walls.mjs) with the vendored generators. Only the inputs are reproduced, not the
 // study's measurements, and 120 samples/s use whole microseconds as above.
 import { R } from './reference/lib/rapier.mjs'

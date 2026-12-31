@@ -28,6 +28,7 @@ import { allows, describe, isScalar, leastRun, nameOf, overlap, rangeOf, shareTy
 import type { Certainty, Range } from './ranges.ts'
 import { adds, moves, problem, removes, warning, writes } from './report.ts'
 import { closest } from './suggest.ts'
+import { TIMER_UNITS } from './timers.ts'
 import type { Comparison, Id, Scalar } from './types.ts'
 import { capital, listed, placeOf, quoted, shown } from './words.ts'
 
@@ -317,8 +318,8 @@ function numbersNeeded({ durations, amounts }: TaskContent): NumberNeeded[] {
   const isTime = (v: Scalar) => typeof v === 'number' && v >= 0
   const isAmount = (v: Scalar) => typeof v === 'number' && v > 0
   return [
-    ...durations.map((value): NumberNeeded =>
-      ({ what: 'timer', value, needs: 'a number of seconds, 0 or more', fits: isTime })),
+    ...durations.map(({ key, value }): NumberNeeded =>
+      ({ what: 'timer', value, needs: `a number of ${TIMER_UNITS[key].words}, 0 or more`, fits: isTime })),
     ...amounts.map(({ unit, value }): NumberNeeded => {
       const units = unit === 'durationMs' ? 'milliseconds' : 'microlitres'
       return { what: 'reward', value, needs: `a number of ${units} above 0`, fits: isAmount }

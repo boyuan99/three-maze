@@ -82,6 +82,8 @@ export interface Situation {
   frozen: boolean
   /** The same of the operator. */
   operator: { display: 'blank' | 'on', frozen: boolean }
+  /** What the operator has set settings to that count from the next trial on. */
+  waits: Values
   first: number | null
 }
 
@@ -111,6 +113,10 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
     const variable = variables[id]!
     return 'countOf' in variable ? undefined : variable.setting
   }
+  /** Whether what the operator sets it to counts from the next trial on. */
+  const isLater = (id: Id) => settingOf(id)?.applies === 'nextTrial'
+  /** What the operator has set it to last, and the task may not have yet. */
+  const standing = (id: Id) => (has(now.waits, id) ? now.waits[id] : now.variables[id])
   const firstOf = (id: Id): Scalar => {
     const variable = variables[id]!
     return 'countOf' in variable ? 0 : variable.initial
@@ -119,7 +125,7 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
     world: initialWorld, state: null,
     variables: Object.fromEntries(Object.keys(variables).map(id => [id, firstOf(id)])),
     started: 0, params: {}, factors: {}, open: null, finished: [], forgotten: {}, timers: [], passage: null, cut: null,
-    display: 'on', frozen: false, operator: { display: 'on', frozen: false }, first: null,
+    display: 'on', frozen: false, operator: { display: 'on', frozen: false }, waits: {}, first: null,
   }
   /** What was the case when the trial that is open, or was the last one, began. */
   let boundary: Situation | null = null
@@ -242,9 +248,9 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
         say({ type: 'timer', edge: 'cancel', timer: timer.cancel, running })
         return
       }
-      const seconds = valueOf(timer.duration)
-      if (typeof seconds !== 'number' || seconds < 0) throw new Stop('timer')
-      const due = Math.min(time + microseconds(seconds), Number.MAX_SAFE_INTEGER)
+      const isMs = 'durationMs' in timer, length = valueOf(isMs ? timer.durationMs : timer.duration)
+      if (typeof length !== 'number' || length < 0) throw new Stop('timer')
+      const due = Math.min(time + microseconds(isMs ? length / 1000 : length), Number.MAX_SAFE_INTEGER)
       const others = now.timers.filter(({ id }) => id !== timer.start)
       now.timers = [...others, { id: timer.start, due, sample, by: who }]
       say({ type: 'timer', edge: 'start', timer: timer.start, due_us: due })
@@ -261,7 +267,7 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
           given[id] = valueOf(value)
           continue
         }
-        const more = valueOf(value.add), old = now.variables[id]
+        const more = valueOf(value.add), old = whose === 'operator' ? standing(id) : now.variables[id]
         if (counting.includes(id)) throw new Stop('value')
         if (typeof more !== 'number' || typeof old !== 'number' || !Number.isFinite(old + more)) {
           throw new Stop('sum')
@@ -269,6 +275,17 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
         given[id] = old + more
       }
       for (const [id, value] of Object.entries(given)) if (!isAllowed(id, value)) throw new Stop('value')
+      const later: Values = {}
+      for (const id of Object.keys(given)) {
+        if (whose !== 'operator' || !isLater(id)) continue
+        later[id] = now.waits[id] = given[id]!
+        if (boundary) boundary.waits[id] = given[id]!
+        // Taken back
+        if (later[id] === now.variables[id]) delete now.waits[id]
+        delete given[id]
+      }
+      if (Object.keys(later).length) say({ type: 'action', action: { set: later }, waits: true })
+      if (!Object.keys(given).length) return
       Object.assign(now.variables, given)
       // The only thing that can be set of a count is that it begins anew
       for (const id of counting) if (has(given, id)) now.forgotten[id] = now.finished.length
@@ -330,6 +347,8 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
     for (const [id, variable] of Object.entries(variables)) {
       if ('initial' in variable && variable.resetEachTrial) now.variables[id] = variable.initial
     }
+    Object.assign(now.variables, now.waits)
+    now.waits = {}
     const { started: trial, params, factors, world } = now
     now.open = { trial, block: row?.block ?? null, params, factors, world, sample }
     const { block } = now.open
@@ -557,7 +576,7 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
     if ('timer' in action) {
       const { timer } = action
       if (!timerNames().includes('start' in timer ? timer.start : timer.cancel)) found.push('no timer')
-      if ('start' in timer) wants(timer.duration, number(n => n >= 0), 'timer')
+      if ('start' in timer) wants('durationMs' in timer ? timer.durationMs : timer.duration, number(n => n >= 0), 'timer')
       else if (isNow && !now.timers.some(({ id }) => id === timer.cancel)) found.push('idle timer')
     }
     if ('trial' in action && action.trial !== 'start' && isNow && !now.open) found.push('no trial')
@@ -578,7 +597,7 @@ export function createReference({ task, worlds, initialWorld, plan, around, resu
         const variable = has(variables, id) ? variables[id]! : null
         if (!variable) found.push('no variable')
         const more = typeof given === 'object' && 'add' in given ? given.add : null
-        const old = now.variables[id], value = read(more ?? given as Operand)
+        const old = standing(id), value = read(more ?? given as Operand)
         if (variable && 'countOf' in variable) {
           if (given !== 0) found.push('value')
           continue

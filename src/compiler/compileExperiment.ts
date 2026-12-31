@@ -22,10 +22,13 @@
 // counted (test/frontend/compiler/compileExperiment.test.ts).
 import { hasErrors, pointer, pointerKeys, sortDiagnostics } from '../experiment/diagnostics.ts'
 import type { Diagnostic } from '../experiment/diagnostics.ts'
+import { axisOf, isUpper, movedSides } from '../experiment/edges.ts'
 import { breaksTheForm, validateExperiment } from '../experiment/index.ts'
 import type {
-  ExperimentFile, Id, LengthUnit, Light, Material, SceneNode, ShapeNode, Texture, Vec2, Vec3, WallNode, World,
+  ExperimentFile, Id, LengthUnit, Light, Material, SceneNode, ShapeNode, Texture, Vec2, Vec3, WallNode, World, Zone,
 } from '../experiment/types.ts'
+import { movedZone, ZONE_AXES } from '../motion/manifest.ts'
+import type { ZoneEdges } from '../motion/manifest.ts'
 import { hashJson } from './hash.ts'
 import { COMPILED_FORMAT, COMPILED_VERSION, sceneOf } from './ir.ts'
 import type {
@@ -75,6 +78,7 @@ export const DEFAULTS = Object.freeze({
   metalness: 0,
   wallThickness: 1,
   wallBase: 0,
+  edgeTimes: 1,
 } as const)
 
 /** Parts of the file without which its world can still be read. */
@@ -109,7 +113,13 @@ function compileParts(
   // none of them, the validator says so
   const ids = Object.keys(file.worlds).sort((a, b) => (a < b ? -1 : 1))
   const initialWorld = Object.hasOwn(file.worlds, file.initialWorld) ? file.initialWorld : ids[0]!
-  const parts = new Map(ids.map(id => [id, keptWorld(id, file.worlds[id]!, file.units.length, options, report)]))
+  /** What a variable starts as in this session, for the sides of zones that follow one. */
+  const startOf = (variable: Id): unknown => {
+    const chosen = options.variables ?? {}, inFile = broken.has('task') ? {} : file.task?.variables ?? {}
+    if (Object.hasOwn(chosen, variable)) return chosen[variable]
+    return Object.hasOwn(inFile, variable) && 'initial' in inFile[variable]! ? inFile[variable].initial : undefined
+  }
+  const parts = new Map(ids.map(id => [id, keptWorld(id, file.worlds[id]!, file.units.length, { ...options, startOf }, report)]))
 
   let task: CompiledExperiment['task'] = null
   if (file.task !== undefined && !broken.has('task')) {
@@ -163,10 +173,14 @@ function compileParts(
 const taskWorlds = ({ worlds }: ExperimentFile) =>
   Object.fromEntries(Object.entries(worlds).map(([id, { taskParams = {} }]) => [id, { taskParams }]))
 
+/** What a world is compiled with. */
+type WorldOptions = CompileOptions & { startOf(variable: Id): unknown }
+
 /** A world as it was compiled before, if the cache has it, else compiled now. */
-function keptWorld(id: Id, source: World, unit: LengthUnit, options: CompileOptions, report: Report): WorldParts {
+function keptWorld(id: Id, source: World, unit: LengthUnit, options: WorldOptions, report: Report): WorldParts {
   interface Kept { key: string, parts: WorldParts, reports: Array<Parameters<Report>> }
-  const key = `${id} ${unit} ${options.rapierVersion}`
+  const starts = Object.values(source.zones ?? {}).flatMap(movedSides).map(([, { var: variable }]) => options.startOf(variable))
+  const key = `${id} ${unit} ${options.rapierVersion}${starts.map(start => ` ${start}`).join('')}`
   const known = options.cache?.get(source) as Kept | undefined
   if (known?.key === key) {
     for (const [diagnostic, value] of known.reports) report(diagnostic, value)
@@ -265,9 +279,9 @@ interface WorldParts {
 
 /** Compiles a world and its colliders. What cannot collide is drawn without one; the others keep theirs. */
 function buildWorld(
-  id: Id, source: World, unit: LengthUnit, options: CompileOptions, report: Report,
+  id: Id, source: World, unit: LengthUnit, options: WorldOptions, report: Report,
 ): WorldParts {
-  const context = createContext(unit, report)
+  const context = createContext(unit, report, options.startOf)
   const world = compileWorld(id, source, context)
   const { parts, refused } = partitionScene(world)
   for (const refusal of refused) {
@@ -296,6 +310,7 @@ interface Origin {
 /** What the parts of a world are compiled with, and what they leave behind. */
 interface Context {
   unit: LengthUnit
+  startOf: WorldOptions['startOf']
   read: ReturnType<typeof lengthReader>
   report: Report
   /** Compiles one part, or reports the length that cannot be used and gives null: it is left out. */
@@ -308,9 +323,10 @@ interface Context {
   unbuilt: Set<Id>
 }
 
-function createContext(unit: LengthUnit, report: Report): Context {
+function createContext(unit: LengthUnit, report: Report, startOf: Context['startOf']): Context {
   return {
     unit,
+    startOf,
     read: lengthReader(unit),
     report,
     part(what, compile) {
@@ -399,11 +415,28 @@ function compileWorld(id: Id, source: World, context: Context): CompiledWorld {
     spawns: collect('spawn', source.spawns, (spawn, at): CompiledSpawn => ({
       position: read.length3(spawn.position, `${at}/position`), yaw: radians(spawn.heading ?? 0),
     })),
-    zones: collect('zone', source.zones, (zone, at): CompiledZone => ({
-      position: read.length3(zone.position, `${at}/position`), size: read.size3(zone.size, `${at}/size`),
-      rotation: quaternionOf(yawRotation(zone.yaw ?? 0)),
-    })),
+    zones: collect('zone', source.zones, (zone, at) => compileZone(zone, at, context)),
   }
+}
+
+function compileZone(zone: Zone, at: string, { read, unit, startOf }: Context): CompiledZone {
+  const position = read.length3(zone.position, `${at}/position`), size = read.size3(zone.size, `${at}/size`)
+  const compiled = { position, size, rotation: quaternionOf(yawRotation(zone.yaw ?? 0)) }
+  const moved = movedSides(zone)
+  // One of which the validator says that it cannot move stays where the file has it
+  if (!moved.length || zone.yaw || moved.some(([, place]) => typeof startOf(place.var) !== 'number')) return compiled
+  const edges: ZoneEdges = {}
+  for (const [side, { var: variable, times = DEFAULTS.edgeTimes }] of moved) {
+    const axis = axisOf(side), half = size[axis] / 2
+    // Without the digits that the halving of decimal numbers adds
+    const still = (place: number) => Number(place.toPrecision(12))
+    const sides = edges[ZONE_AXES[axis]] ??= [still(position[axis] - half), still(position[axis] + half)]
+    sides[isUpper(side) ? 1 : 0] = { var: variable, times: read.length(times, `${at}/edges/${side}/times`) }
+  }
+  const box = movedZone(edges, variable => startOf(variable) as number)
+  if (!box.every(({ middle, extent }) => isUsable(middle) && isUsable(extent) && isSize(extent))) return compiled
+  for (const { axis, middle, extent } of box) [position[axis], size[axis]] = [middle, extent]
+  return { ...compiled, edges }
 }
 
 function compileFog(

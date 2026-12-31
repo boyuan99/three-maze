@@ -146,7 +146,7 @@ describe('the engine and the reference with an operator', () => {
         if (record.source !== 'operator') continue
         const { type } = record
         if (type === 'world' && record.edge === 'switch' && !record.spawn) meet('in place')
-        if (type === 'action') meet(Object.keys(record.action)[0]!)
+        if (type === 'action') meet(record.waits ? 'waits' : Object.keys(record.action)[0]!)
         else if (type === 'event') meet(record.cause ?? record.event.replace(/:.*/, ''))
         else meet('edge' in record ? `${type} ${record.edge}` : type)
       }
@@ -157,12 +157,12 @@ describe('the engine and the reference with an operator', () => {
       'done', 'never', 'reward', 'teleport', 'freeze', 'display', 'set', 'endSession', 'timer start',
       'timer cancel', 'trial start', 'trial end', 'world switch', 'in place', 'world_switch', 'timer', 'world', 'end',
       'ended', 'not begun', 'no variable', 'no world', 'no spawn', 'no timer', 'no trial', 'last trial', 'idle timer',
-      'no value', 'value', 'sum', 'trials', 'press', 'no button', 'limits',
+      'no value', 'value', 'sum', 'trials', 'press', 'no button', 'limits', 'waits',
     ]) expect([what, (met.get(what) ?? 0) > 5]).toEqual([what, true])
   })
 
   it('go on alike from a snapshot, with what the operator holds and has set the settings to', async () => {
-    let held = 0, kept = 0
+    let held = 0, kept = 0, waiting = 0
     for (const session of sessions(120_000, 450, 120)) {
       const { one, stream, about, random } = session
       const { task } = compileTask(one.task, { worlds: one.worlds, initialWorld: one.initialWorld })
@@ -175,6 +175,7 @@ describe('the engine and the reference with an operator', () => {
         await answersOf(session)
         const snapshot = JSON.parse(JSON.stringify(pair.engine.snapshot())) as TaskSnapshot
         if (snapshot.operator) held++
+        if (snapshot.waits) waiting++
         // What they set in the trial that is open; at its start the variable was another number
         const [start] = pair.log.filter(({ type }) => type === 'trial').slice(-1)
         if (snapshot.enter && start && 'variables' in start && start.variables.n !== snapshot.variables.n) kept++
@@ -183,6 +184,7 @@ describe('the engine and the reference with an operator', () => {
     }
     expect(held).toBeGreaterThan(200)
     expect(kept).toBeGreaterThan(8)
+    expect(waiting).toBeGreaterThan(20)
   })
 
   it('give the same log when a session is run again from its samples and its log', async () => {

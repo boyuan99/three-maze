@@ -6,8 +6,11 @@ import {
   FORMER_ACTION_NAMES, FORMER_EVENT_NAMES,
 } from './vocabulary.generated.ts'
 
-/** Letter case and separators do not tell names apart when guessing: left_wall is leftWall. */
-const folded = (name: string): string => name.toLowerCase().replace(/[\s_-]+/g, '')
+/**
+ * Letter case and separators do not tell names apart when guessing: left_wall is leftWall. But what begins with one
+ * keeps it: of the sides -x and +x of a zone, "x" says neither.
+ */
+const folded = (name: string): string => name.toLowerCase().replace(/(?<=.)[\s_-]+/g, '')
 const sorted = (name: string): string => [...name].sort().join('')
 
 /** Letters to insert, leave out, replace or swap with their neighbour to turn one text into another. */
@@ -92,6 +95,7 @@ const KEY_WORDS: Record<string, readonly string[]> = {
   rotation: ['yaw', 'heading'], turn: ['yaw', 'heading'], yaw: ['heading', 'rotation'],
   dimensions: ['size'], extents: ['size'], scale: ['size'],
   r: ['radius'], h: ['height'], width: ['thickness'], depth: ['thickness'],
+  sides: ['edges'], follows: ['edges', 'var'], factor: ['times'], multiply: ['times'], scaleby: ['times'],
   begin: ['from'], start: ['from', 'initial', 'initialWorld'], end: ['to', 'trial'], stop: ['to', 'cancel'],
   items: ['children'], members: ['children'], nodes: ['children', 'objects'], objects: ['children'],
   body: ['collider'], collide: ['collider'], collision: ['collider'], solid: ['collider'],
@@ -119,6 +123,7 @@ const KEY_WORDS: Record<string, readonly string[]> = {
   and: ['all'], or: ['any'], equals: ['eq'], is: ['eq'], variable: ['var'], parameter: ['param'],
   count: ['trials', 'countOf'], trials: ['maxTrials', 'inLast'], parameters: ['params'],
   low: ['min'], lowest: ['min'], high: ['max'], highest: ['max'], press: ['do'], onpress: ['do'],
+  takeseffect: ['applies'], effective: ['applies'], from: ['applies'],
   operatorsetting: ['setting'], operatoractions: ['buttons'],
   random: ['choice'], range: ['uniform'], shuffle: ['balancedShuffle'], balanced: ['balancedShuffle'],
   maxrepeats: ['maxRun'], maxconsecutive: ['maxRun'], maxinarow: ['maxRun'], inarow: ['maxRun'],

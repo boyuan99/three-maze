@@ -10,8 +10,9 @@ import { isRecord } from './mend.ts'
 import { isCodeTask, reservedDiagnostic, RESERVED_EVENTS } from './reserved.ts'
 import { problem } from './report.ts'
 import { closest, meantCategory } from './suggest.ts'
-import { COMPARISONS } from './types.ts'
-import type { Comparison, Id, Scalar } from './types.ts'
+import type { LengthKey } from './timers.ts'
+import { COMPARISONS, ZONE_EDGES } from './types.ts'
+import type { Comparison, Id, Scalar, ZoneEdge } from './types.ts'
 import { listed, placeOf, quoted } from './words.ts'
 import { PHASE1_EVENT_CATEGORIES, RESERVED_EVENT_CATEGORIES } from './vocabulary.generated.ts'
 
@@ -171,7 +172,8 @@ export interface TaskContent {
   guardContents: Map<Id, GuardContent>
   comparisons: Compared[]
   assignments: Assigned[]
-  durations: Operand[]
+  /** How long each timer runs, with the file's key for it. */
+  durations: Array<{ key: LengthKey, value: Operand }>
   /** How much each reward gives, with the unit of the file's key. */
   amounts: Array<{ unit: 'durationMs' | 'volumeUl', value: Operand }>
   switches: Switch[]
@@ -188,6 +190,16 @@ export interface WorldValue {
   source: Source
 }
 
+/** A side of a zone that stands where a setting says. */
+export interface MovedEdge {
+  side: ZoneEdge
+  /** Pointers of the side in the file and of its zone, and the zone's name. */
+  at: string
+  zoneAt: string
+  zone: Id
+  variable: Name
+}
+
 export interface Content {
   worlds: WorldContent[]
   /** The worlds by their ids; used by `initialWorld` and by the switches that name one. */
@@ -200,6 +212,8 @@ export interface Content {
    */
   spawns: Names
   zones: Names
+  /** The sides of zones that follow a variable of the task. */
+  edges: MovedEdge[]
   task: TaskContent | null
   /** Pointers of all events, and what is wrong with their names. */
   events: string[]
@@ -248,13 +262,26 @@ export function readContent(file: unknown): Content {
     worldValues: [],
     spawns: together('spawn point', 'spawn points', world => world.spawns),
     zones: together('zone', 'zones', world => world.zones),
+    edges: worlds.flatMap(({ zones }) => zones.defined.flatMap(zone => readEdges(zone, valueAt(file, zone.at)))),
     task: null,
     events: [],
     diagnostics: [],
     unclear: false,
   }
-  if (isRecord(task) && !isCodeTask(task)) content.task = readTask(file, task, content)
+  if (isRecord(task) && !isCodeTask(task)) {
+    content.task = readTask(file, task, content)
+    content.task.variables.used.push(...content.edges.map(({ variable }) => variable))
+  }
   return content
+}
+
+function readEdges({ name: zone, at: zoneAt }: Name, value: unknown): MovedEdge[] {
+  const edges = isRecord(value) && isRecord(value.edges) ? value.edges : {}
+  return ZONE_EDGES.flatMap((side): MovedEdge[] => {
+    const edge = edges[side], at = `${zoneAt}/edges/${side}`
+    return isRecord(edge) && typeof edge.var === 'string'
+      ? [{ side, at, zoneAt, zone, variable: valueName(`${at}/var`, edge.var) }] : []
+  })
 }
 
 function readWorld(id: string, value: unknown): WorldContent {
@@ -405,8 +432,10 @@ function readTask(file: unknown, task: Dictionary, content: Content): TaskConten
       if (isRecord(timer)) {
         note(result.timers.defined, 'timer/start', timer.start)
         note(result.cancelled, 'timer/cancel', timer.cancel)
-        const duration = reads(timer.duration, `${here}/timer/duration`)
-        if (duration) result.durations.push(duration)
+        for (const key of ['duration', 'durationMs'] as const) {
+          const value = reads(timer[key], `${here}/timer/${key}`)
+          if (value) result.durations.push({ key, value })
+        }
       }
       for (const unit of isRecord(reward) ? ['durationMs', 'volumeUl'] as const : []) {
         const value = reads((reward as Dictionary)[unit], `${here}/reward/${unit}`)

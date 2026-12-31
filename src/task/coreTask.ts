@@ -20,6 +20,10 @@
 //
 // An operator has the same done with perform(), between two samples (./engine.ts, An operator).
 //
+// Where the side of a zone follows a setting, it moves in every world as the variable changes: at once, or as a trial
+// starts (./engine.ts, valuesChanged()). The agent is asked about at the next sample, so that a line which has come over
+// it is crossed there by an ordinary `enter`.
+//
 // All of them, and `display`, are stamped with the triggering sample (ADR-0002 Validation 6: applied
 // seq = triggering seq). What leaves the motion side goes to callbacks: render-state changes, in the
 // form the render host takes them, and rewards.
@@ -34,7 +38,7 @@
 // not told; without that the core reports them at the first sample as entered by moving (decision
 // log, default 47).
 import type { CompiledSpawn, CompiledTask } from '../compiler/ir.ts'
-import type { Id } from '../experiment/types.ts'
+import type { Id, Scalar } from '../experiment/types.ts'
 import { createMotionCore } from '../motion/core.ts'
 import type {
   DeviceSample, MotionCore, MotionCoreOptions, Mover, Stamp, TeleportCommand, TeleportEvent, ZoneChange,
@@ -177,6 +181,11 @@ export function createCoreTask(options: CoreTaskOptions): CoreTask {
   /** The stamp of the sample in progress, if the light is to go on at it. */
   let lit: Stamp | null = null
 
+  /** The sides of zones that follow a variable, in every world: the agent may come to it later. */
+  function moveZones(variables: Readonly<Record<Id, Scalar>>): void {
+    for (const { zones } of Object.values(worlds)) zones?.follow?.(variables)
+  }
+
   /** Tells the render host, which is not to show a world or a place that the task has left at the same sample. */
   function tellHost(): void {
     if (shown) options.renderState?.(shown)
@@ -241,12 +250,15 @@ export function createCoreTask(options: CoreTaskOptions): CoreTask {
       if (mode === 'blank') options.renderState?.({ ...stamp, display: mode })
     },
     reward: (amount, stamp, trial) => options.reward?.(amount, stamp, trial),
+    valuesChanged: moveZones,
     endSession(reason, stamp) {
       tellHost()
       options.endSession?.(reason, stamp)
     },
   }
   const engine = createTaskEngine(task, host, options.resume, place.world)
+  // The worlds are built with what the session began with
+  if (options.resume) moveZones(engine.variables)
 
   return {
     engine,

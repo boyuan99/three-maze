@@ -38,8 +38,11 @@ export function newerUses(file: unknown): NewerUse[] {
   const worlds = Object.entries(isRecord(file) && isRecord(file.worlds) ? file.worlds : {})
   if (worlds.length > 1) use('several worlds', `/worlds/${pointerToken(worlds[1]![0])}`)
   for (const [id, world] of worlds) {
-    if (isRecord(world) && Object.hasOwn(world, 'taskParams')) {
-      use('"taskParams" in a world', `/worlds/${pointerToken(id)}/taskParams`)
+    if (!isRecord(world)) continue
+    const at = `/worlds/${pointerToken(id)}`
+    if (Object.hasOwn(world, 'taskParams')) use('"taskParams" in a world', `${at}/taskParams`)
+    for (const [zone, value] of Object.entries(isRecord(world.zones) ? world.zones : {})) {
+      if (isRecord(value) && Object.hasOwn(value, 'edges')) use('"edges" in a zone', `${at}/zones/${pointerToken(zone)}/edges`)
     }
   }
   const task = isRecord(file) && isRecord(file.task) ? file.task : {}
@@ -63,6 +66,9 @@ export function newerUses(file: unknown): NewerUse[] {
   for (const { action, at } of actions) {
     for (const [name, value] of Object.entries(action)) {
       if (isNewer(sinceOf(ACTIONS, name))) use(`the action "${name}"`, `${at}/${name}`)
+      if (name === 'timer' && isRecord(value) && Object.hasOwn(value, 'durationMs')) {
+        use('"durationMs" in a timer', `${at}/timer/durationMs`)
+      }
       const entries = isRecord(value) && (name === 'reward' || name === 'set') ? Object.entries(value) : []
       for (const [key, entry] of entries) {
         if (!isRecord(entry)) continue

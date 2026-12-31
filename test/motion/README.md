@@ -25,8 +25,8 @@ its manifest and its hash (`src/compiler/physics/`, MOT-08) in `test/frontend/co
 
 - `reference/`: the **vendored reference implementation**, test code that is never shipped. It is
   the inclined-face study's mover and test scripts, copied on 2026-10-09 from the design-review
-  workspace, now kept in the separate three-maze-notes repository (`proto/verify/inclined/`). The
-  workspace has since moved there unchanged: every source, and every archived output below, still
+  workspace, which is not published with three-maze (`proto/verify/inclined/` there). Nothing has
+  changed there since: every source, and every archived output below, still
   has the SHA-256 recorded here. Each file starts with a provenance header: source path, SHA-256,
   what it is, and what was changed.
 - `reference/archive/`: outputs the study archived, copied unchanged. The tests reproduce them.
@@ -399,7 +399,7 @@ TypeScript mover runs in, through the motion core.
     are `validation.inclined-rotating`'s, in the study's worlds.
   - Upright cylinders, which Validation 5 does not have (`validation/round.ts`). Rapier 0.14.0's
     sweeps miss an upright cylinder near head-on: the proxy study's head-on stress
-    (three-maze-notes `proto/verify/inclined/proxy/headon_pillar.mjs`, `out/headon_pillar_out.txt`)
+    (`proxy/headon_pillar.mjs` of the inclined-face study, `out/headon_pillar_out.txt`)
     ran pillars 10 high of radius 0.5, 3 and 10 as Rapier cylinders from 2,505 starts each, and
     its mover, which has no recovery, reverted in 4, 8 and 20 runs. Its starts (20 samples at
     141 units/s and 250 samples/s from 2 units outside contact; the four world axes with lateral

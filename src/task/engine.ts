@@ -27,7 +27,7 @@
 // trial before it itself and given no reward since the last step. A chain in which it pays for a trial that
 // began there passes nothing over: it goes from trial to trial without the animal.
 //
-// Timers. A timer started for d seconds at a sample with device time t is due at t + d and fires at
+// Timers. A timer started for d seconds, or so many ms, at a sample with device time t is due at t + d and fires at
 // the first later sample whose device time is at least that, so never at the sample that started it
 // and, after a gap in the stream, late. It belongs to the task, not to a state: it runs until it
 // fires or is cancelled. Starting a running timer starts it anew; cancelling one that is not
@@ -121,6 +121,11 @@
 // the action or read. The limits are for the operator: the task itself may go beyond them. What the operator
 // has set a setting to outlives a trial that is lost, as their freeze does; every other variable is then again
 // what it was when that trial began.
+//   One that applies from the next trial on keeps its value until that starts, whoever starts it, and the record of
+// the action says so with `waits`. The start of the trial is the moment at which the variable changes: its record has
+// all variables as they are by then. Until then the operator can change it again, or take it back. The task
+// itself, and a button, change it at once, as they do any other variable.
+//   What follows a setting without the task, such as the side of a zone, the host is told of (valuesChanged()).
 //
 // A button. The operator can also press one of the experiment's `buttons`, with {press: <id>}. Its actions
 // were written with the task, so they are done as those of the entry of a state are, in whatever state the
@@ -137,6 +142,8 @@
 // that was meant.
 import { COMPARE } from '../experiment/compare.ts'
 import { beyondLimits } from '../experiment/limits.ts'
+import { lengthOf, TIMER_UNITS } from '../experiment/timers.ts'
+import type { LengthKey } from '../experiment/timers.ts'
 import { COMPARISONS } from '../experiment/types.ts'
 import type { Action, GuardRef, Id, NumberOperand, Operand, Scalar } from '../experiment/types.ts'
 import type {
@@ -204,9 +211,10 @@ type Happening =
   }
   /**
    * An action was carried out. trial, for a reward only: the trial it belongs to, the open one or,
-   * between two trials, the one that ended last (docs/data-format-v1.md, trials.tsv).
+   * between two trials, the one that ended last (docs/data-format-v1.md, trials.tsv). waits, for settings that an
+   * operator has set: the variables get these values with the start of the next trial.
    */
-  | { type: 'action', action: DoneAction, trial?: number | null }
+  | { type: 'action', action: DoneAction, trial?: number | null, waits?: true }
   | { type: 'timer', edge: 'start', timer: Id, due_us: number }
   /** running: false for a timer that was not running; nothing changed then. */
   | { type: 'timer', edge: 'cancel', timer: Id, running: boolean }
@@ -316,6 +324,8 @@ export interface TaskHost {
   display(mode: DisplayState, stamp: Stamp): void
   /** Asks for one reward; trial is the trial it belongs to, null before the first. */
   reward(amount: RewardAmount, stamp: Stamp, trial: number | null): void
+  /** What an operator has set counts from now on. The variables are all of them, for whatever follows one. */
+  valuesChanged?(variables: Readonly<Values>): void
   /** The task has ended, after its last record. Not called when the host itself called stop(). */
   endSession(reason: EndReason, stamp: Stamp): void
 }
@@ -393,6 +403,8 @@ export interface TaskSnapshot {
   variables: Values
   /** The trials that each variable looks back on that counts over the last ones. Absent: there is none. */
   counts?: Record<Id, Counted>
+  /** What an operator has set settings to that count from the next trial on. Absent: nothing waits. */
+  waits?: Values
   timers: RunningTimer[]
   /**
    * The world the agent is in; a host that resumes puts it there. Without it: the one a session starts
@@ -471,6 +483,8 @@ export interface TaskEngine {
   readonly variables: Values
   /** The trials that those of them look back on that count over the last ones. */
   readonly counts: Readonly<Record<Id, Counted>>
+  /** What an operator has set settings to that count from the next trial on, a copy. */
+  readonly waits: Values
   readonly trial: OpenTrial | null
   /** The running timers, by due time, then by id. */
   readonly timers: readonly RunningTimer[]
@@ -559,6 +573,7 @@ export function createTaskEngine(
   const guards = new Map<Id, (() => boolean) | null>()
 
   const variables = new Map<Id, Scalar>()
+  const waits = new Map<Id, Scalar>(Object.entries(resume?.waits ?? {}))
   const counts = new Map<Id, Counted>()
   for (const [id, { initial, count }] of Object.entries(task.variables)) {
     if (count) look(id, own(resume?.counts ?? {}, id) ?? [])
@@ -715,8 +730,8 @@ export function createTaskEngine(
         const id = timer.cancel
         return () => log({ type: 'timer', edge: 'cancel', timer: id, running: timers.delete(id) })
       }
-      const duration = reader(timer.duration)
-      return () => startTimer(timer.start, duration())
+      const { key, value } = lengthOf(timer), length = reader(value)
+      return () => startTimer(timer.start, key, length())
     }
     if ('trial' in source) {
       const { trial } = source
@@ -773,9 +788,8 @@ export function createTaskEngine(
   /** The host has moved the agent: a new epoch, and zones left and entered that are only logged. */
   function moved({ epoch, changes }: TeleportResult, cause: CrossingCause): void {
     at.epoch = epoch
-    const isTheirs = actor !== undefined && pressed === null
     for (const { zone, edge } of changes) {
-      crossings.push({ zone, edge, cause, epoch, ...by(actor), isTold: isTheirs && edge === 'exit' })
+      crossings.push({ zone, edge, cause, epoch, ...by(actor), isTold: isByHand() && edge === 'exit' })
     }
   }
 
@@ -821,9 +835,12 @@ export function createTaskEngine(
     host.reward(amount(), stamp(), trial)
   }
 
+  /** The action in progress is an operator's own, and not one of a button. */
+  const isByHand = () => actor !== undefined && pressed === null
+
   /** What whoever acts asks for, and what the other one does. */
   const sides = (): [mine: Asked, other: Asked] =>
-    (actor && pressed === null ? [asked[actor], asked.task] : [asked.task, asked.operator])
+    (isByHand() ? [asked[actor!], asked.task] : [asked.task, asked.operator])
 
   function setFrozen(value: boolean): void {
     const [mine, other] = sides()
@@ -840,17 +857,20 @@ export function createTaskEngine(
     if (other.display === 'on') host.display(mode, stamp())
   }
 
-  function startTimer(timer: Id, duration: Scalar): void {
-    if (!isDuration(duration)) throw new TaskFault(noDuration(timer, duration))
-    const due_us = after(duration)
+  function startTimer(timer: Id, key: LengthKey, length: Scalar): void {
+    if (!isDuration(length)) throw new TaskFault(noDuration(timer, key, length))
+    const due_us = after(length * TIMER_UNITS[key].seconds)
     timers.set(timer, { timer, due_us, since: samples, ...by(actor) })
     log({ type: 'timer', edge: 'start', timer, due_us })
   }
 
-  /** What a variable has with a number added to it. */
-  function sum(id: Id, addend: Scalar): number {
+  /** What an operator sets this variable to counts from the next trial on. */
+  const isForNext = (id: Id) => task.variables[id].setting?.applies === 'nextTrial'
+
+  /** What a variable has with a number added to it: for an operator, to the one that waits. */
+  function sum(id: Id, addend: Scalar, isTheirs = isByHand()): number {
     if (counts.has(id)) throw new TaskFault(cannotAdd(id))
-    const value = variables.get(id)
+    const value = isTheirs && waits.has(id) ? waits.get(id) : variables.get(id)
     if (typeof value !== 'number' || typeof addend !== 'number' || !Number.isFinite(value + addend)) {
       throw new TaskFault(`${shown(addend)} cannot be added to the variable "${id}", which is ${shown(value)}: `
         + 'only numbers can.')
@@ -864,13 +884,33 @@ export function createTaskEngine(
       const variable = task.variables[id]
       if (!canHold(variable, value)) throw new TaskFault(cannotHold(id, variable, value))
     }
-    for (const [id, value] of pairs) {
+    const later = isByHand() ? pairs.filter(([id]) => isForNext(id)) : []
+    const now = pairs.filter((pair) => !later.includes(pair))
+    if (later.length) {
+      for (const [id, value] of later) {
+        if (value === variables.get(id)) waits.delete(id)
+        else waits.set(id, value)
+        boundary.waits = { ...boundary.waits, [id]: value }
+      }
+      log({ type: 'action', action: { set: Object.fromEntries(later) }, waits: true })
+    }
+    if (!now.length) return
+    for (const [id, value] of now) {
       if (counts.has(id)) look(id, [])
       else variables.set(id, value)
       // What an operator has chosen is not lost with a trial
-      if (actor && pressed === null && task.variables[id].setting) boundary.variables[id] = value
+      if (isByHand() && task.variables[id].setting) boundary.variables[id] = value
     }
-    log({ type: 'action', action: { set: Object.fromEntries(pairs) } })
+    log({ type: 'action', action: { set: Object.fromEntries(now) } })
+    if (isByHand()) host.valuesChanged?.(Object.fromEntries(variables))
+  }
+
+  /** What an operator has set for the trial that starts now. */
+  function takeWaiting(): void {
+    if (!waits.size) return
+    for (const [id, value] of waits) variables.set(id, value)
+    waits.clear()
+    host.valuesChanged?.(Object.fromEntries(variables))
   }
 
   function startTrial(): void {
@@ -888,6 +928,7 @@ export function createTaskEngine(
     for (const [id, { initial, resetEachTrial }] of Object.entries(task.variables)) {
       if (resetEachTrial) variables.set(id, initial)
     }
+    takeWaiting()
     open = { trial: started, block, world, params: { ...params }, factors: { ...factors }, start: stamp() }
     log({
       type: 'trial', edge: 'start', trial: started, block, world, params: { ...params },
@@ -1144,7 +1185,7 @@ export function createTaskEngine(
     }
     if ('set' in action) {
       const whys = Object.entries(action.set).map(([id, value]) => beyondLimits(task.variables[id],
-        typeof value === 'object' && 'add' in value ? sum(id, reader(value.add)()) : reader(value)()))
+        typeof value === 'object' && 'add' in value ? sum(id, reader(value.add)(), true) : reader(value)()))
       return whys.find((why) => why !== null) ?? null
     }
     if (!('timer' in action) || !('cancel' in action.timer)) return null
@@ -1292,6 +1333,7 @@ export function createTaskEngine(
       factors: { ...values.factors },
       variables: Object.fromEntries(variables),
       ...(counts.size ? { counts: Object.fromEntries(counts) } : {}),
+      ...(waits.size ? { waits: Object.fromEntries(waits) } : {}),
       timers: runningTimers(),
       world,
       transition: runningTransition(),
@@ -1328,6 +1370,7 @@ export function createTaskEngine(
     get transition() { return runningTransition() },
     get variables() { return Object.fromEntries(variables) },
     get counts() { return Object.fromEntries(counts) },
+    get waits() { return Object.fromEntries(waits) },
     get trial() { return open },
     get timers() { return runningTimers() },
     get trials() { return finished },

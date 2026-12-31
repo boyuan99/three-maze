@@ -16,13 +16,14 @@
 import { pointer } from '../experiment/diagnostics.ts'
 import type { Diagnostic } from '../experiment/diagnostics.ts'
 import { beyondLimits } from '../experiment/limits.ts'
+import { lengthOf, TIMER_UNITS } from '../experiment/timers.ts'
 import type {
-  Action, GuardRef, Id, Operand, Scalar, State, Task, Transition, Variable,
+  Action, GuardRef, Id, Operand, Scalar, Setting, State, Task, Transition, Variable,
 } from '../experiment/types.ts'
 import { canonicalJson } from './hash.ts'
 import type {
-  CompiledAction, CompiledState, CompiledTask, CompiledTransition, CompiledVariable, CompileOptions, TaskWorldFacts,
-  TrialTable,
+  CompiledAction, CompiledSetting, CompiledState, CompiledTask, CompiledTransition, CompiledVariable, CompileOptions,
+  TaskWorldFacts, TrialTable,
 } from './ir.ts'
 import { expandTrials, TrialsError } from './trials.ts'
 
@@ -127,8 +128,11 @@ function compileVariable(variable: Variable): CompiledVariable {
     return { enum: null, initial: 0, resetEachTrial: false, setting: null, count: { countOf: [countOf].flat(), inLast, among } }
   }
   const { enum: values = null, initial, resetEachTrial = false, setting } = variable
-  return { enum: values, initial, resetEachTrial, setting: setting ? { unit: '', ...setting } : null }
+  return { enum: values, initial, resetEachTrial, setting: setting ? compileSetting(setting) : null }
 }
+
+const compileSetting = ({ applies, ...setting }: Setting): CompiledSetting =>
+  ({ unit: '', ...setting, ...(applies === 'nextTrial' ? { applies } : {}) })
 
 const compileState = ({ entry, exit, on, always }: State): CompiledState => ({
   entry: (entry ?? []).map(compileAction),
@@ -213,10 +217,10 @@ function checkPlanned(task: CompiledTask, { trials }: TrialTable): Diagnostic[] 
   }
   for (const { action, at } of actionsOf(task)) {
     if ('timer' in action && 'start' in action.timer) {
-      const { start, duration } = action.timer
-      check(duration, `${at}/timer/duration`, {
+      const { start } = action.timer, { key, value: length } = lengthOf(action.timer)
+      check(length, `${at}/timer/${key}`, {
         code: 'TM306',
-        what: `The timer ${quoted(start)} needs a number of seconds, 0 or more`,
+        what: `The timer ${quoted(start)} needs a number of ${TIMER_UNITS[key].words}, 0 or more`,
         fits: (value) => typeof value === 'number' && value >= 0,
       })
     }
@@ -294,7 +298,7 @@ function plannedNames(task: CompiledTask): PlannedName[] {
     return [left, eq, ne, lt, le, gt, ge].flatMap(ofOperand)
   }
   const ofAction = (action: CompiledAction): PlannedName[] => {
-    if ('timer' in action) return 'start' in action.timer ? ofOperand(action.timer.duration) : []
+    if ('timer' in action) return 'start' in action.timer ? ofOperand(lengthOf(action.timer).value) : []
     if ('reward' in action) return Object.values(action.reward).flatMap(ofOperand)
     if ('switchWorld' in action) return ofOperand(action.switchWorld.world)
     if (!('set' in action)) return []

@@ -3,7 +3,7 @@
 // are, in every state and world in which somebody can press it.
 import { describe, expect, it } from 'vitest'
 import { formatExperiment, readExperiment, validateExperiment } from '../../../src/experiment/index.ts'
-import { changedTmaze, check, contexts, places } from './helpers.ts'
+import { changedTmaze, check, contexts, hallway, places } from './helpers.ts'
 import type { Case, Change, Json } from './helpers.ts'
 
 const REWARD = { label: 'Reward', unit: 'ms', min: 40, max: 300 }
@@ -102,6 +102,26 @@ describe('a setting', () => {
 
   it('may be set beyond its limits by the task itself', () => {
     expect(validateExperiment(offering(pressing({ set: { dropMs: 500 } })))).toEqual([])
+  })
+
+  it('may count from the next trial on, where there are trials', () => {
+    const next = ofSetting((setting) => { setting.applies = 'nextTrial' })
+    expect(validateExperiment(offering(next))).toEqual([])
+    expect(validateExperiment(offering(ofSetting((setting) => { setting.applies = 'atOnce' })))).toEqual([])
+    check(offering(ofSetting((setting) => { setting.applies = 'next' })), `TM105 ${V}/setting/applies`,
+      { meant: 'nextTrial', fix: 'repairs', says: /must be "atOnce" or "nextTrial", not "next"\.$/ })
+    const restless = (applies: Json) => hallway(({ file, task, states }) => {
+      file.version = '1.1'
+      task.variables = { restS: { initial: 2, setting: { label: 'Rest', min: 1, max: 9, ...applies } } }
+      states.rest = { entry: [{ timer: { start: 't', duration: { var: 'restS' } } }], on: { 'timer:t': [{ goto: 'rest' }] } }
+      task.stateMachine = { initial: 'rest', states: { rest: states.rest } }
+      delete task.end
+    })
+    expect(validateExperiment(restless({}))).toEqual([])
+    const { severity } = check(restless({ applies: 'nextTrial' }), 'TM306 /task/variables/restS/setting/applies', {
+      fix: 'repairs', says: /^A change of the setting "Rest" counts from the next trial on, but no action starts a trial/,
+    })
+    expect(severity).toBe('warning')
   })
 
   it('that only gives a time its length can do so from 0 on', () => {
@@ -224,6 +244,7 @@ describe('in an experiment with several worlds, a button', () => {
       delete worlds.rest
       delete task.record
       delete task.variables.lately
+      delete task.variables.goalAtCm.setting.applies // no trial starts
       task.buttons.again.do = [{ teleport: 'door' }]
     })
     expect(places(validateExperiment(file)).filter(at => !at.startsWith('TM504'))).toEqual([])

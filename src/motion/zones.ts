@@ -12,6 +12,10 @@
 // displacement can be crossed without a sample inside it; the scene check is to warn about such
 // zones (plan item MOT-10).
 //
+// The sides of a zone can follow variables of the task (./manifest.ts, ZoneEdges): follow() puts them to where the
+// new values have them, and refreshes the queries. The collider is the one that the zone always had, with another
+// size and place, so the point query is as exact as it is for a zone that never moves.
+//
 // Zones and gates (solid colliders such as invisible barriers) are switched at run time here, with
 // a query refresh and no world.step() (ADR-0001 R1). The switch takes effect for the mover's next
 // query; zone membership follows at the next sample or teleport, so a zone switched off around
@@ -22,6 +26,8 @@ import type { Collider } from '@dimforge/rapier3d-compat'
 import type { ZoneChange, ZoneSensor } from './core.ts'
 import { GROUPS } from './instantiate.ts'
 import type { ManifestEntry, QueryWorld, Rapier } from './instantiate.ts'
+import { movedZone, ZONE_AXES } from './manifest.ts'
+import type { ZoneEdges } from './manifest.ts'
 import { refreshQueries } from './rapierCompat.ts'
 
 /** Height of the zone point above the feet, on the agent's axis (ADR-0001 R1, R3). */
@@ -37,6 +43,8 @@ export interface Zones extends ZoneSensor {
    * then entries, each sorted by zone id.
    */
   update(x: number, feetY: number, z: number): ZoneChange[]
+  /** Moves the sides of zones that follow a variable. A value that would leave no box throws, and moves nothing. */
+  follow(values: Readonly<Record<string, unknown>>): void
   /** Switches every collider of a zone on or off and refreshes the scene queries. */
   setZoneEnabled(zone: string, enabled: boolean): void
   /**
@@ -51,6 +59,7 @@ export interface Zones extends ZoneSensor {
 export function createZones(R: Rapier, queryWorld: QueryWorld): Zones {
   const { world } = queryWorld
   const zoneColliders = new Map<string, Collider[]>()
+  const moving: Array<{ zone: string, edges: ZoneEdges, collider: Collider }> = []
   const fromObject = new Map<string, Array<{ collider: Collider, entry: ManifestEntry }>>()
   for (const collider of queryWorld.colliders.values()) {
     const entry = queryWorld.entries.get(collider.handle) as ManifestEntry
@@ -58,6 +67,7 @@ export function createZones(R: Rapier, queryWorld: QueryWorld): Zones {
       const list = zoneColliders.get(entry.zone) ?? []
       list.push(collider)
       zoneColliders.set(entry.zone, list)
+      if (entry.edges) moving.push({ zone: entry.zone, edges: entry.edges, collider })
     } else {
       for (const source of entry.sources) {
         const list = fromObject.get(source) ?? []
@@ -92,6 +102,32 @@ export function createZones(R: Rapier, queryWorld: QueryWorld): Zones {
     ]
   }
 
+  function follow(values: Readonly<Record<string, unknown>>): void {
+    const boxes = moving.map(({ zone, edges }) => movedZone(edges, (variable) => {
+      const value = values[variable]
+      if (typeof value === 'number') return value
+      throw new Error(`the zone '${zone}' follows the variable '${variable}', which is ${String(value)}`)
+    }))
+    boxes.forEach((box, i) => {
+      if (box.every(({ extent }) => extent > 0)) return
+      throw new Error(`the zone '${moving[i].zone}' would be no box with ${JSON.stringify(values)}`)
+    })
+    let isMoved = false
+    boxes.forEach((box, i) => {
+      const { collider } = moving[i], at = collider.translation(), half = collider.halfExtents()
+      for (const { axis, middle, extent } of box) {
+        const name = ZONE_AXES[axis]
+        // Rapier keeps numbers of 32 bits: the ones it has are the same if these are
+        isMoved ||= at[name] !== Math.fround(middle) || half[name] !== Math.fround(extent / 2)
+        at[name] = middle
+        half[name] = extent / 2
+      }
+      collider.setTranslation(at)
+      collider.setHalfExtents(half)
+    })
+    if (isMoved) refreshQueries(world)
+  }
+
   function setZoneEnabled(zone: string, enabled: boolean): void {
     const colliders = zoneColliders.get(zone)
     if (!colliders) throw new Error(`no zone '${zone}' in the manifest`)
@@ -116,6 +152,7 @@ export function createZones(R: Rapier, queryWorld: QueryWorld): Zones {
     get inside() { return inside },
     ids,
     update,
+    follow,
     setZoneEnabled,
     setGateEnabled,
   }

@@ -70,7 +70,7 @@ function said(r: TaskRecord): string {
     }
     case 'action': {
       const [[name, value]] = Object.entries(r.action)
-      return `${name} ${JSON.stringify(value)}${r.trial === undefined ? '' : ` for trial ${r.trial}`}`
+      return `${name} ${JSON.stringify(value)}${r.trial === undefined ? '' : ` for trial ${r.trial}`}${r.waits ? ' from the next trial on' : ''}`
     }
     case 'timer':
       return r.edge === 'start' ? `timer ${r.timer} due ${r.due_us / 1000}`
@@ -149,6 +149,8 @@ export interface SessionOptions extends TaskOptions {
   resume?: TaskSnapshot
   /** The world the agent is in at the start, if not the initial one. */
   startWorld?: Id
+  /** Takes the variables each time that what an operator has set begins to count. */
+  changed?: Array<Record<Id, unknown>>
 }
 
 export interface Session {
@@ -194,6 +196,7 @@ export function session(task: Task, options: SessionOptions = {}): Session {
     freeze: (frozen, stamp) => note(`freeze ${frozen}`, stamp),
     display: (state, stamp) => note(`display ${state}`, stamp),
     reward: (amount, stamp, trial) => note(`reward ${JSON.stringify(amount)} for trial ${trial}`, stamp),
+    valuesChanged: (variables) => options.changed?.push(variables),
     endSession: (reason, stamp) => note(`endSession ${reason}`, stamp),
   }
   const { seed, worlds, initialWorld } = options

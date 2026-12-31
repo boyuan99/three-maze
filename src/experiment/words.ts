@@ -7,6 +7,7 @@ import { oneLine } from './format.ts'
 import { isRecord } from './mend.ts'
 import { definitionOf, schemaAt } from './schema.ts'
 import type { SchemaNode } from './schema.ts'
+import { TIMER_UNITS } from './timers.ts'
 import { NODE_TYPES } from './types.ts'
 
 /** "floor": a name or key in a message. */
@@ -119,7 +120,6 @@ const EXPECTED: Record<string, string> = {
   '/$defs/size2': 'two numbers above 0, [across, up]',
   '/$defs/scalar': 'a text, a number, true or false',
   '/$defs/operand': 'a text, a number, true, false, or where to read one, such as {"var": "choice"}',
-  '/$defs/duration': 'a number of seconds, or where to read it, such as {"factor": "iti"}',
   '/$defs/addend': 'a number, or where to read one, such as {"factor": "bonus"}',
   '/$defs/assigned':
     'a text, a number, true, false, where to read one, such as {"var": "choice"}, or {"add": 1}',
@@ -140,7 +140,8 @@ const EXPECTED: Record<string, string> = {
   '/$defs/state/properties/on/additionalProperties': 'a list of transitions, such as [{"goto": "run"}]',
   '/$defs/state/properties/always': 'a list of transitions, such as [{"goto": "run"}]',
   '/$defs/reward': '{"durationMs": <milliseconds>} or {"volumeUl": <microlitres>}',
-  '/$defs/timer': '{"start": "<timer>", "duration": <seconds>} or {"cancel": "<timer>"}',
+  '/$defs/timer':
+    '{"start": "<timer>", "duration": <seconds>}, or "durationMs" in its place, or {"cancel": "<timer>"}',
   '/$defs/trial': '"start" or {"end": "<outcome>"}',
   '/$defs/action/properties/endSession': '{}',
   '/$defs/action/properties/set': 'an object with the new value of every variable, such as {"choice": "left"}',
@@ -151,6 +152,8 @@ const EXPECTED: Record<string, string> = {
   '/$defs/texture': 'an object such as {"image": "assets/wall.png"}',
   '/$defs/spawn': 'an object such as {"position": [0, 0, 0], "heading": 0}',
   '/$defs/zone': 'an object such as {"position": [0, 5, 0], "size": [10, 10, 10]}',
+  '/$defs/edges': 'an object with the sides that a setting moves, such as {"-x": {"var": "trialEndCm"}}',
+  '/$defs/edge': 'an object such as {"var": "trialEndCm", "times": -1}',
   '/$defs/variable': 'an object such as {"initial": "none"}, or {"countOf": "correct", "inLast": 10}',
   '/$defs/plainVariable/properties/enum': 'a list of values, such as ["left", "right"]',
   '/$defs/countOf': 'an outcome, such as "correct", or a list of them',
@@ -217,6 +220,9 @@ export function expected(schema: string, key?: string): string {
   if (pointer === '/$defs/amount') {
     const units = key === 'volumeUl' ? 'microlitres' : 'milliseconds'
     return `a number of ${units} above 0, or where to read it, such as {"param": "rewardSize"}`
+  }
+  if (pointer === '/$defs/duration') {
+    return `a number of ${TIMER_UNITS[key === 'durationMs' ? key : 'duration'].words}, or where to read it, such as {"factor": "iti"}`
   }
   if (pointer === '/$defs/id' && key !== undefined && Object.hasOwn(ID_OF, key)) return ID_OF[key]!
   const phrase = EXPECTED[pointer]

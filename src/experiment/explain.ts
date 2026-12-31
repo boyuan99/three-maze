@@ -467,6 +467,10 @@ function explainKeySet(file: unknown, where: string, object: Dictionary, owner: 
     const message = `${place} has both "yaw" and "rotation"; only one of them can say how it is turned.`
     return { diagnostic: wrong(message, fix) }
   }
+  if (owner === '/$defs/timer' && 'duration' in object && 'durationMs' in object) {
+    return { diagnostic: wrong(`${place} has both "duration" and "durationMs"; only one of them can say how long the `
+      + 'timer runs.') }
+  }
   if (owner === '/$defs/guard') {
     // {"var": "n", "ge": 1, "lt": 5}: both have to hold
     const parts = COMPARISONS.filter(operator => operator in object)

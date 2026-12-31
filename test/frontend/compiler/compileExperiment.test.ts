@@ -557,7 +557,7 @@ describe('units and defaults', () => {
           box('b', [1, 1, 1], { material: 'm' }), plane('p', [2, 1]), cylinder('c', 1, 2), ball('s', 1),
           wall('w', [0, 0], [4, 0], 2), group('g', [box('inside', [1, 1, 1])]),
         ],
-        zones: { z: { position: [0, 5, 50], size: [10, 10, 10] } },
+        zones: { z: { position: [0, 5, 50], size: [10, 10, 10] }, line: { position: [0, 5, -5], size: [10, 10, 10], edges: { '+z': { var: 'n' } } } },
       }, 'mm'),
       version: '1.1',
       renderer: {},
@@ -580,7 +580,8 @@ describe('units and defaults', () => {
       texture: `${world}/textures/t`, material: `${world}/materials/m`, box: `${world}/objects/0`,
       plane: `${world}/objects/1`, cylinder: `${world}/objects/2`, sphere: `${world}/objects/3`,
       wall: `${world}/objects/4`, group: `${world}/objects/5`, spawn: `${world}/spawns/start`,
-      zone: `${world}/zones/z`, plainVariable: '/task/variables/n', setting: '/task/variables/n/setting',
+      zone: `${world}/zones/z`, edge: `${world}/zones/line/edges/+z`, plainVariable: '/task/variables/n',
+      setting: '/task/variables/n/setting',
       trials: '/task/trials', end: '/task/end',
       worldSwitch: `${on}/enter:z/0/do/0/switchWorld`,
       blankTransition: `${on}/enter:z/0/do/0/switchWorld/transition`,
@@ -1054,6 +1055,9 @@ describe('several worlds', () => {
 
   it('are each compiled by themselves, with their own colliders and places in the file', () => {
     const file = contexts()
+    // All that a world takes from the task
+    delete file.worlds.familiar!.zones!.goal!.edges
+    delete file.task!.variables!.goalAtCm
     const result = compile(file)
     expect(result.diagnostics).toEqual([])
     const { ir, worlds } = result
@@ -1180,6 +1184,88 @@ describe('several worlds', () => {
       }
     }
     expect(fromCache).toBeGreaterThan(400)
+  })
+})
+
+describe('zones with sides that follow a setting', () => {
+  /** The example with a line that a setting moves: the zone ends 100 cm ahead, and begins where the setting says. */
+  const lined = (unit: LengthUnit = 'cm', times = -1): ExperimentFile => {
+    const file = scene({
+      objects: [FLOOR],
+      zones: {
+        ahead: { position: [0, 5, -85], size: [40, 10, 30], edges: { '+z': { var: 'endCm', times } } },
+        still: { position: [0, 5, 85], size: [40, 10, 30] },
+      },
+    }, unit)
+    const setting = { label: 'Trial ends at', unit: 'cm', min: 20, max: 90, applies: 'nextTrial' as const }
+    return {
+      ...file, version: '1.1',
+      task: {
+        variables: { endCm: { initial: 70, setting } },
+        stateMachine: { initial: 'run', states: { run: { entry: [{ trial: 'start' }], on: { 'enter:ahead': [{ goto: 'run' }] } } } },
+      },
+    }
+  }
+  const withEnd = (endCm: number, file = lined()) => compileExperiment(file, { rapierVersion: RAPIER_VERSION, variables: { endCm } })
+
+  it('are compiled where the session starts, with what is needed to move them, also in the manifest', () => {
+    const { ir, manifest, ok, hashes } = compile(lined())
+    expect(ok).toBe(true)
+    const edges = { z: [-100, { var: 'endCm', times: -1 }] }
+    expect(ir!.world.zones.ahead).toEqual({ position: [0, 5, -85], size: [40, 10, 30], rotation: [0, 0, 0, 1], edges })
+    expect(Object.keys(ir!.world.zones.still!)).toEqual(['position', 'size', 'rotation'])
+    expect(ir!.task!.variables.endCm!.setting).toEqual({ label: 'Trial ends at', unit: 'cm', min: 20, max: 90, applies: 'nextTrial' })
+    const [ahead, still] = manifest!.zones
+    expect(ahead).toMatchObject({ translation: [0, 5, -85], shape: { halfExtents: [20, 5, 15] }, edges })
+    expect(still).not.toHaveProperty('edges')
+    // With another start the zone stands there at once, and the record tells the two apart
+    const near = withEnd(52.3)
+    expect(near.ir!.world.zones.ahead).toEqual({ position: [0, 5, -76.15], size: [40, 10, 47.7], rotation: [0, 0, 0, 1], edges })
+    expect(near.manifest!.zones[0]).toMatchObject({ translation: [0, 5, -76.15], shape: { halfExtents: [20, 5, 23.85] }, edges })
+    expect(near.ir!.task!.variables.endCm!.initial).toBe(52.3)
+    expect(near.hashes!.source).toBe(hashes!.source)
+    expect(near.hashes!.compiled).not.toBe(hashes!.compiled)
+    expect(near.hashes!.manifest).not.toBe(hashes!.manifest)
+  })
+
+  it('stand at the same places in a file of another unit', () => {
+    const metres = lined('m', -0.01)
+    metres.worlds.main!.zones!.ahead = { ...metres.worlds.main!.zones!.ahead!, position: [0, 0.05, -0.85], size: [0.4, 0.1, 0.3] }
+    for (const end of [70, 52.3, 20]) {
+      expect(withEnd(end, metres).ir!.world.zones.ahead).toEqual(withEnd(end).ir!.world.zones.ahead)
+    }
+  })
+
+  it('come out of the cache with the value of the session, not that of the one before', () => {
+    const cache = new WeakMap(), file = lined()
+    const cached = (variables?: Record<string, number>) => compileExperiment(file, { rapierVersion: RAPIER_VERSION, cache, variables })
+    const first = cached()
+    expect(cached({ endCm: 40 }).ir!.world.zones.ahead!.size[2]).toBe(60)
+    expect(cached().ir!.world.zones.ahead).toEqual(first.ir!.world.zones.ahead)
+    // A new start of the setting is in the task alone, and moves the zone all the same
+    const { variables } = file.task!
+    const other = { ...file, task: { ...file.task!, variables: { ...variables, endCm: { ...variables!.endCm, initial: 30 } } } } as ExperimentFile
+    expect(compileExperiment(other, { rapierVersion: RAPIER_VERSION, cache }).ir!.world.zones.ahead!.size[2]).toBe(70)
+  })
+
+  it('are drawn as the file has them where they cannot follow', () => {
+    const cases: Array<[string, (file: ExperimentFile) => void]> = [
+      ['a variable that is not there', (file) => { delete file.task!.variables }],
+      ['no task', (file) => { delete file.task }],
+      ['a zone that is turned', (file) => { file.worlds.main!.zones!.ahead!.yaw = 90 }],
+    ]
+    for (const [what, change] of cases) {
+      const file = lined()
+      change(file)
+      const result = compile(file)
+      expect(result.ok, what).toBe(false)
+      expect(result.ir!.world.zones.ahead, what).toMatchObject({ position: [0, 5, -85], size: [40, 10, 30] })
+      expect(result.ir!.world.zones.ahead, what).not.toHaveProperty('edges')
+    }
+    // A start beyond the limits is refused, and what would be no box is not made one
+    const beyond = withEnd(120)
+    expect(errors(beyond).map(placeOf)).toEqual([['TM304', '/task/variables/endCm']])
+    expect(beyond.ir!.world.zones.ahead!.size).toEqual([40, 10, 30])
   })
 })
 

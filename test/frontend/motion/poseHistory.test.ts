@@ -4,7 +4,7 @@
 // last runs the motion-core design's display simulation (./displaySim.ts) through the motion core
 // and the history: synthetic 20, 250 and 1,000 Hz streams against 60 and 144 Hz frame clocks.
 // Its lag and judder must stay within the ranges the design's simulation gave
-// (three-maze-notes design/motion_core.json, 'Display from pose history'): regression bounds from
+// ('Display from pose history' in the motion-core design): regression bounds from
 // simulation, not measurements.
 import { describe, expect, it } from 'vitest'
 import { createPoseHistory } from '../../../src/motion/poseHistory.ts'

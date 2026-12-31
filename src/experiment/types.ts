@@ -8,8 +8,9 @@
 // than one entry in `worlds`, the action `switchWorld`, the event `world:switched`, `taskParams`,
 // `{ add }` in the action `set`, and reward amounts that are read from somewhere; variables that count over
 // the last trials; in `trials` a seed of its own for every session (`seedPerSession`) and orders without long
-// runs (`maxRun`); and what a file offers the person who runs it, `setting` in a variable and `buttons`. A
-// file says "1.1" if it uses one of these, and "1.0" otherwise (./version.ts).
+// runs (`maxRun`); what a file offers the person who runs it, `setting` in a variable and `buttons`; zones
+// with `edges` that stand where a setting says; and timers of so many ms. A file says "1.1" if it uses one of
+// these, and "1.0" otherwise (./version.ts).
 //
 // Conventions (ADR-0005 F3, F4): lengths in `units.length`; angles in degrees; times in seconds
 // except where a key names its unit; vectors are arrays [x, y, z], floor-plane points [x, z];
@@ -298,6 +299,24 @@ export interface Zone {
   size: Vec3
   /** Turn about +Y, degrees; default 0. */
   yaw?: number
+  /**
+   * Sides that stand where a setting of the task says (format 1.1), so that the operator can move them: the line
+   * at which a trial ends. `position` and `size` are those with the value that the setting starts as in the file.
+   * Not in a zone that is turned.
+   */
+  edges?: Partial<Record<ZoneEdge, EdgePlace>>
+}
+
+/** The sides of a zone: the axis, and at which end of it. */
+export const ZONE_EDGES = ['-x', '+x', '-y', '+y', '-z', '+z'] as const
+export type ZoneEdge = (typeof ZONE_EDGES)[number]
+
+/** A side stands at the value of a variable times a number, in length units, on its axis of the world. */
+export interface EdgePlace {
+  /** A variable with a `setting`, which no action of the task sets. */
+  var: Id
+  /** Default 1. */
+  times?: number
 }
 
 // ---- task ----
@@ -379,6 +398,11 @@ export interface Setting {
   min: number
   /** Above `min`; `initial` lies between the two. */
   max: number
+  /**
+   * When a change counts that the operator makes while a session runs: 'atOnce' (default), or 'nextTrial', from the
+   * start of the next trial on, so that no trial has two values of it.
+   */
+  applies?: 'atOnce' | 'nextTrial'
 }
 
 export interface Button {
@@ -440,14 +464,17 @@ export type Action =
   | { teleport: Id }
   | { freeze: boolean }
   | { display: 'blank' | 'on' }
-  /** The duration is in seconds. */
-  | { timer: { start: Id, duration: NumberOperand } | { cancel: Id } }
+  /** The duration is in seconds or, from format 1.1 on, in ms. */
+  | { timer: TimerStart | { cancel: Id } }
   | { trial: 'start' | { end: Id } }
   /** Gives variables their values or, from format 1.1 on, adds to numbers: {"laps": {"add": 1}}. */
   | { set: Record<Id, Operand | { add: NumberOperand }> }
   | { endSession: Record<string, never> }
   /** Format 1.1. A world's id alone is a cut to its spawn `start`. */
   | { switchWorld: Id | SwitchWorld }
+
+/** Starts a timer. In ms it can run as long as the pulse of a reward: both can read the same variable. */
+export type TimerStart = { start: Id, duration: NumberOperand } | { start: Id, durationMs: NumberOperand }
 
 /** Puts the animal into another world, or the same one again (ADR-0005, Amendment 2026-12-24). */
 export interface SwitchWorld {

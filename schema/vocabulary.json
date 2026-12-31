@@ -34,7 +34,7 @@
       "name": "timer",
       "phase": 1,
       "operations": ["start", "cancel"],
-      "summary": "Start a named timer for a duration in seconds, or cancel it; a started timer fires timer:<id> on the first device sample with t_dev >= its due time (ADR-0002, Clock and order).",
+      "summary": "Start a named timer for a duration in seconds (from format 1.1 on also durationMs, in milliseconds), or cancel it; a started timer fires timer:<id> on the first device sample with t_dev >= its due time (ADR-0002, Clock and order).",
       "examples": [{ "timer": { "start": "iti", "duration": 2 } }, { "timer": { "cancel": "iti" } }],
       "formerNames": ["startTimer", "cancelTimer", "set_timer", "cancel_timer"]
     },

@@ -157,6 +157,11 @@ export interface ZoneEvent extends ZoneChange {
  */
 export interface ZoneSensor {
   update(x: number, feetY: number, z: number): readonly ZoneChange[]
+  /**
+   * Moves the sides of zones that follow variables of the task to where these values have them. Not the core calls
+   * it but whoever knows the task, between two samples; what it changes about the agent the next update() tells.
+   */
+  follow?(values: Readonly<Record<string, unknown>>): void
 }
 
 /**

@@ -529,6 +529,74 @@ describe('a setting', () => {
   })
 })
 
+describe('a setting that applies from the next trial on', () => {
+  const setting = { label: 'Trial ends at', unit: 'cm', min: 20, max: 90, applies: 'nextTrial' as const }
+  const task = machine({
+    run: { entry: [beginTrial], on: { 'enter:goal': go('pause', reward, endTrial('hit')), 'enter:more': stay(set({ far: 200 })) } },
+    pause: { on: { 'exit:goal': go('run') } },
+  }, {
+    variables: { far: { initial: 70, setting }, ms: { initial: 70, setting: { label: 'Reward', min: 40, max: 300 } }, n: { initial: 0 } },
+    buttons: { near: { label: 'Near', do: [set({ far: 25 })] } },
+    record: { perTrial: ['far'] },
+  })
+
+  it('waits until one starts, whose record has it; its own says that it waits', async () => {
+    const changed: Array<Record<string, unknown>> = [], s = session(task, { changed }).at(0)
+    s.lines()
+    expect(await s.answer(set({ far: 40 }))).toEqual({ seq: 0 })
+    expect(s.lines()).toEqual(['0/0 set {"far":40} from the next trial on (operator)'])
+    expect([s.engine.variables.far, s.engine.waits, changed]).toEqual([70, { far: 40 }, []])
+    // the trial that runs keeps the one that it began with, also in the table
+    s.at(1, 'enter:goal').at(2)
+    expect(s.engine.trials[0]!.values).toEqual({ far: 70 })
+    expect([s.engine.variables.far, s.engine.waits]).toEqual([70, { far: 40 }])
+    s.at(3, 'exit:goal')
+    expect([s.engine.variables.far, s.engine.waits, changed]).toEqual([40, {}, [{ far: 40, ms: 70, n: 0 }]])
+    expect(s.log.filter((r) => r.type === 'trial' && r.edge === 'start').map((r) => 'variables' in r && r.variables.far)).toEqual([70, 40])
+  })
+
+  it('can be changed again, added to and taken back while it waits', async () => {
+    const s = session(task).at(0).ask(set({ far: 40 }), set({ far: { add: 5 } }))
+    expect(s.engine.waits).toEqual({ far: 45 })
+    expect(await s.answer(set({ far: { add: 50 } }))).toEqual({ refused: 'The setting "Trial ends at" can only be 20 to 90 cm, not 95.' })
+    s.ask(set({ far: 70 }))
+    expect(s.engine.waits).toEqual({})
+    expect(s.at(1, 'enter:goal').at(2, 'exit:goal').engine.variables.far).toBe(70)
+  })
+
+  it('beside one that counts at once has a record of its own', () => {
+    const changed: Array<Record<string, unknown>> = [], s = session(task, { changed }).at(0)
+    s.lines()
+    s.ask(set({ far: 40, ms: 100, n: 1 }))
+    expect(s.lines()).toEqual(['0/0 set {"far":40} from the next trial on (operator)', '0/0 set {"ms":100,"n":1} (operator)'])
+    expect(changed).toEqual([{ far: 70, ms: 100, n: 1 }])
+  })
+
+  it('counts at once where the task sets it, or a button: what waits comes after it all the same', () => {
+    const s = session(task).at(0).ask(set({ far: 40 }), press('near'))
+    expect([s.engine.variables.far, s.engine.waits]).toEqual([25, { far: 40 }])
+    s.at(1, 'enter:more')
+    expect([s.engine.variables.far, s.engine.waits]).toEqual([200, { far: 40 }])
+    expect(s.at(2, 'enter:goal').at(3, 'exit:goal').engine.variables.far).toBe(40)
+  })
+
+  it('is started with by a trial that an operator starts, and by one that takes the place of a lost one', () => {
+    const s = session(task).at(0).ask(set({ far: 40 }), beginTrial)
+    expect([s.engine.trial!.trial, s.engine.variables.far]).toEqual([2, 40])
+    // The trial is lost: the one that starts in its place has what was set in it, or before it
+    const again = (from: Session) => session(task, { resume: JSON.parse(JSON.stringify(from.engine.snapshot())) }).at(1).engine
+    expect(again(s)).toMatchObject({ trial: { trial: 3 }, variables: { far: 40 }, waits: {} })
+    expect(again(s.ask(set({ far: 60 }))).variables.far).toBe(60)
+    expect(again(s.ask(set({ far: 40 }))).variables.far).toBe(40)
+    // and between two trials it goes on waiting
+    const between = session(task).at(0).at(1, 'enter:goal').ask(set({ far: 30 }))
+    expect(between.engine.snapshot().waits).toEqual({ far: 30 })
+    const resumed = session(task, { resume: between.engine.snapshot() }).at(2)
+    expect([resumed.engine.variables.far, resumed.engine.waits]).toEqual([70, { far: 30 }])
+    expect(resumed.at(3, 'exit:goal').engine.variables.far).toBe(30)
+  })
+})
+
 describe('a button', () => {
   const offering = (actions: Action[], rest: Omit<Task, 'stateMachine'> = {}, on: State['on'] = {}) =>
     idle({ ...rest, buttons: { go: { label: 'Go on', do: actions } } }, on)

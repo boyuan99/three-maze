@@ -11,10 +11,12 @@ import type { Diagnostic } from './diagnostics.ts'
 import { readContent } from './content.ts'
 import { createDraft } from './draft.ts'
 import type { Draft } from './draft.ts'
+import { checkEdges } from './edges.ts'
 import { explain } from './explain.ts'
 import { isRecord } from './mend.ts'
 import { checkNames, namePlaces } from './names.ts'
 import { MAX_DEPTH } from './parse.ts'
+import type { Certainty } from './ranges.ts'
 import { problem, writes } from './report.ts'
 import { reservedNames } from './reserved.ts'
 import { compileSchema, schemaErrors } from './schema.ts'
@@ -49,14 +51,16 @@ export function validateExperiment(value: unknown): Diagnostic[] {
     : { flowIsKnown: true, badNames: [], doubtful: new Set<string>() }
 
   const content = readContent(draft.value)
-  const { diagnostics: ofTask, places } = checkTask(draft.value, content, {
+  const certainty: Certainty = {
     flow: flowIsKnown && !content.unclear,
     doubtful: pointer => [...doubtful].some(place => isInside(place, pointer) || isInside(pointer, place)),
-  })
+  }
+  const { diagnostics: ofTask, places } = checkTask(draft.value, content, certainty)
   const found = [
     ...content.diagnostics,
     ...checkNames(draft.value, content),
     ...checkWorlds(draft.value),
+    ...checkEdges(draft.value, content, certainty),
     ...checkVersion(draft.value),
     ...ofTask,
   ]

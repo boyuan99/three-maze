@@ -1,7 +1,7 @@
 // Upright cylinders run into head-on (owner decision DEC-052: v1.0-rc supports cylinders up to 40
 // units across and high, ADR-0001 R5.2). ADR-0001 Validation 5 has balls and a lying cylinder, but
 // no upright one, and Rapier 0.14.0's sweeps are known to miss upright cylinders near head-on: the
-// proxy study's head-on stress (three-maze-notes proto/verify/inclined/proxy/headon_pillar.mjs,
+// proxy study's head-on stress (proxy/headon_pillar.mjs of the inclined-face study,
 // out/headon_pillar_out.txt) ran pillars 10 high of radius 0.5, 3 and 10, Rapier cylinders, from
 // 2,505 starts each, and its mover, which has no recovery, reverted in 4, 8 and 20 runs (192, 336
 // and 804 guard reverts; none on 32-gon hull prisms). Its starts run here on the adopted mover,

@@ -56,10 +56,11 @@ export function sceneSolids(world: CompiledWorld): Solid[] {
 /** The world's zones as manifest entries, sorted by id. */
 export function sceneZones(world: CompiledWorld): ManifestZone[] {
   return Object.keys(world.zones).sort().map((id): ManifestZone => {
-    const { position, size, rotation } = world.zones[id]
+    const { position, size, rotation, edges } = world.zones[id]
     return {
       id: `zone:${id}`, zone: id, tags: [], shape: { kind: 'cuboid', halfExtents: half(size) },
       translation: [...position], rotation: [...rotation], enabled: true, sources: [id],
+      ...(edges ? { edges: structuredClone(edges) } : {}),
     }
   })
 }

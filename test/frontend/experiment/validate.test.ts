@@ -496,7 +496,7 @@ describe('what format 1.1 adds', () => {
     const { message, related } = check({ ...contexts(), version: '1.0' }, 'TM107 /version', { fix: 'repairs' })
     expect(message)
       .toMatch(/uses several worlds, "taskParams" in a world, .* and the event "world:switched", which/)
-    expect(related).toHaveLength(11)
+    expect(related).toHaveLength(13)
   })
 
   it('need not be there in a file that says 1.1', () => {

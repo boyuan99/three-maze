@@ -10,6 +10,8 @@
 import { compileTask } from '../compiler/task.ts'
 import type { CompiledAction, CompiledTask } from '../compiler/ir.ts'
 import { beyondLimits } from '../experiment/limits.ts'
+import { lengthOf, TIMER_UNITS } from '../experiment/timers.ts'
+import type { LengthKey } from '../experiment/timers.ts'
 import { LONGEST_NAME } from '../experiment/types.ts'
 import type { Action, Id, NumberOperand, Operand, Scalar } from '../experiment/types.ts'
 import { IDENTIFIER_PATTERN, RESERVED_ACTIONS } from '../experiment/vocabulary.generated.ts'
@@ -32,8 +34,8 @@ export const noAmount = (unit: RewardUnit, value: Scalar): string =>
   + `${unit === 'durationMs' ? 'milliseconds' : 'microlitres'} above 0.`
 
 export const isDuration = (value: unknown): value is number => isNumber(value) && value >= 0
-export const noDuration = (timer: Id, value: Scalar): string =>
-  `The timer "${timer}" cannot run for ${shown(value)}: it needs a number of seconds, 0 or more.`
+export const noDuration = (timer: Id, key: LengthKey, value: Scalar): string =>
+  `The timer "${timer}" cannot run for ${shown(value)}: it needs a number of ${TIMER_UNITS[key].words}, 0 or more.`
 
 export const canHold = ({ enum: allowed, initial, count }: Variable, value: Scalar): boolean =>
   (count ? value === 0 : allowed ? allowed.includes(value) : typeof value === typeof initial)
@@ -106,8 +108,8 @@ const FORMS: Record<Phase1ActionName, { fits: Fits, takes: string }> = {
   display: { fits: isOneOf('blank', 'on'), takes: '"blank" or "on"' },
   timer: {
     fits: (value) => hasKeys(value, { cancel: isName })
-      || hasKeys(value, { start: isName, duration: isNumberOperand }),
-    takes: '{"start": "<timer>", "duration": <seconds>} or {"cancel": "<timer>"}',
+      || ['duration', 'durationMs'].some((key) => hasKeys(value, { start: isName, [key]: isNumberOperand })),
+    takes: '{"start": "<timer>", "duration": <seconds>}, or "durationMs" in its place, or {"cancel": "<timer>"}',
   },
   trial: {
     fits: (value) => value === 'start' || hasKeys(value, { end: isName }),
@@ -164,7 +166,7 @@ function formProblem(wanted: unknown): string | null {
 /** What of an action can be read from somewhere. */
 function operandsOf(action: CompiledAction): Operand[] {
   if ('reward' in action) return Object.values(action.reward)
-  if ('timer' in action) return 'start' in action.timer ? [action.timer.duration] : []
+  if ('timer' in action) return 'start' in action.timer ? [lengthOf(action.timer).value] : []
   if ('switchWorld' in action) return [action.switchWorld.world]
   if (!('set' in action)) return []
   return Object.values(action.set)
@@ -185,8 +187,9 @@ function contentProblem(action: CompiledAction, task: CompiledTask): string | nu
   if ('timer' in action) {
     const { timer } = action, id = 'start' in timer ? timer.start : timer.cancel
     if (!timersOf(task).has(id)) return lacks('timer', id)
-    if (!('start' in timer) || typeof timer.duration === 'object') return null
-    return isDuration(timer.duration) ? null : noDuration(id, timer.duration)
+    if (!('start' in timer)) return null
+    const { key, value } = lengthOf(timer)
+    return typeof value === 'object' || isDuration(value) ? null : noDuration(id, key, value)
   }
   if ('set' in action) {
     for (const [id, value] of Object.entries(action.set)) {

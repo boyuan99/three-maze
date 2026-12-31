@@ -9,7 +9,8 @@
 // record, so nothing here may depend on the order of keys in the source file or on when or where it
 // was compiled. (What the operator sees in a list keeps the order of the file; the canonical form has none.)
 // Where a value came from is not part of it: WorldResult.sources says that.
-import type { ColliderManifest, FallMode, Quat, Vec3 } from '../motion/manifest.ts'
+import { movedZone } from '../motion/manifest.ts'
+import type { ColliderManifest, FallMode, Quat, Vec3, ZoneEdges } from '../motion/manifest.ts'
 import type { Diagnostic } from '../experiment/diagnostics.ts'
 import type {
   Action, Color, Guard, Id, LengthUnit, Scalar, Setting, SHADINGS, SwitchWorld, TEXTURE_FILTERS, Vec2,
@@ -122,6 +123,11 @@ export interface CompiledZone {
   size: Vec3
   /** Turn about +Y as a unit quaternion. */
   rotation: Quat
+  /**
+   * The sides that move with settings of the task, cm; `position` and `size` are those with which the session starts.
+   * Absent where none does, so that a file without one compiles to what it always did.
+   */
+  edges?: ZoneEdges
 }
 
 // ---- task ----
@@ -158,13 +164,20 @@ export interface TaskWorldFacts {
   taskParams: Record<Id, Scalar>
 }
 
+export interface CompiledSetting extends Omit<Setting, 'applies'> {
+  /** '' if the file names none. */
+  unit: string
+  /** A change counts from the next trial on. Absent where it counts at once: such a file compiles to what it always did. */
+  applies?: 'nextTrial'
+}
+
 export interface CompiledVariable {
   /** Null: any value of the type of `initial`. */
   enum: Scalar[] | null
   initial: Scalar
   resetEachTrial: boolean
-  /** With it the operator can change the variable; its unit is '' if the file names none. */
-  setting: Required<Setting> | null
+  /** With it the operator can change the variable. */
+  setting: CompiledSetting | null
   /**
    * Only of a variable that counts over the last trials by itself (src/experiment/types.ts TrialCount), which
    * is a number that begins at 0. among: null for every trial that ends with an outcome.
@@ -271,6 +284,28 @@ export interface CompileResult extends WorldResult {
    */
   hashes: { source: string, compiled: string, manifest: string, manifests: Record<Id, string> } | null
 }
+
+/**
+ * A world with the sides of its zones where some values of the task's variables have them (CompiledZone.edges), for
+ * whatever draws one of a session that runs: the same object if that is where they stand. The motion worker moves its
+ * colliders by the same numbers (src/motion/zones.ts).
+ */
+export function worldWith(world: CompiledWorld, values: Readonly<Record<Id, unknown>>): CompiledWorld {
+  const moved = Object.entries(world.zones).flatMap(([id, zone]): Array<[Id, CompiledZone]> => {
+    if (!zone.edges) return []
+    const position: Vec3 = [...zone.position], size: Vec3 = [...zone.size]
+    for (const { axis, middle, extent } of movedZone(zone.edges, (variable) => Number(values[variable]))) {
+      [position[axis], size[axis]] = [middle, extent]
+    }
+    const isSame = position.every((place, axis) => place === zone.position[axis]) && size.every((extent, axis) => extent === zone.size[axis])
+    return isSame || !size.every((extent) => extent > 0) ? [] : [[id, { ...zone, position, size }]]
+  })
+  return moved.length ? { ...world, zones: { ...world.zones, ...Object.fromEntries(moved) } } : world
+}
+
+/** The compiled experiment seen from a world of it that worldWith() has changed, or from one that it has not. */
+export const sceneWith = (ir: Omit<CompiledExperiment, 'world'>, world: CompiledWorld): CompiledExperiment =>
+  sceneOf(ir.worlds[world.id] === world ? ir : { ...ir, worlds: { ...ir.worlds, [world.id]: world } }, world.id)
 
 /** The compiled experiment seen from one of its worlds, by default the one a session starts in. */
 export function sceneOf(ir: Omit<CompiledExperiment, 'world'>, world: Id = ir.initialWorld): CompiledExperiment {
