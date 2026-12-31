@@ -122,7 +122,7 @@ async function main () {
   const server = await serveDir(siteDir)
   const electron = startLogged('electron', electronPath(), [path.join(HERE, 'liveView-main.cjs')], {
     logFile: path.join(outDir, 'electron.log'),
-    env: childEnv({ APP_URL: server.url, OUT_DIR: outDir, PAGES: pages.join(',') })
+    env: childEnv({ APP_URL: server.url, PAGE: 'liveView', SIZE: '640x360', OUT_DIR: outDir, PAGES: pages.join(',') })
   })
   if (!(await waitExit(electron, (30 + 95 * pages.length) * 1000))) stopTree(electron)
   await server.close()

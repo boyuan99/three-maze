@@ -327,6 +327,12 @@ describe('what a v0 maze cannot say', () => {
     expect(notesAt(notes, '/objects/1/material/repeat').join()).toMatch(/flat ends of a cylinder/)
   })
 
+  it('but none for a gravity that is that of v0.3', async () => {
+    const floor: SceneNode = { type: 'box', id: 'floor', size: [9, 1, 9], position: [0, -0.5, 0] }
+    const said = async (gravity: number) => notesAt((await exported(experiment([floor], { gravity }))).notes, '').filter(note => note.includes('Gravity'))
+    expect([await said(-500), (await said(-400)).length]).toEqual([[], 1])
+  })
+
   it('and writes what it can say', async () => {
     const { config, lights } = await exported(full)
     expect(lights[1]!.position.toArray()).toEqual([0, 20, 30]) // the same direction, toward the origin

@@ -11,12 +11,10 @@ import { createLiveView } from '../../src/console/liveView.ts'
 import { createLook } from '../../src/console/look.ts'
 import type { Standing } from '../../src/console/mazeView.ts'
 import { previewDesign } from '../../src/console/preview.ts'
-import type { ToRenderHost, WorkerExperimentInit, WorkerStatus } from '../../src/motion/port.ts'
-import type { MotionWorkerHandle } from '../../src/scenes/v1/experimentScene.ts'
-import { startExperimentScene } from '../../src/scenes/v1/experimentScene.ts'
 import { actionsOf } from '../../src/task/actions.ts'
-import { compare, pixelsOf, readRenderer, sleep } from './pixels.ts'
+import { compare, readRenderer, sleep } from './pixels.ts'
 import type { Comparison } from './pixels.ts'
+import { EYE, openV1Stimulus } from './v1Stimulus.ts'
 
 export interface DesignViewResult {
   maze: string
@@ -38,7 +36,6 @@ export interface DesignViewResult {
   pictures?: Record<string, string>
 }
 
-const EYE = 3.7
 /** At these parts of a transition the pictures are compared */
 const PARTS = [0.1, 0.4, 0.5, 0.6, 0.9, 1.1]
 /** The runtime hears of a change so long after the sample at which it happened, ms */
@@ -51,57 +48,6 @@ async function designOf(name: string): Promise<{ design: Design, path: string }>
   const folder = `experiments/${name}/`, path = `${folder}${name}.experiment.json`, answer = await fetch(`/${path}`)
   if (answer.ok && !answer.headers.get('content-type')?.startsWith('text/html')) return { design: { content: await answer.text(), basePath: folder }, path }
   return { design: { content: await (await fetch(`/${name}.experiment.json`)).text(), basePath: '' }, path: `${name}.experiment.json` }
-}
-
-/** The scene of a session, with this page as its motion worker */
-async function openStimulus(path: string) {
-  const canvas = document.createElement('canvas')
-  canvas.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%'
-  document.getElementById('stimulus')!.append(canvas)
-  let init: WorkerExperimentInit | null = null
-  const worker: MotionWorkerHandle = {
-    postMessage(message) { if (message.type === 'init') init = message as WorkerExperimentInit },
-    onmessage: null, onerror: null, terminate() {}
-  }
-  const scene = await startExperimentScene({
-    canvas, config: { experiment: path, link: 'ws://127.0.0.1:1', session: 'pixels', eyeHeight: EYE, displayMode: 'latest' },
-    width: innerWidth, height: innerHeight, pixelRatio: 1, onStatus: ({ state, reason }) => { if (state === 'fault') throw new Error(reason) },
-    scheduler: { request: callback => requestAnimationFrame(callback), cancel: handle => cancelAnimationFrame(handle) },
-    createWorker: () => worker
-  })
-  const { port, experiment: { initialWorld } } = init!
-  const running: WorkerStatus = {
-    type: 'status', state: 'running', world: initialWorld,
-    device: { profile: 'v1', completeness: 'counted', integrity: 'crc8', seq_source: 'device', time_source: 'device', period_us: 50_000 }
-  }
-  worker.onmessage!({ data: running } as MessageEvent)
-  await scene.ready
-  const gl = canvas.getContext('webgl2')!
-  let seq = -1, epoch = 0, last: Standing & { time: number }
-  const post = (message: ToRenderHost) => port.postMessage(message)
-  const pose = (at: Standing, time: number) => {
-    last = { ...at, time }
-    post({ type: 'pose', pose: { seq: ++seq, epoch, t_dev_us: 1000 * time, x: at.x, feetY: at.y, z: at.z, yaw: at.heading } })
-  }
-  return {
-    canvas,
-    /** What is seen at a time from a place */
-    async at(at: Standing, time: number): Promise<Uint8Array> {
-      pose(at, time)
-      for (let tries = 0; tries < 200; tries++) {
-        await sleep(2) // the pose comes through the port
-        // By its time: while a fade covers the old world, the pose is still the last one there
-        if (scene.host!.renderFrame().tDevUs === 1000 * time) return pixelsOf(canvas, gl)
-      }
-      throw new Error(`the stimulus did not draw sample ${seq}; it refused ${scene.refused}`)
-    },
-    /** The task takes the animal to another world, at the time of the last pose, or changes the world around it */
-    go(world: string, transition: CompiledWorldTransition, isInPlace = false) {
-      post({ type: 'render_state', change: { seq, epoch: ++epoch, t_dev_us: 1000 * last.time, world, transition, ...isInPlace && { kept: true } } })
-    },
-    /** The transition is over: the motion worker says so */
-    end(world: string) { post({ type: 'render_state', change: { seq, epoch, t_dev_us: 1000 * last.time, world, transition: null } }) }
-  }
 }
 
 /** The live view; its pictures are those of the moment at which the clock stands */
@@ -188,7 +134,7 @@ export async function run(name: string): Promise<DesignViewResult> {
   const { design, path } = await designOf(name), { ir } = compiledOf(design), worlds = [ir.initialWorld, ...Object.keys(ir.worlds).filter(id => id !== ir.initialWorld)]
   const wantsPictures = new URLSearchParams(location.search).has('pictures'), pictures: Record<string, string> = {}
   const keep = (what: string, png: () => string) => { if (wantsPictures) pictures[what] = png() }
-  const stimulus = await openStimulus(path), size = { width: innerWidth, height: innerHeight }
+  const stimulus = await openV1Stimulus(path), size = { width: innerWidth, height: innerHeight }
   const startOf = (world: string): Standing => {
     const { position: [x, y, z], yaw } = worldOf(design, world).world.spawns.start!
     return { x, y, z, heading: yaw }

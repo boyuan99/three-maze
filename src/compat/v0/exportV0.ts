@@ -114,8 +114,10 @@ function noteWhatIsLeftOut({ world, worlds, task, renderer }: CompiledExperiment
   if (world.fall === 'none') {
     notes.warning('', 'The animal falls off open edges in v0.3, where it cannot be told to stay.')
   }
-  notes.info('', `Gravity is ${V0_GRAVITY[1]} cm/s\u00b2 in v0.3's experiment scene, whatever the maze says ` +
-    `(here: ${shownNumber(world.gravity)}).`)
+  if (world.gravity !== V0_GRAVITY[1]) {
+    notes.info('', `Gravity is ${V0_GRAVITY[1]} cm/s\u00b2 in v0.3's experiment scene, whatever the maze says ` +
+      `(here: ${shownNumber(world.gravity)}).`)
+  }
   const { background, skybox } = world.environment
   if (!skybox && background !== '#000000') {
     notes.warning('', `The background ${background} is left out: v0.3's is black.`)

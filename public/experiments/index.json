@@ -764,9 +764,9 @@
   },
   {
     "id": "hallway01",
-    "title": "Hallway01, 20 cm wide",
-    "lead": "The mouse runs along a hallway between walls, ahead or back, and gets water where the floor turns blue, 70 cm from the start.",
-    "about": "The experiment hallway01 of v0.3, in its own maze: 70 ms of water at either end, at once back to the middle, and so on until somebody ends the session.",
+    "title": "hallway01",
+    "lead": "A 20 cm wide hallway with walls all around and water at both ends.",
+    "about": "The experiment of v0.3 in its own maze: a trial ends where the floor turns blue, 70 cm ahead of the start or behind it, with 70 ms of water. Then the mouse is back in the middle, and so on until somebody ends the session.",
     "family": "From v0.3",
     "words": [
       "hallway01",
@@ -793,9 +793,9 @@
   },
   {
     "id": "hallway02",
-    "title": "Hallway02, open edges",
-    "lead": "The mouse runs along a wide floor without walls, gets water where it turns blue, 70 cm ahead or back, and falls if it runs over an edge.",
-    "about": "The experiment hallway02 of v0.3, in its own maze: 70 ms of water at either end. Who falls can no longer run, and is back in the middle after 5 s, without water; the table of trials says that it fell.",
+    "title": "hallway02",
+    "lead": "A 40 cm wide hallway with open edges and water at both ends: the mouse can fall off and goes back to the start after 5 s.",
+    "about": "The experiment of v0.3 in its own maze: a trial ends where the floor turns blue, 70 cm ahead of the start or behind it, with 70 ms of water. A fall does not end it: it goes on at the start, and the table of trials says how often the mouse fell.",
     "family": "From v0.3",
     "words": [
       "hallway02",
@@ -823,9 +823,9 @@
   },
   {
     "id": "hallway04",
-    "title": "Hallway04, 40 cm wide",
-    "lead": "The mouse runs along a wide hallway between walls, ahead or back, and gets water where the floor turns blue, 70 cm from the start.",
-    "about": "The experiment hallway04 of v0.3, in its own maze: hallway01 at twice the width. 70 ms of water at either end, at once back to the middle, and so on until somebody ends the session.",
+    "title": "hallway04",
+    "lead": "A 40 cm wide hallway with walls all around and water at both ends.",
+    "about": "The experiment of v0.3 in its own maze: hallway01 at twice the width. A trial ends where the floor turns blue, 70 cm ahead of the start or behind it, with 70 ms of water.",
     "family": "From v0.3",
     "words": [
       "hallway04",
@@ -852,9 +852,9 @@
   },
   {
     "id": "l-corridor",
-    "title": "L corridor",
-    "lead": "The mouse runs past a pillar and round a corner to the water, 15 cm before the end of the second arm.",
-    "about": "The experiment l_corridor of v0.3, in its own maze: 70 ms of water, at once back to the start, and so on until somebody ends the session.",
+    "title": "l_corridor",
+    "lead": "An L-shaped corridor with a pillar, and water at the end of the second arm.",
+    "about": "The experiment of v0.3 in its own maze: a trial ends 15 cm before the wall at the end, with 70 ms of water. Then the mouse is back at the start, and so on until somebody ends the session.",
     "family": "From v0.3",
     "words": [
       "l_corridor",

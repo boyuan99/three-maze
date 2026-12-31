@@ -2,8 +2,8 @@
   "format": "three-maze-experiment",
   "version": "1.1",
   "meta": {
-    "title": "L corridor",
-    "description": "The mouse runs past a pillar and round a corner to the water, 15 cm before the end of the second arm. The experiment l_corridor of v0.3, in its own maze: 70 ms of water, at once back to the start, and so on until somebody ends the session."
+    "title": "l_corridor",
+    "description": "An L-shaped corridor with a pillar, and water at the end of the second arm. The experiment of v0.3 in its own maze: a trial ends 15 cm before the wall at the end, with 70 ms of water. Then the mouse is back at the start, and so on until somebody ends the session."
   },
   "units": { "length": "cm" },
   "renderer": { "anisotropy": 1 },
@@ -36,7 +36,12 @@
         }
       ],
       "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
-      "zones": { "reward": { "position": [62.5, 5, -70], "size": [15, 10, 20] } }
+      "zones": {
+        "reward": {
+          "position": [62.5, 5, -70], "size": [15, 10, 20],
+          "edges": { "-x": { "var": "trialEndCm" } }
+        }
+      }
     }
   },
   "initialWorld": "corridor",
@@ -44,28 +49,27 @@
     "variables": {
       "rewardMs": {
         "initial": 70,
-        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
+        "setting": { "label": "Reward", "unit": "ms", "min": 40, "max": 300, "applies": "nextTrial" }
+      },
+      "trialEndCm": {
+        "initial": 55,
+        "setting": { "label": "Trial ends at x", "unit": "cm", "min": 20, "max": 65, "applies": "nextTrial" }
       }
     },
     "stateMachine": {
       "initial": "run",
       "states": {
-        "run": {
-          "entry": [{ "trial": "start" }],
-          "on": {
-            "enter:reward": [
-              {
-                "do": [
-                  { "reward": { "durationMs": { "var": "rewardMs" } } },
-                  { "trial": { "end": "rewarded" } },
-                  { "teleport": "start" }
-                ],
-                "goto": "run"
-              }
-            ]
-          }
+        "run": { "entry": [{ "trial": "start" }], "on": { "enter:reward": [{ "goto": "water" }] } },
+        "water": {
+          "entry": [
+            { "reward": { "durationMs": { "var": "rewardMs" } } },
+            { "trial": { "end": "rewarded" } },
+            { "timer": { "start": "pulse", "durationMs": { "var": "rewardMs" } } }
+          ],
+          "on": { "timer:pulse": [{ "do": [{ "teleport": "start" }], "goto": "run" }] }
         }
       }
-    }
+    },
+    "record": { "perTrial": ["rewardMs", "trialEndCm"] }
   }
 }

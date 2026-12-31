@@ -2,14 +2,15 @@
   "format": "three-maze-experiment",
   "version": "1.1",
   "meta": {
-    "title": "Hallway02, open edges",
-    "description": "The mouse runs along a wide floor without walls, gets water where it turns blue, 70 cm ahead or back, and falls if it runs over an edge. The experiment hallway02 of v0.3, in its own maze: 70 ms of water at either end. Who falls can no longer run, and is back in the middle after 5 s, without water; the table of trials says that it fell."
+    "title": "hallway02",
+    "description": "A 40 cm wide hallway with open edges and water at both ends: the mouse can fall off and goes back to the start after 5 s. The experiment of v0.3 in its own maze: a trial ends where the floor turns blue, 70 cm ahead of the start or behind it, with 70 ms of water. A fall does not end it: it goes on at the start, and the table of trials says how often the mouse fell."
   },
   "units": { "length": "cm" },
   "renderer": { "anisotropy": 1 },
   "worlds": {
     "hallway": {
       "fall": "gravity",
+      "gravity": -500,
       "environment": {
         "skybox": { "image": "assets/evening_road_01_puresky_1k.exr", "lighting": true }
       },
@@ -18,10 +19,14 @@
         { "type": "directional", "intensity": 1, "position": [10, 20, 10], "castShadow": true },
         { "type": "point", "intensity": 1, "position": [0, 5, 0], "distance": 50, "decay": 2 }
       ],
-      "textures": { "chessPattern": { "image": "assets/Chess_Pattern.jpg", "period": [100, 100] } },
+      "textures": {
+        "chessPattern": { "image": "assets/Chess_Pattern.png", "period": [100, 100] },
+        "chessPatternSides": { "image": "assets/Chess_Pattern.png", "period": [350, 0.7142857142857143] }
+      },
       "materials": {
         "chessPattern": { "shading": "standard", "texture": "chessPattern", "roughness": 0.8 },
-        "blueFloor": { "shading": "standard", "color": "#0000ff", "roughness": 0.7, "metalness": 0.2 }
+        "blueFloor": { "shading": "standard", "color": "#0000ff", "roughness": 0.7, "metalness": 0.2 },
+        "chessPatternSides": { "shading": "standard", "texture": "chessPatternSides", "roughness": 0.8 }
       },
       "objects": [
         {
@@ -35,14 +40,27 @@
         {
           "type": "box", "id": "backBlueFloor", "size": [40, 1, 30], "position": [0, -0.5, -85],
           "material": "blueFloor"
+        },
+        {
+          "type": "plane", "id": "mainFloorLeftSide", "size": [140, 1],
+          "position": [-20.0012, -0.5, 0], "yaw": -90, "material": "chessPatternSides"
+        },
+        {
+          "type": "plane", "id": "mainFloorRightSide", "size": [140, 1],
+          "position": [20.0012, -0.5, 0], "yaw": 90, "material": "chessPatternSides"
         }
       ],
       "spawns": { "start": { "position": [0, 0, 0], "heading": 0 } },
       "zones": {
-        "floor": { "position": [0, 5.425, 0], "size": [42, 9.15, 202] },
-        "rewardAhead": { "position": [0, 5, -85], "size": [42, 10, 30] },
-        "rewardBehind": { "position": [0, 5, 85], "size": [42, 10, 30] },
-        "below": { "position": [0, -3.5, 0], "size": [42, 5, 202] }
+        "rewardAhead": {
+          "position": [0, 0, -90], "size": [60, 20, 40],
+          "edges": { "+z": { "var": "trialEndCm", "times": -1 } }
+        },
+        "rewardBehind": {
+          "position": [0, 0, 90], "size": [60, 20, 40],
+          "edges": { "-z": { "var": "trialEndCm" } }
+        },
+        "below": { "position": [0, -3999.575, 0], "size": [60, 8000.85, 220] }
       }
     }
   },
@@ -51,45 +69,61 @@
     "variables": {
       "rewardMs": {
         "initial": 70,
-        "setting": { "label": "Reward", "unit": "ms", "min": 20, "max": 300 }
-      }
+        "setting": { "label": "Reward", "unit": "ms", "min": 40, "max": 300, "applies": "nextTrial" }
+      },
+      "trialEndCm": {
+        "initial": 70,
+        "setting": { "label": "Trial ends at", "unit": "cm", "min": 20, "max": 90, "applies": "nextTrial" }
+      },
+      "falls": { "initial": 0, "resetEachTrial": true }
     },
     "stateMachine": {
-      "initial": "run",
+      "initial": "begin",
       "states": {
+        "begin": { "entry": [{ "trial": "start" }], "always": [{ "goto": "run" }] },
         "run": {
-          "entry": [{ "trial": "start" }],
           "on": {
-            "enter:rewardAhead": [
-              {
-                "do": [
-                  { "reward": { "durationMs": { "var": "rewardMs" } } },
-                  { "trial": { "end": "rewarded" } },
-                  { "teleport": "start" }
-                ],
-                "goto": "run"
-              }
-            ],
-            "enter:rewardBehind": [
-              {
-                "do": [
-                  { "reward": { "durationMs": { "var": "rewardMs" } } },
-                  { "trial": { "end": "rewarded" } },
-                  { "teleport": "start" }
-                ],
-                "goto": "run"
-              }
-            ],
-            "exit:floor": [{ "do": [{ "trial": { "end": "fell" } }], "goto": "falling" }]
+            "enter:rewardAhead": [{ "goto": "water" }],
+            "enter:rewardBehind": [{ "goto": "water" }],
+            "enter:below": [{ "goto": "falling" }]
           }
         },
         "falling": {
-          "entry": [{ "freeze": true }, { "timer": { "start": "fall", "duration": 5 } }],
+          "entry": [
+            { "freeze": true },
+            { "set": { "falls": { "add": 1 } } },
+            { "timer": { "start": "fall", "duration": 5 } }
+          ],
           "on": {
+            "enter:rewardAhead": [{ "do": [{ "timer": { "cancel": "fall" } }], "goto": "water" }],
+            "enter:rewardBehind": [{ "do": [{ "timer": { "cancel": "fall" } }], "goto": "water" }],
+            "exit:below": [
+              {
+                "do": [
+                  { "timer": { "cancel": "fall" } },
+                  { "teleport": "start" },
+                  { "freeze": false }
+                ],
+                "goto": "run"
+              }
+            ],
             "timer:fall": [{ "do": [{ "teleport": "start" }, { "freeze": false }], "goto": "run" }]
+          }
+        },
+        "water": {
+          "entry": [
+            { "reward": { "durationMs": { "var": "rewardMs" } } },
+            { "trial": { "end": "rewarded" } },
+            { "timer": { "start": "pulse", "durationMs": { "var": "rewardMs" } } }
+          ],
+          "on": {
+            "timer:pulse": [
+              { "do": [{ "teleport": "start" }, { "freeze": false }], "goto": "begin" }
+            ]
           }
         }
       }
-    }
+    },
+    "record": { "perTrial": ["rewardMs", "trialEndCm", "falls"] }
   }
 }

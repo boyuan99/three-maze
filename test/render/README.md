@@ -159,3 +159,38 @@ window shared its code with the others. The stimulus and the preview must not be
 | one object less, but the smallest of `Example01` | 43 to 178 | 0.1 to 1 |
 
 When a maze is changed on purpose, `--write-pictures` makes its picture anew. Look at it before you commit it.
+
+## The experiments of v0.3 and their new versions
+
+```sh
+node test/render/sameLook.mjs                        # all four, half a minute
+node test/render/sameLook.mjs --only hallway02 --pictures --out <folder>   # keeps a picture of every place, to be looked at
+```
+
+hallway01, hallway02, hallway04 and the L corridor are there twice: as Python files with a maze of `public/mazes`,
+and as ready-made designs in `public/experiments`, made of the same mazes (`tools/gallery/designs/_v03.ts`). The
+check holds that an animal sees no difference. In one hidden offscreen window of 1920 × 1080, at pixel ratio 1, it
+opens the page of the stimulus window of v0.3 (`src/scenes/serial/PythonCustomScene.vue`, by `v0Stimulus.ts`) and the
+scene of a session of v1 (`src/scenes/v1/experimentScene.ts`, by `v1Stimulus.ts`), puts the animal to the same place in
+both and compares the pixels: at the start in four directions, at the walls and at a flat angle, before, at and past
+the line, at the ends, in the corners, before and behind the pillar, at the open edge of hallway02 and in the fall
+from it (`sameLookPage.ts`). Both eyes are as high as that of v0.3 is just then: its ball sinks into the floor by a
+fraction of a mm, which is no matter of how the maze is drawn ([docs](../../docs/v0-migration.md#what-the-animal-sees)).
+
+A pixel is *along an edge* if each of its colours lies between those that the old picture has around it, within 1 pixel,
+or 2 past the open edge. The limits (`LIMITS` in `sameLook.mjs`) leave room for other graphics cards, and none for a mistake:
+
+| The worst place, % of the pixels | off by more than 2 of 255 | by more than 8 | by more than 2, not along an edge |
+|---|---|---|---|
+| Limit in the maze | 0.05 | 0.02 | 0.02 |
+| NVIDIA RTX 5070 | 0.027 | 0.0001 | 0.0004 |
+| Intel UHD Graphics 770 | 0.005 | 0 | 0.0001 |
+| the software renderer of Windows (WARP) | 0.008 | 0.0001 | 0 |
+| the software renderer of Chromium (SwiftShader) | 0.030 | 0.016 | 0.010 |
+| the image of the walls and floors decoded as it is (`Chess_Pattern.jpg`) | 23 to 63 | 3.5 to 22 | 20 to 61 |
+| Limit past the open edge | 5 | 4 | 0.1 |
+| these four | 3.1 to 3.5 | 2.1 to 2.5 | 0.06 |
+| the sides of the floor without their stripes | 28 | 28 | 24 |
+
+`--pictures` lays the old picture, the new one and their difference together, the difference 8 times as strong at the
+left, and at the right by how much: up to 2 of 255 dark grey, up to 8 light grey, more white.

@@ -47,7 +47,7 @@ export const meanLight = (lights: readonly Light[]): Rgb =>
 interface Picture { width: number, height: number, light: Float32Array }
 
 /** One of the PNG files the designs are made with: a palette, no row filters (src/designer/generators/png.ts). */
-function readPng(file: Uint8Array): Picture {
+export function readPng(file: Uint8Array): Picture {
   const bytes = Buffer.from(file), chunks = new Map<string, Buffer>()
   for (let at = 8; at < bytes.length;) {
     const length = bytes.readUInt32BE(at)

@@ -6,7 +6,7 @@
 import fs from 'node:fs'
 import { EXPERIMENT_FORMAT } from '../../src/experiment/types.ts'
 import type {
-  Action, AssetPath, Color, ExperimentFile, GuardRef, Id, Material, NumberOperand, Operand, PlaneNode,
+  Action, AssetPath, Color, ExperimentFile, GuardRef, Id, Material, NumberOperand, PlaneNode,
   RendererSettings, Skybox, State, Task, Texture, Transition, Vec2, World,
 } from '../../src/experiment/types.ts'
 import { lightOf, mixDisplay } from '../../src/designer/generators/color.ts'
@@ -184,7 +184,7 @@ export const startTrial: Action = { trial: 'start' }
 export const endTrial = (outcome: Id): Action => ({ trial: { end: outcome } })
 export const startTimer = (timer: Id, duration: NumberOperand): Action => ({ timer: { start: timer, duration } })
 export const cancelTimer = (timer: Id): Action => ({ timer: { cancel: timer } })
-export const set = (values: Record<Id, Operand>): Action => ({ set: values })
+export const set = (values: Extract<Action, { set: unknown }>['set']): Action => ({ set: values })
 
 /** A transition to a state, with what is done on the way. */
 export const go = (goto: Id, ...actions: Action[]): Transition =>

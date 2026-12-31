@@ -75,10 +75,12 @@ describe('the list', () => {
 })
 
 it('all let the operator change how much water a reward is, but for those that give rewards of several sizes', () => {
+  // Those of v0.3 have the limits that they have there, and a change counts from the next trial on (./v03.test.ts)
+  const inV03 = { ...REWARD, min: 40, applies: 'nextTrial' }
   const others = [...results].flatMap(([id, { ir }]) => {
     const { variables } = ir!.task!, rewards = actionsOf(ir!.task!).flatMap(action => ('reward' in action ? [JSON.stringify(action.reward)] : []))
     if (!variables.rewardMs?.setting) return [id]
-    expect([id, [...new Set(rewards)], variables.rewardMs.setting]).toEqual([id, ['{"durationMs":{"var":"rewardMs"}}'], REWARD])
+    expect([id, [...new Set(rewards)], variables.rewardMs.setting]).toEqual([id, ['{"durationMs":{"var":"rewardMs"}}'], /^(hallway|l-corridor)/.test(id) ? inV03 : REWARD])
     return []
   })
   // Longer runs give more, the first round gives drops, every slab counts; and a pulse to be weighed is no reward
