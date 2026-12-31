@@ -87,6 +87,29 @@ describe('the window of a scene', () => {
     }
   })
 
+  it('gives the page of a session what was said of the animal, which has run once that says that the backend has begun it', async () => {
+    const { page, pageOf, last, scenes } = await start(), subject = { id: 'm12', weight_g: 23.4 }, animals = async () => (await page.getAnimals!()).animals
+    await page.keepTypedAnimal!({ values: { id: 'm12' } })
+    await page.openScene!('serial_custom_1', { config: maze('A') })
+    await page.openScene!(ID, { ...SESSION, subject })
+    expect((await pageOf(last()).getSceneConfig!()).animal).toEqual(subject)
+    expect(await page.shownScene!()).not.toHaveProperty('subject') // nobody else needs it
+    // The start can still fail; and no other window can say so
+    pageOf(scenes()[0]!).sessionBegan!()
+    page.sessionBegan!()
+    expect(await page.getAnimals!()).toEqual({ animals: [], typed: { values: { id: 'm12' } } })
+    pageOf(last()).sessionBegan!()
+    await vi.waitFor(async () => expect(await page.getAnimals!()).toEqual({ animals: [{ subject, ranAt: expect.any(Number) }], typed: null }))
+    // Without one, and in a rehearsal, there is nothing to keep
+    for (const given of [{ ...SESSION, subject: null }, { ...REHEARSAL, subject: { id: 'm13' } }]) {
+      await page.closeStimulusWindow!('hallway04_experiment.py')
+      await page.openScene!(ID, given)
+      pageOf(last()).sessionBegan!()
+    }
+    await page.keepTypedAnimal!({ values: {} }) // which comes after whatever was kept before it
+    expect((await animals()).map(({ subject: { id } }: { subject: { id: string } }) => id)).toEqual(['m12'])
+  })
+
   it('counts as open from the click until it is gone, and keeps the displays awake', async () => {
     const { page, at, last, told, loadsPages } = await start()
     loadsPages(false)
@@ -338,5 +361,14 @@ describe('the control window over the stimulus', () => {
     last().minimize()
     expect(await page.showStimulus!()).toBe(true)
     expect([last().isVisible(), last().sent.at(-1), control.isFocused()]).toEqual([true, ['on top', null], true])
+  })
+
+  it('but that of a rehearsal with it: whoever asks for it wants to move the animal there', async () => {
+    const { page, last, control } = await start()
+    await page.openScene!(ID, { ...SESSION, rehearsal: true })
+    last().painted()
+    control.focus()
+    expect(await page.showStimulus!()).toBe(true)
+    expect([last().isFocused(), control.isFocused()]).toEqual([true, false])
   })
 })

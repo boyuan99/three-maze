@@ -29,7 +29,7 @@ async function start({ script = '', program = process.execPath, standIn, install
     fs: { existsSync: () => installed }, path, join: path.join, __dirname: path.resolve('electron'), process: { platform: process.platform, env },
     spawn: (_: string, __: string[], options: object) => standIn ?? spawn(program, ['-e', script], { ...options, cwd: undefined }),
     setTimeout: (fn: () => void, ms: number) => { timeIsUp = fn; waitsMs = ms },
-    screens: { async start() {} }, mazeFiles: { serve() {} }, protocol: {}, runMode: 'packaged', isDevelopment: false, gateMode: null,
+    screens: { async start() {} }, rigChoice: { async start() {} }, mazeFiles: { serve() {} }, protocol: {}, runMode: 'packaged', isDevelopment: false, gateMode: null,
     control: { open: async () => { happened.push('control window') } }, console: { log: (_: string, text: string) => { written.push(text); if (text === waitsUntil) setImmediate(timeIsUp) }, error() {} }
   }
   const code = `let pythonProcess = null, detectedWsPort = null

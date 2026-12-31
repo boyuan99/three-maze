@@ -23,7 +23,7 @@ const PAINTED_MS = 1000
 const SEEN_MS = 50
 
 /**
- *   windows()          those in which a person works: the control window and that of the scene designer
+ *   windows()          those in which a person works: the control window, that of the scene designer, that of Look and that of the results
  *   controlWindow()    whose page is told, or null
  */
 function createBlackScreen ({ BrowserWindow, ipcMain, screen, windows, controlWindow, isControlPage }) {

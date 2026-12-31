@@ -8,6 +8,10 @@
 // closed when the session is over: one that goes first is a picture that was lost (protocol/v1/SPEC.md, R5). Its screen
 // is black by then and stays so (blackScreen.cjs), whatever has become of the session.
 //
+// A rehearsal goes the same way, with a runtime that simulates every device of the rig (threemaze/runtime/rehearsal.py). There
+// is no animal: nobody is asked for one, its screen need not stay black, and a frame clock that fails is told and stops nothing.
+// It runs on any computer, so it needs no rig file: without one that can be used it has the simulated rig that ships.
+//
 // No side effects on require: electron/main.js hands in Electron's parts.
 const { randomInt } = require('crypto')
 const os = require('os')
@@ -29,7 +33,7 @@ const isOfTheClock = (why) => /frame clock/.test(why) && /self-test/.test(why)
  */
 function whyNotArmed (why, folder) {
   const [, ofTheDisk] = /^arming failed: \[(?:WinError|Errno) \d+\] ([^:]*)/.exec(why) ?? []
-  return ofTheDisk ? `the data folder ${folder} cannot be written: ${ofTheDisk}. The rig file says where it is (dataRoot)`
+  return ofTheDisk ? `the data folder ${folder} cannot be written: ${ofTheDisk}. Another one can be chosen on the page of the experiment, beside Data`
     : why.replace(folder.replace(/[\\/]/g, ' '), folder)
 }
 
@@ -49,6 +53,7 @@ function newSessionId (rig) {
 
 /**
  *   rig               electron/rig.cjs
+ *   rigOptions()      what is chosen for this computer in the place of the rig file's (electron/rigChoice.cjs)
  *   designs           electron/designs.cjs
  *   start(options)    starts a rig runtime (electron/runtime.cjs)
  *   python()          { interpreter, detached }
@@ -57,15 +62,16 @@ function newSessionId (rig) {
  *   handover          electron/handover.cjs
  *   black             electron/blackScreen.cjs
  *   openStimulus(id, given)   opens a stimulus window, by the rules of electron/sceneWindows.cjs; gives the window
+ *   onOver()          one is over, or its start, and nothing of it is left
  *   setPriority(pid, priority)   os.setPriority
  *   pageUrl(route)    the address of a page of the renderer
  */
 function createV1Session ({
-  app, ipcMain, dialog, powerMonitor, screen, screens, rig, designs, start, python, checkout, animals, rigInfo, handover, black, openStimulus, setPriority,
-  pageUrl, controlWindow, isControlPage
+  app, ipcMain, dialog, powerMonitor, screen, screens, rig, rigOptions, designs, start, python, checkout, animals, rigInfo, handover, black, openStimulus, setPriority,
+  onOver = () => {}, pageUrl, controlWindow, isControlPage
 }) {
   /**
-   * The one that there is, until its runtime and its window are gone: { id, file, runtime, window, display, told }, with
+   * The one that there is, until its runtime and its window are gone: { id, file, isRehearsal, runtime, window, display, told }, with
    * endedBy, why somebody wants it to end; question, the one that is asked; isOver, and released, which waits until it is
    * gone
    */
@@ -79,8 +85,8 @@ function createV1Session ({
   // ---- the start ----
 
   /** The animal is not to see the desktop of Windows, neither before its window has gone nor after that. No end waits for this in vain */
-  const darken = async ({ display }) => {
-    if (display) await black.cover(display).catch(error => console.error('The screen of the stimulus is not black:', error))
+  const darken = async ({ display, isRehearsal }) => {
+    if (display && !isRehearsal) await black.cover(display).catch(error => console.error('The screen of the stimulus is not black:', error))
   }
   /** Ends the session because the animal does not see it any more */
   function lose (mine, why) {
@@ -100,11 +106,12 @@ function createV1Session ({
     const window = mine.window = openStimulus(mine.id, {
       experimentFile: design.file,
       basePath: design.basePath,
+      rehearsal: mine.isRehearsal,
       design: { path: design.path, name: design.name, worlds: design.worlds, hash: design.hash, content: design.content, basePath: design.basePath, eyeHeight, ...ofItsOwn },
       // The settings of the scene (ExperimentSceneConfig in src/scenes/v1/experimentScene.ts)
       v1: {
         link: url, session: sessionId, experiment: design.file, given: { bytes: design.bytes, base: design.basePath }, ...ofItsOwn,
-        eyeHeight, displayMode, ...displayDelayUs === null ? {} : { displayDelayUs }
+        eyeHeight, displayMode, ...displayDelayUs === null ? {} : { displayDelayUs }, ...mine.isRehearsal && { rehearsal: true }
       }
     })
     mine.display = screens.screenOf(window)
@@ -154,9 +161,15 @@ function createV1Session ({
     window.once('closed', () => set(network, PRIORITY_NORMAL))
   }
 
+  /** The rig file that is chosen, as rig.look() has it. A rehearsal needs none, and `insteadOf` is one that it cannot have */
+  async function rigFor ({ isRehearsal }) {
+    const chosen = await rig.look()
+    return isRehearsal && (!chosen || chosen.problems.length) ? { ...rig.simulated, insteadOf: chosen?.path } : chosen
+  }
+
   /** Resolves once the session runs. Else it fails and says why, and something of it may be left */
   async function begin (mine, { design: file, hash, settings = {}, subject = null }, allowFailedClock) {
-    const [chosen, design] = await Promise.all([rig.look(), designs.open(file, settings)])
+    const [chosen, design] = await Promise.all([rigFor(mine), designs.open(file, settings)])
     if (!chosen) throw new Error('No rig file is chosen. It says where the ball, the valve and the data are. The file sim.json in the folder rigs is that of a simulated rig.')
     if (chosen.problems.length) throw new Error(`The rig file ${chosen.name} cannot be used. ${chosen.problems.map(sentence).join(' ')}`)
     if (design.problem) throw new Error(`The experiment ${design.name} cannot run. ${sentence(design.problem)}`)
@@ -164,7 +177,8 @@ function createV1Session ({
     const sessionId = newSessionId(chosen.name)
     // What the runtime has read counts: the file may have been changed since
     const listening = await launch(mine, {
-      python: python(), checkout, rig: chosen.path, experiment: design.id, experimentFile: design.path, world: design.initialWorld, sessionId, allowFailedClock
+      python: python(), checkout, rig: chosen.path, rigOptions: rigOptions(), experiment: design.id, experimentFile: design.path, world: design.initialWorld, sessionId, allowFailedClock,
+      rehearsal: mine.isRehearsal
     }, subject)
     const { runtime } = mine
     if (listening.rig.problems.length) throw new Error(`The rig file ${chosen.name} cannot be used. ${listening.rig.problems.map(sentence).join(' ')}`)
@@ -177,7 +191,8 @@ function createV1Session ({
     const late = setTimeout(() => lose(mine, `the stimulus window was not ready within ${START_MS / 1000} s`), START_MS)
     await runtime.reaches('running').finally(() => clearTimeout(late))
     mine.runs = true // before that the runtime takes no note
-    if (isCovered) runtime.note(COVERED)
+    if (isCovered && !mine.isRehearsal) runtime.note(COVERED)
+    if (chosen.insteadOf) runtime.note(`three-maze: ${chosen.insteadOf} cannot be used, so this rehearsal has the simulated rig that comes with the program`)
     comeFirst(mine.window) // it is shown by now: Chromium sets the priority itself when that changes
   }
 
@@ -206,21 +221,23 @@ function createV1Session ({
    * it does not start, since its water could be another. settings: with what it is to start, by the ids of the variables
    * that the experiment offers as settings. subject: what was said of the animal (schema/subject-v1.schema.json), or
    * null: then the record says that nobody said which one it was. allowFailedClock: true if a person has said already
-   * that it is to run all the same, false if nobody is to be asked: then that is the answer
+   * that it is to run all the same, false if nobody is to be asked: then that is the answer. rehearsal: it is one, and has
+   * no animal
    */
   async function open (id, given) {
-    const { design: file, subject = null, allowFailedClock = null } = given
+    const { design: file, allowFailedClock = null } = given, isRehearsal = Boolean(given.rehearsal), subject = isRehearsal ? null : given.subject ?? null
     if (subject !== null && typeof subject.id !== 'string') return { isOpen: false, why: 'What was said of the animal does not say which one it is.' }
     const released = Promise.withResolvers()
-    const mine = own = { id, file: path.basename(file), released: released.promise }
+    const mine = own = { id, file: path.basename(file), isRehearsal, released: released.promise }
     const release = async () => {
       mine.isOver = true
       await clear(mine)
       own = null
       released.resolve()
+      onOver()
     }
     for (let isAllowed = allowFailedClock === true; ; isAllowed = true) {
-      const why = await begin(mine, given, isAllowed).then(() => '', ({ message }) => message)
+      const why = await begin(mine, { ...given, subject }, isAllowed).then(() => '', ({ message }) => message)
       if (!why) {
         if (subject) await animals.ran(subject)
         mine.runtime.over.then(release)
@@ -291,10 +308,11 @@ function createV1Session ({
      *  and its frames are recorded as shown */
     seen (how) {
       isCovered = how === 'covered'
-      if (own?.runs && how !== 'minimised') own.runtime?.note(how ? COVERED : 'three-maze: the stimulus is not covered any more')
+      if (own?.runs && !own.isRehearsal && how !== 'minimised') own.runtime?.note(how ? COVERED : 'three-maze: the stimulus is not covered any more')
     },
     /** Whether one is starting, running or ending */
     isOn: () => own !== null,
+    isRehearsal: () => own?.isRehearsal === true,
     /** Whether it is of this file, with or without its ending: so the runtime calls it */
     isOf: (name) => own !== null && (name === own.file || `${name}.experiment.json` === own.file),
     /** While one is ending, what resolves when it is gone; else null */

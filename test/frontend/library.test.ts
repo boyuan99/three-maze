@@ -123,7 +123,7 @@ describe('the lists', () => {
 describe('what is said of an experiment', () => {
   it.each([
     ['"""\nA hallway with walls (public/mazes/Wide) and water\nat both ends. More.\n"""\n', 'A hallway with walls and water at both ends'],
-    ["# coding: utf-8\r\n\r\nr'''Back after 5 s. The rows end with D:\\VirmenData.\r\n'''\r\n", 'Back after 5 s'],
+    ["# coding: utf-8\r\n\r\nr'''Back after 5 s. The rows end with D:\\three-maze-data.\r\n'''\r\n", 'Back after 5 s'],
     ['"""Water at 70.5 cm, e.g. In the arm (left or right) (Wide)! Dry (public/mazes/Other)."""', 'Water at 70.5 cm, e.g. In the arm (left or right)!'],
     ['"""Is it dark? Yes."""', 'Is it dark?'],
     ['"""\\\nWide (public/mazes/Wide/Wide.json), and long: approx. half of it\n\nThe second part."""', 'Wide, and long: approx. half of it'],

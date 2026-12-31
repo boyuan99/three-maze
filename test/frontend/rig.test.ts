@@ -184,7 +184,7 @@ describe('the checker', () => {
     const interpreter = path.join(REPO_ROOT, '.venv', ...process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python3'])
     const at = { isBusy: false }, python = vi.fn(() => ({ interpreter }))
     const { look } = createRig({
-      ipcMain: { handle() {} }, dialog: {}, store: { read: async () => ({ path: file }) }, checkout, python,
+      ipcMain: { handle() {} }, dialog: {}, store: { read: async () => ({ path: file }) }, checkout, python, options: () => [],
       controlWindow: () => null, isControlPage: () => true, isBusy: () => at.isBusy
     })
     return { at, python, look }
@@ -212,7 +212,7 @@ describe('the checker', () => {
           return { canceled: false, filePaths: [file] }
         }
       },
-      checkout: REPO_ROOT, python: rigOf(old).python, controlWindow: () => null, isControlPage: () => true, isBusy: () => false
+      checkout: REPO_ROOT, python: rigOf(old).python, options: () => [], controlWindow: () => null, isControlPage: () => true, isBusy: () => false
     })
     expect((await handlers.get('choose-rig')!({})).name).toBe('new')
   })

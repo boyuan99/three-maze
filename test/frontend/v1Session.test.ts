@@ -117,21 +117,6 @@ it('sessions have a picture also after the graphics process has died three times
   expect(switches).toEqual(expect.arrayContaining(['disable-gpu-process-crash-limit', 'disable-domain-blocking-for-3d-apis']))
 })
 
-it('a rehearsal opens the experiment in the scene designer, to walk through it, and needs no rig', async () => {
-  const { run, scenes, page } = await start({ rig: null })
-  expect(await run({ rehearsal: true })).toEqual(RAN)
-  expect(scenes().map(({ url }) => decodeURIComponent(url.split('/#/')[1]!))).toEqual([`designer?open=${ROOMS}&walk=1`])
-  expect(await page.shownScene!()).toBeNull()
-})
-
-it('a rehearsal takes no settings before it starts, and says where they can be tried', async () => {
-  const { run, scenes } = await start({ rig: null })
-  expect(await run({ rehearsal: true, settings: { rewardMs: 50 } }))
-    .toEqual({ isOpen: false, why: 'A rehearsal of this experiment starts as its file says. Its settings can be changed while it runs.' })
-  expect(scenes()).toEqual([])
-  expect(await run({ rehearsal: true, settings: {} })).toEqual(RAN)
-})
-
 // ---- a start and an end that take their time ----
 
 function promise<T>() {
@@ -142,7 +127,7 @@ function promise<T>() {
 /** A rig runtime that does what the test says */
 function standInRuntime() {
   const runtimes: Array<ReturnType<typeof one>> = []
-  function one(options: { sessionId: string, rig: string, subjectFile: string | null, rigInfoFile: string | null, allowFailedClock: boolean }) {
+  function one(options: { sessionId: string, rig: string, subjectFile: string | null, rigInfoFile: string | null, allowFailedClock: boolean, rehearsal: boolean }) {
     const listening = promise<object>(), over = promise<string>(), gone = promise<void>()
     const states = { armed: promise<void>(), running: promise<void>() }
     const all = [listening, ...Object.values(states)]
@@ -646,9 +631,31 @@ describe.runIf(fs.existsSync(PYTHON))('the steps of a session', () => {
       expect(seen).toEqual([null, 2, null])
     })
 
+    it('has nothing beside it: the results of the session wait until nothing of that is left, and come beside the black screen', async () => {
+      const { runtime, answer, black, page, window, windows } = await opened(), results = () => windows.filter(({ url }) => url.endsWith('#/results'))
+      window.painted()
+      runtime.comesTo('running')
+      await answer
+      expect(await page.openResults!('given', { record: null, waterShutAt: null }, false)).toBe(true)
+      runtime.isOver()
+      await until(() => window.isGone)
+      expect(results()).toEqual([])
+      runtime.exits()
+      await until(() => results().length)
+      results()[0]!.painted()
+      expect([results().length, results()[0]!.isVisible(), black() !== null]).toEqual([1, true, true])
+      results()[0]!.setBounds(TWO[1]!.bounds) // somebody takes it there, where it would lie under the black
+      await until(() => !black())
+    })
+
     it.each([
       ['the operator gives it free', ({ page }: Program) => { void page.freeScreen!() }],
-      ['the control window closes: nobody could, and the program would not end', ({ control }: Program) => { control.close() }]
+      ['the control window closes: nobody could, and the program would not end', ({ control }: Program) => { control.close() }],
+      ['somebody brings the window of Look there, which would lie under it', async ({ page, windows }: Program) => {
+        await page.openLook!({ name: 'Hallway04', aspect: 1, maze: { name: 'Hallway04', objects: [] } })
+        windows.at(-1)!.painted()
+        windows.at(-1)!.setBounds(TWO[1]!.bounds)
+      }]
     ])('is black at once when its window is minimised, also if the start comes to nothing, until %s', async (_, free) => {
       const { runtime, window, answer, ...program } = await opened()
       window.minimize()
@@ -659,6 +666,77 @@ describe.runIf(fs.existsSync(PYTHON))('the steps of a session', () => {
       expect(program.black()!.isShown).toBe(true)
       free(program as never)
       await until(() => !program.black())
+    })
+  })
+
+  describe('a rehearsal', () => {
+    const SIM = path.join(REPO_ROOT, 'rigs', 'sim.json')
+    /** One whose window is open; the runtime does nothing by itself */
+    async function rehearsed({ given = {}, ...options }: { given?: object } & Parameters<typeof start>[0] = {}) {
+      const stand = standInRuntime(), program = await start({ startRuntime: stand.startRuntime, ...options }), answer = program.run({ rehearsal: true, ...given })
+      await until(() => stand.runtimes.length)
+      const runtime = stand.runtimes[0]!
+      runtime.listens()
+      runtime.comesTo('armed')
+      await until(() => program.scenes().length)
+      return { ...program, runtime, answer, window: program.scenes()[0]! }
+    }
+
+    it('has a runtime that is told that it is one, and the window of the stimulus, whose page knows it', async () => {
+      const { runtime, answer, window, page, pageOf, told } = await rehearsed({ given: { settings: { rewardMs: 50 }, subject: { id: 'm12' } } })
+      runtime.comesTo('running')
+      expect(await answer).toEqual(RAN)
+      expect(runtime.options).toMatchObject({ rehearsal: true, rig: path.join(dir, 'rig.json'), subjectFile: null, sessionId: expect.stringMatching(/_rig-test-rig(-\d+)?$/) })
+      expect(await pageOf(window).getSceneConfig!()).toMatchObject({ v1: { rehearsal: true, settings: { rewardMs: 50 } } })
+      expect(await page.shownScene!()).toMatchObject({ rehearsal: true, experimentFile: 'three-rooms.experiment.json', design: { settings: { rewardMs: 50 } } })
+      expect(window.isFullScreen()).toBe(true)
+      // Whatever somebody has said of an animal: there is none, and none has run
+      expect([told.at(-1)!.animal, (await page.getAnimals!()).animals]).toEqual([null, []])
+      // Another one does not begin beside it
+      expect((await page.openScene!(ID, { design: ROOMS })).why).toBe('The window of a rehearsal is open already (three-rooms.experiment.json). Close it first.')
+    })
+
+    it('needs no rig file: without one, and with one that cannot be used, it has the simulated rig that ships, and the record says so', async () => {
+      const none = await rehearsed({ rig: null })
+      none.runtime.comesTo('running')
+      expect([await none.answer, none.runtime.options.rig, none.runtime.notes]).toEqual([RAN, SIM, []])
+      const rig = writeRig({ name: 'my rig' }), wrong = await rehearsed({ rig })
+      wrong.runtime.comesTo('running')
+      expect([await wrong.answer, wrong.runtime.options.rig, wrong.runtime.options.sessionId]).toEqual([RAN, SIM, expect.stringMatching(/_rig-sim(-\d+)?$/)])
+      expect(wrong.runtime.notes).toEqual([`three-maze: ${rig} cannot be used, so this rehearsal has the simulated rig that comes with the program`])
+    })
+
+    it('leaves no black screen, whether it has run or not, and has nothing to do with one that is there', async () => {
+      const { runtime, window, black, answer, run } = await rehearsed()
+      window.painted()
+      runtime.comesTo('running')
+      await answer
+      runtime.isOver()
+      await until(() => window.isGone)
+      runtime.exits()
+      await settled()
+      expect(black()).toBeNull()
+      expect((await run({ rehearsal: true, design: path.join(dir, 'gone.experiment.json') })).why).toMatch(/^The experiment gone cannot run\. Its file is not there/)
+    })
+
+    it('opens beside the control window on a PC with one screen; that the two lie over each other is no news of it', async () => {
+      const { window, control, page, runtime, answer } = await rehearsed({ screens: TWO.slice(0, 1) }), covered: unknown[] = []
+      page.onStimulusCovered!((_: boolean, how: string | null) => covered.push(how))
+      window.painted()
+      runtime.comesTo('running')
+      await answer
+      control.setBounds({ x: 0, y: 0, width: 1920, height: 1040 })
+      control.focus()
+      expect([window.isFullScreen(), covered, runtime.notes]).toEqual([false, ['covered'], []])
+    })
+
+    it('ends with its window, as a session does', async () => {
+      const { window, runtime, answer } = await rehearsed()
+      window.close()
+      expect(runtime.told[0]).toEqual(['abort', 'the stimulus window was closed'])
+      runtime.isOver('the stimulus window was closed')
+      runtime.exits()
+      expect(await answer).toEqual({ isOpen: false, why: 'The stimulus window was closed.' })
     })
   })
 
@@ -830,6 +908,27 @@ describe.runIf(fs.existsSync(PYTHON))('with the rig runtime itself', () => {
     })).toEqual([])
   })
 
+  it('a rehearsal opens none of the devices that the rig file names, and says in its record that it was one', async () => {
+    // The ball of v0.3 on a port that no computer has, and a valve on a card without its driver
+    const real = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'rigs', 'example-v03-rig.json'), 'utf8'))
+    const rig = writeRig({ ...real, name: 'test-rig', dataRoot: 'data', devices: { ...real.devices, ball: { ...real.devices.ball, port: 'COM250' } }, safety: { reward: { maxPulseMs: 200, minIntervalMs: 50, maxTotalMsPerSession: 60_000 } } })
+    const program = await start({ rig }), answer = program.run({ rehearsal: true }), { got } = await joinsAsScene(program, { pass: false, median_hz: 56.5 })
+    // The frame clock has failed: that is told, and stops no rehearsal
+    expect(await answer).toEqual(RAN)
+    await until(() => got.samples > 2)
+    const { sessionId, folder } = program.told.at(-1)!
+    expect(folder).toBe(path.join(dir, 'data', 'rehearsals', sessionId))
+    await program.page.closeStimulusWindow!('three-rooms')
+    const record = JSON.parse(fs.readFileSync(path.join(folder, 'session.json'), 'utf8'))
+    expect(record).toMatchObject({
+      rehearsal: true, status: 'complete', subject: null, rig: { name: 'test-rig', data_root: path.join(dir, 'data', 'rehearsals') },
+      devices: { ball: { driver: 'simulated', profile: 'legacy-v0.3' }, valve: { driver: 'simulated' } }
+    })
+    expect(record.alarms.map(({ data }: { data: { code: string } }) => data.code)).toContain('frame_clock')
+    expect(fs.readFileSync(path.join(folder, 'rig.json')).equals(fs.readFileSync(rig))).toBe(true)
+    expect(program.black()).toBeNull()
+  })
+
   it('the record has the animal as it was described, and what the program knows of this computer', async () => {
     const subject = { id: "m12 'Zoë' 小鼠/a", sex: 'female', birth: '2026-08-31', weight_g: 24.5, notes: 'left eye closed' }
     const program = await start(), answer = program.run({ subject }), { got } = await joinsAsScene(program)
@@ -975,8 +1074,25 @@ describe.runIf(fs.existsSync(PYTHON))('with the rig runtime itself', () => {
     fs.writeFileSync(taken, '')
     const { run, scenes, told } = await start({ rig: writeRig({ dataRoot: 'a file/data' }) })
     const { isOpen, why } = await run()
-    expect([isOpen, why.startsWith(`The data folder ${path.join(taken, 'data')} cannot be written: `), /The rig file says where it is \(dataRoot\)\.$/.test(why)], why).toEqual([false, true, true])
+    expect([isOpen, why.startsWith(`The data folder ${path.join(taken, 'data')} cannot be written: `), /Another one can be chosen on the page of the experiment, beside Data\.$/.test(why)], why).toEqual([false, true, true])
     expect([scenes(), told.at(-1)]).toEqual([[], null])
+  })
+
+  it('its data go into the folder that is chosen for this computer, and the record has that of the file, too', async () => {
+    const taken = path.join(dir, 'a file')
+    fs.writeFileSync(taken, '')
+    const program = await start({ rig: writeRig({ dataRoot: 'a file/data' }) })
+    program.answers.push(path.join(dir, 'data'))
+    expect((await program.page.chooseDataFolder!()).isDone).toBe(true)
+    await program.page.chooseForRig!('ballPort', 'COM12') // which a simulated ball has not
+    const answer = program.run()
+    await joinsAsScene(program)
+    expect(await answer).toEqual(RAN)
+    const { sessionId, folder } = program.told.at(-1)!
+    await program.page.closeStimulusWindow!('three-rooms')
+    expect(folder).toBe(path.join(dir, 'data', sessionId))
+    const { record } = recordOf(sessionId)
+    expect(record.rig).toMatchObject({ data_root: path.join(dir, 'data'), replaced: [{ pointer: '/dataRoot', file: 'a file/data', value: path.join(dir, 'data') }] })
   })
 
   it('a rig file that was changed since somebody looked at it is judged by the runtime', async () => {

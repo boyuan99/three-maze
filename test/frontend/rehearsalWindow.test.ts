@@ -82,7 +82,7 @@ it('the page asks the backend for what its window was opened for', async () => {
   const page = fs.readFileSync(path.join(REPO_ROOT, 'src', 'scenes', 'serial', 'PythonCustomScene.vue'), 'utf8')
   const [, reads] = /const rehearsal = (.+)/.exec(page)!
   const [, message] = /request\('experiment_register', (\{[^]+?\}), EXPERIMENT_REGISTER_TIMEOUT_MS\)/.exec(page)!
-  const ask = new Function('route', 'experimentFile', `const rehearsal = ${reads}, settings = null; return ${message}`)
+  const ask = new Function('route', 'experimentFile', 'settings', 'animal', `const rehearsal = ${reads}, rig = null; return ${message}`)
   const experiment = 'serial_custom_experiment_hallway04_experiment.py'
   const asked = []
   for (const [rehearsal, id] of [[true, 'serial_custom_7'], [true, experiment], [false, 'serial_custom_7'], [undefined, experiment]] as const) {
@@ -90,7 +90,9 @@ it('the page asks the backend for what its window was opened for', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: generateRoutes() })
     await router.push(new URL(window.url).hash.slice(1))
     const route = router.currentRoute.value
-    asked.push([route.name, route.params.id, ask(route, { value: 'a.py' })])
+    asked.push([route.name, route.params.id, ask(route, { value: 'a.py' }, null, undefined)])
+    const settings = { WATER_DURATION_MS: 40 }, animal = { id: 'm12', weight_g: 23.4 }
+    expect([ask(route, { value: 'a.py' }, settings, undefined).config, ask(route, { value: 'a.py' }, {}, animal).config]).toEqual([{ settings }, { animal }])
   }
   const what = (rehearsal: boolean) => ({ filename: 'a.py', config: {}, rehearsal })
   expect(asked).toEqual([

@@ -10,6 +10,7 @@
 // No side effects on require: electron/main.js hands in the folder and Electron's parts.
 const fs = require('fs')
 const path = require('path')
+const { createRecords } = require('./records.cjs')
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -32,7 +33,7 @@ const replace = (temporary, file) => patiently(() => fs.promises.rename(temporar
 
 function createStores (folder) {
   const problems = [] // sentences about files that were damaged
-  const stores = []
+  const unread = new Set() // the files that nobody has read yet
   const running = new Set() // what is being done with any of the files
 
   /**
@@ -70,11 +71,15 @@ function createStores (folder) {
       try {
         text = await patiently(() => fs.promises.readFile(target, 'utf8'))
         const kept = JSON.parse(text)
-        if (kept && typeof kept === 'object' && Array.isArray(kept) === Array.isArray(empty)) return { text, kept }
+        if (kept && typeof kept === 'object' && Array.isArray(kept) === Array.isArray(empty)) {
+          unread.delete(own)
+          return { text, kept }
+        }
       } catch (error) {
         if (text === null && error.code !== 'ENOENT') throw error
       }
       if (text !== null) await putAside() // the next change would overwrite it
+      unread.delete(own)
       return { text: null, kept: structuredClone(empty) }
     }
 
@@ -85,7 +90,7 @@ function createStores (folder) {
         const now = JSON.stringify(edit(kept) ?? kept, null, 2)
         if (now === text) return true
         try {
-          await fs.promises.mkdir(folder, { recursive: true })
+          await fs.promises.mkdir(path.dirname(target), { recursive: true })
           // On the disk before it takes the old one's place: a power cut leaves the old one or the new one
           await fs.promises.writeFile(`${target}.tmp`, now, { flush: true })
           await replace(`${target}.tmp`, target)
@@ -96,7 +101,7 @@ function createStores (folder) {
         }
       })
     }
-    stores.push(own)
+    unread.add(own)
     return own
   }
 
@@ -104,6 +109,9 @@ function createStores (folder) {
   async function settled () {
     while (running.size) await Promise.all(running)
   }
+
+  // What the control window keeps of every session, and what a person has said of it (electron/records.cjs)
+  const sessions = createRecords({ folder, store })
 
   return {
     // The scenes loaded from files and the experiments chosen for them, by scene id
@@ -115,18 +123,27 @@ function createStores (folder) {
     display: store('displayPreference.json', 'The file with the chosen screen'),
     // Where the control window was, and its theme (electron/controlWindow.cjs)
     controlWindow: store('controlWindow.json', 'The file with the place and the theme of this window'),
+    // Where the window of Look was (electron/lookWindow.cjs)
+    look: store('lookWindow.json', 'The file with the place of the window of Look'),
+    // ... and that of the results (electron/resultsWindow.cjs)
+    results: store('resultsWindow.json', 'The file with the place of the window of the results'),
     // The rig file that a person has chosen (electron/rig.cjs), and the experiments of v1 that somebody has added to
     // the list, by their paths (electron/designs.cjs)
     rig: store('rigFile.json', 'The note of the chosen rig file'),
+    // The folder of the data, the port of the ball and the output of the valve that are chosen for this computer
+    // (electron/rigChoice.cjs)
+    rigChoice: store('rigChoice.json', 'The note of the folder, the port and the output that were chosen'),
+    // The fields of the page that tests the valve, and what was weighed there (electron/valveTest.cjs)
+    valveTest: store('valveTest.json', 'The note of the last test of the valve and of what was weighed'),
     designs: store('designs.json', 'The list of the added experiments', []),
     // The animals that have run, and what is typed of the next one (electron/animals.cjs)
     animals: store('animals.json', 'The list of the animals'),
-    // What the control window keeps of every session that has ended
-    sessions: store('sessions.json', 'The list of past sessions', []),
+    sessions,
 
     /** What was damaged since the program started, in any of the files: those that nobody has read yet are read now */
     async problems () {
-      await Promise.all(stores.map(store => store.read().catch(() => {})))
+      await sessions.once().catch(() => {})
+      await Promise.all([...unread].map(store => store.read().catch(() => {})))
       return [...problems]
     },
     settled,
@@ -143,10 +160,15 @@ function createStores (folder) {
   }
 }
 
-const MOST_RECORDS = 200
-/** How long the text of a record can be. All of them are read and written with every one, which must stay quick */
+/** How long the text of a record can be: all of its month are read and written with it, which must stay quick */
 const LONGEST_RECORD = 100_000
-const isRecord = (one) => typeof one?.sessionId === 'string' && Number.isFinite(one.startedAt)
+/** What a person can say of a record, and what counts of it (electron/records.cjs): some sentences, and a name as the form for the animal takes it */
+const LONGEST_NOTE = 1000, LONGEST_NAME = 100
+const SAID = {
+  note: text => typeof text === 'string' && text.length <= LONGEST_NOTE,
+  animal: text => typeof text === 'string' && text.length <= LONGEST_NAME,
+  isArchived: is => typeof is === 'boolean'
+}
 
 // The pictures of the list (src/thumbnails.ts): one PNG file per thumbnail, named by its key (a SHA-256 that the
 // control window computes from the scene)
@@ -167,12 +189,15 @@ function registerStoresIpc ({ ipcMain, stores, folder, isControlPage }) {
   ipcMain.handle('delete-control-file', (event, id) => controlFiles.change(kept => { delete kept[id] }))
 
   // The records of past sessions, the newest first. What else is in a record is the page's business
-  ipcMain.handle('get-session-records', async (event) => isControlPage(event) ? (await sessions.read()).filter(isRecord) : null)
+  ipcMain.handle('get-session-records', (event) => isControlPage(event) ? sessions.read() : null)
   ipcMain.handle('keep-session-record', (event, text) => {
     if (!isControlPage(event) || typeof text !== 'string' || text.length > LONGEST_RECORD) return false
     const record = JSON.parse(text)
-    return isRecord(record) && sessions.change(kept => [record, ...kept.filter(one => isRecord(one) && one.sessionId !== record.sessionId)]
-      .sort((a, b) => b.startedAt - a.startedAt).slice(0, MOST_RECORDS)).catch(() => false)
+    return sessions.isRecord(record) && sessions.keep(record).catch(() => false)
+  })
+  ipcMain.handle('add-to-session-records', (event, ids, what) => {
+    if (!isControlPage(event) || !Array.isArray(ids) || !what || !Object.entries(what).every(([name, value]) => Object.hasOwn(SAID, name) && SAID[name](value))) return false
+    return sessions.add(ids, what).catch(() => false)
   })
 
   ipcMain.handle('get-store-problems', (event) => isControlPage(event) ? stores.problems() : null)

@@ -55,6 +55,7 @@ export async function startMain(
   const buttons: Array<string | Promise<string>> = []
   const asked: Array<{ title: string, message: string, detail?: string, onEnter: string | undefined }> = []
   const opened: string[] = []
+  const bin: string[] = [], held = new Set<string>()
   const over: unknown[] = []
   const watched: Array<[StandInWindow, string]> = []
   const told: unknown[] = [] // what the backend was told
@@ -95,7 +96,13 @@ export async function startMain(
     }),
     shell: withNothingElse({
       openPath: async (folder: string) => { opened.push(folder); return fs.existsSync(folder) ? '' : 'It is not there' },
-      showItemInFolder: (file: string) => { opened.push(file) }
+      showItemInFolder: (file: string) => { opened.push(file) },
+      trashItem: async (file: string) => {
+        if (file !== path.resolve(file)) throw new Error('Failed to parse path') // Electron takes a path only as Windows writes it
+        if (held.has(path.basename(file))) throw new Error('Failed to move item to trash')
+        fs.rmSync(file, { recursive: true })
+        bin.push(file)
+      }
     }),
     ipcMain: { handle: listen, on: listen }
   })
@@ -179,6 +186,8 @@ export async function startMain(
     buttons, asked,
     /** The folders that were opened, and the files that were shown in theirs */
     opened,
+    /** What lies in the recycle bin, and the names of files that it does not take */
+    bin, held,
     /** What gate mode watches: [window, role] */
     watched,
     /** What the backend was told */

@@ -47,12 +47,15 @@ describe('the page on adding scenes and experiments', () => {
     const { initial, states } = experiment.task.stateMachine
     const transitions = Object.values<any>(states).flatMap(({ on }) => Object.entries<any>(on))
     const steps = transitions.flatMap(([, handlers]) => handlers)
+    const actions = [...Object.values<any>(states).flatMap(({ entry }) => entry), ...steps.flatMap(step => step.do ?? [])]
+    const timers = actions.flatMap(({ timer }) => timer?.start ?? [])
     for (const [event] of transitions) {
       expect(event).toMatch(new RegExp(PHASE1_EVENT_PATTERN))
-      expect(Object.keys(zones)).toContain(event.split(':')[1])
+      const [kind, id] = event.split(':')
+      expect(kind === 'timer' ? timers : Object.keys(zones)).toContain(id)
     }
     for (const state of [initial, ...steps.map(step => step.goto)]) expect(Object.keys(states)).toContain(state)
-    for (const action of [...Object.values<any>(states).flatMap(({ entry }) => entry), ...steps.flatMap(step => step.do)]) {
+    for (const action of actions) {
       expect(PHASE1_ACTIONS).toContain(Object.keys(action)[0])
       if (action.teleport) expect(Object.keys(spawns)).toContain(action.teleport)
     }
@@ -103,10 +106,10 @@ describe('the commands and files that the documents name', () => {
   it('are those of the app where the README says what it keeps', () => {
     const section = read('README.md').split('### Where the app keeps its files\n')[1]!.split('\n## ')[0]!
     const kept = [...section.matchAll(/`(\w+(?:\.json|\/))`/g)].map(([, file]) => file!.replace('/', ''))
-    const stores = [...read('electron/stores.cjs').matchAll(/\bstore\('(\w+\.json)'/g)].map(([, file]) => file)
+    const stores = [...(read('electron/stores.cjs') + read('electron/records.cjs')).matchAll(/\bstore\('(\w+\.json)'/g)].map(([, file]) => file)
     const designers = [...read('electron/designer.cjs').matchAll(/\(userData, '([\w.]+)'\)/g)].map(([, file]) => file)
-    expect([stores.length, designers.length]).toEqual([9, 2])
-    expect(kept.sort()).toEqual([...stores, ...designers, 'thumbnails'].sort())
+    expect([stores.length, designers.length]).toEqual([13, 2])
+    expect(kept.sort()).toEqual([...stores, ...designers, 'sessions', 'thumbnails'].sort())
     expect(section).toContain(`%APPDATA%\\${name}\``)
   })
 })

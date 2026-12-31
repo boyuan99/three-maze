@@ -13,19 +13,19 @@ const listen = (channel, take) => {
 contextBridge.exposeInMainWorld('electron', {
   // ---- scenes, sessions and rehearsals (electron/sceneWindows.cjs) ----
 
-  // Opens the window of a scene: { config, basePath?, experimentFile?, rehearsal?, settings? }. Resolves to
+  // Opens the window of a scene: { config, basePath?, experimentFile?, rehearsal?, settings?, subject? }. Resolves to
   // { isOpen, why }, where `why` is '' or a sentence that says why it is not open. `settings` are values for those that
   // the experiment offers, { NAME: value }, and hold from its first trial on; without them it begins as its file says.
-  // While the window of a session or a rehearsal is open, no other opens. Control window only
+  // `subject` is what was said of the animal of a session, by the fields of schema/subject-v1.schema.json, or null if
+  // nobody said which one it is. While the window of a session or a rehearsal is open, no other opens. Control window only
   //
   // For an experiment of v1 it gets { design: <path>, hash, subject, settings? } instead. It then resolves once the session
   // runs, some ten seconds later: until then `why` says what has kept it from running, such as a setting beyond its
-  // limits, and no window is left. `subject` is what was said of the animal, by the fields of
-  // schema/subject-v1.schema.json, or null: then the record says that nobody said which one it was. `settings` are by the
-  // ids of their variables. With { design, rehearsal: true } the scene designer opens the file to walk through it, and
-  // there is no session. A frame clock that has failed its check ends a session before its first sample, and the program
+  // limits, and no window is left. `settings` are by the ids of their variables. { design, rehearsal: true, settings? }
+  // rehearses it: it has no `subject`, needs no rig file, and resolves in the same way. A frame clock that has failed its
+  // check ends a session before its first sample, and the program
   // asks whether it is to run all the same; with allowFailedClock: true a person has said so before, and with false the
-  // page asks
+  // page asks. A rehearsal goes on with it
   openScene: (id, given) => ipcRenderer.invoke('open-scene', id, given),
   // What the open window of a session or a rehearsal was given when it opened, and the size of its page in CSS
   // pixels: { id, experimentFile, rehearsal, config, basePath, settings, size: { width, height } }, or null. For a session
@@ -53,10 +53,14 @@ contextBridge.exposeInMainWorld('electron', {
   // Whether any scene window is open: { open }. No thumbnail is drawn meanwhile (src/thumbnails.ts)
   getSceneWindowState: () => ipcRenderer.invoke('get-scene-window-state'),
   onSceneWindowsChanged: (take) => listen('scene-windows-changed', take),
-  // What the page of a scene window shows: { sceneName, config, experimentFile, settings }, and for a session of v1 `v1`,
-  // the settings of its scene (src/scenes/v1/experimentScene.ts). The page of that says so if it cannot show it
+  // What the page of a scene window shows: { sceneName, config, experimentFile, settings }; for the backend `rig`, what is
+  // chosen for this computer by the names of an experiment of v0.3, if anything is (electron/rigChoice.cjs), and `animal`,
+  // what was said of the animal of a session, if it has one; and for a session of v1 `v1`, the settings of its scene
+  // (src/scenes/v1/experimentScene.ts). The page of that says so if it cannot show it. The page of a session of v0.3 says
+  // when the backend has begun it: from then on its animal is one that has run
   getSceneConfig: () => ipcRenderer.invoke('get-scene-config'),
   refuseScene: (why) => ipcRenderer.send('scene-refused', why),
+  sessionBegan: () => ipcRenderer.send('session-began'),
 
   // ---- the backend ----
 
@@ -68,8 +72,10 @@ contextBridge.exposeInMainWorld('electron', {
 
   // The rig file that a person has chosen: { path, name, isSimulated, devices: [{ name, role, what }], dataRoot, folder:
   // { isThere, canWrite, freeBytes }, picture: { eyeHeight, displayMode, displayDelayUs }, water: { limits, flushMs,
-  // points, date } or null without a valve, roomNeeded, problems }, or null if none is. `problems` are sentences, each
-  // with its place in the file; with one the file cannot be used, and the rest may be missing. chooseRig() asks for
+  // points, date } or null without a valve, roomNeeded, canChoose, inFile, problems }, or null if none is. `problems` are
+  // sentences, each with its place in the file; with one the file cannot be used, and the rest may be missing. All is as it
+  // holds with what is chosen for this computer: `canChoose` says what of that the rig has, `inFile` what stands in the
+  // file in the place of something chosen, both by the names { dataFolder, ballPort, waterOutput }. chooseRig() asks for
   // another file and resolves to the one that is chosen then; chooseRig(path) takes one of those that getRigFiles() has,
   // which were chosen before, without asking. onRigChanged calls take(rig) when a look has found something new, and
   // gives a function that ends it. Control window only
@@ -77,6 +83,15 @@ contextBridge.exposeInMainWorld('electron', {
   getRigFiles: () => ipcRenderer.invoke('get-rig-files'),
   chooseRig: (file) => ipcRenderer.invoke('choose-rig', file),
   onRigChanged: (take) => listen('rig-changed', take),
+  // What is chosen for this computer in the place of what the experiments and the rig files say (electron/rigChoice.cjs):
+  // { dataFolder, ballPort, waterOutput, constants }, each null for as in the file; `constants` has those that are chosen
+  // by the names of an experiment of v0.3, { PORT, DATA_DIR, DAQ_DEVICE, DAQ_CHANNEL }, as describe() takes them.
+  // chooseForRig('ballPort', 'COM12') takes a text as somebody has typed it, or null for as in the file. It resolves to
+  // { isDone, why, choice }: why it cannot be that, such as while a session is on, or, if it is done, that the disk did not
+  // take it. chooseDataFolder() asks a person for the folder; `why` is '' if none was chosen. Control window only
+  getRigChoice: () => ipcRenderer.invoke('get-rig-choice'),
+  chooseForRig: (what, text) => ipcRenderer.invoke('choose-for-rig', what, text),
+  chooseDataFolder: () => ipcRenderer.invoke('choose-data-folder'),
   // Opens the valve of that rig once for so many ms while no session is on, so that water fills its line: nobody may be at
   // the spout (electron/flush.cjs). Resolves once it is closed, to { outcome, ms, why, mayBeOpen }. outcome: 'done',
   // 'truncated' if it was closed early, 'refused' if it was not opened, 'failed', or 'unresolved', when nobody can say what
@@ -84,6 +99,20 @@ contextBridge.exposeInMainWorld('electron', {
   // that the valve is closed. No session starts meanwhile. stopFlush() closes the valve at once. Control window only
   flushLine: (ms) => ipcRenderer.invoke('flush-line', ms),
   stopFlush: () => ipcRenderer.invoke('stop-flush'),
+  // Tests a valve while no session is on (electron/valveTest.cjs): { valve, output, volts, ms, pulses, everyMs } gives so many
+  // pulses of ms, one every everyMs. valve: 'rig', that of the chosen rig file; 'output', that on `output`, such as Dev1/ao0,
+  // which `volts` open; 'simulated', which gives no water. Nobody may be at the spout. Resolves once it is closed, to
+  // { outcome, why, mayBeOpen, given, isCut, openMs, leastMs, meanMs, mostMs, timing } as threemaze/runtime/valve_test.py has them.
+  // No session, rehearsal or flush starts meanwhile. stopValveTest() closes the valve at once. Control window only
+  testValve: (asked) => ipcRenderer.invoke('test-valve', asked),
+  stopValveTest: () => ipcRenderer.invoke('stop-valve-test'),
+  // What a flush or a test says meanwhile: take({ what: 'flush' or 'test', ... }) with { pulse, isOpen, given, ... } just before
+  // and behind each pulse of a test, and { isClosing: true } when the program that had opened the valve is gone without a
+  // word, or could not close it, and another one is closing it. Gives a function that ends it. Control window only
+  onValve: (take) => listen('valve-news', take),
+  // What the page of the test keeps on this computer, any object: its fields, and what was weighed. Control window only
+  getValveTest: () => ipcRenderer.invoke('get-valve-test'),
+  keepValveTest: (what) => ipcRenderer.invoke('keep-valve-test', what),
   // The rig runtime of the session: take({ url, token, sessionId, experiment, folder, animal }) once one has begun, also
   // if it began before this page, and take(null) when it has gone. `folder`: that of its data; `animal`: which one it is,
   // or null if nobody has said it. Whoever has the token can open the valve: it is for the hello of this page alone.
@@ -114,6 +143,54 @@ contextBridge.exposeInMainWorld('electron', {
     return () => { isTold = true; end() }
   },
   freeScreen: () => ipcRenderer.invoke('free-screen'),
+
+  // ---- the window of Look (electron/lookWindow.cjs) ----
+
+  // Looks round a maze or a world of an experiment of v1 in a window of its own, or shows another one in the window that is
+  // open: { name, aspect } with { maze } or with { design: { content, basePath }, worlds, world, eyeHeight? }. aspect: how
+  // many times as wide as high the screen of the animal is. Resolves to { isOpen, why }: while a session or a rehearsal is
+  // on it opens nothing. Control window only
+  openLook: (what) => ipcRenderer.invoke('open-look', what),
+  // For the page of that window: calls take(what) at once and whenever something else is looked at. Gives a function that
+  // ends it
+  onLook: (take) => {
+    let isTold = false
+    const end = listen('look-changed', (what) => { isTold = true; take(what) })
+    ipcRenderer.invoke('get-look').then(what => { if (!isTold) take(what) })
+    return () => { isTold = true; end() }
+  },
+  // The page of that window closes it, as its X does
+  closeLook: () => ipcRenderer.send('close-look'),
+
+  // ---- the window of the results (electron/resultsWindow.cjs) ----
+
+  // Shows the results of a session or a rehearsal that is over in a window of its own, or in the one that is open: `given`
+  // is a text and `told` what can change of it (src/console/results.ts). As long as a stimulus is there the window waits,
+  // and it goes when the next one comes. isAsked: true if a person has pressed something for it, who then has the keyboard
+  // there. Resolves to whether the window is there or will come. tellResults() says what has changed of it since, and with
+  // `given` also what else there is of it by now. Control window only
+  openResults: (given, told, isAsked) => ipcRenderer.invoke('open-results', given, told, isAsked),
+  tellResults: (told, given) => ipcRenderer.send('tell-results', told, given),
+  // For the page of the control window: take() when the window has gone, and answer(sessionId, note) for a note that somebody
+  // has written there, which resolves to '' once it is kept, or to why it is not. Each gives a function that ends it
+  onResultsClosed: (take) => listen('results-closed', () => take()),
+  onSaidInResults: (answer) => listen('results-say', async ({ id, sessionId, note }) => ipcRenderer.send('results-said', id, await answer(sessionId, note))),
+  // For the page of that window: calls take({ given, told }) at once and for another session, and take({ told }) when only
+  // that has changed. Gives a function that ends it
+  onResults: (take) => {
+    let isTold = false
+    const end = listen('results-changed', (what) => {
+      if (isTold || what.given) take(what)
+      isTold ||= what.given !== undefined
+    })
+    ipcRenderer.invoke('get-results').then(what => { if (!isTold && what) take(what); isTold = true })
+    return () => { isTold = true; end() }
+  },
+  // The page of that window keeps a note with the record of its session: '' if it is kept, else why not, or false if nobody
+  // has answered
+  sayInResults: (sessionId, note) => ipcRenderer.invoke('say-in-results', sessionId, note),
+  // The page of that window closes it, as its X does. That of the control window can close it, too
+  closeResults: () => ipcRenderer.send('close-results'),
 
   // ---- screens (electron/screens.cjs) ----
 
@@ -160,15 +237,23 @@ contextBridge.exposeInMainWorld('electron', {
   deleteControlFile: (sceneId) => ipcRenderer.invoke('delete-control-file', sceneId),
   getThumbnails: (keys) => ipcRenderer.invoke('get-thumbnails', keys),
   storeThumbnail: (key, dataUrl) => ipcRenderer.invoke('store-thumbnail', key, dataUrl),
-  // The records of past sessions, the newest first, at most 200. Asking for them fails if another program goes on
-  // holding their file. Of a record only `sessionId` (a string) and `startedAt` (ms) are looked at; one with the same
-  // sessionId is replaced. Keeping one resolves to true when it is on the disk, and to false if it is not, for example
-  // because it has more than 100 000 letters as JSON. It goes as JSON, whose length the main process knows before it
-  // does anything with it. Control window only
+  // The records of past sessions, all of them, the newest first (electron/records.cjs). Asking for them fails if another
+  // program goes on holding one of their files. Of a record only `sessionId` (a string) and `startedAt` (ms) are looked
+  // at; one with the same sessionId is replaced. Keeping one resolves to true when it is on the disk, to false if it is
+  // not, for example because it has more than 100 000 letters as JSON, and to null for one that was deleted meanwhile. It
+  // goes as JSON, whose length the main process knows before it does anything with it. Control window only
   getSessionRecords: () => ipcRenderer.invoke('get-session-records'),
   keepSessionRecord: async (record) => ipcRenderer.invoke('keep-session-record', JSON.stringify(record)),
+  // What a person says of some records, by their sessions: { note?, animal?, isArchived? }. It stands under `added` in the
+  // record, and keepSessionRecord() neither changes nor loses it. '' and false take it back. Resolves to whether all of it
+  // is on the disk. Control window only
+  addToSessionRecords: (ids, what) => ipcRenderer.invoke('add-to-session-records', ids, what),
+  // Deletes rehearsals: their files go to the recycle bin and their records off the list (electron/discard.cjs). Resolves to
+  // [{ sessionId, isGone, files, why }]: `files` is how many went there, and `why` is '' or says in words why one is still
+  // there, or its files. Control window only
+  discardRehearsals: (ids) => ipcRenderer.invoke('discard-rehearsals', ids),
   // Shows a file in its folder, one of a session or that from which a maze was imported; resolves to whether it is
-  // there. Control window only
+  // there. Control window and that of the results only
   showSessionFile: (file) => ipcRenderer.invoke('show-session-file', file),
   // Sentences about files of the program that were damaged and have been put aside since it started. Control window only
   getStoreProblems: () => ipcRenderer.invoke('get-store-problems'),

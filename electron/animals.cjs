@@ -1,11 +1,11 @@
 'use strict'
-// The animals that have run in sessions of v1, for the form that asks which one it is before a start
+// The animals that have run in sessions, for the form that asks which one it is before a start
 // (src/control/rest/AnimalLine.vue): what was said of each the last time, and when that was. And what somebody has typed for
 // the next session and that was not used yet, so that neither a start that fails nor a window that is closed loses it.
 //
 // Both stay on this PC, in the user-data folder (electron/stores.cjs), and nothing of them goes into a log. Which fields
 // there are and what is right in them is no matter of this file: the one list is schema/subject-v1.schema.json, to which
-// the form and the rig runtime hold what is typed.
+// the form, the rig runtime and the backend of v0.3 hold what is typed.
 //
 // No side effects on require: electron/main.js hands in Electron's parts.
 

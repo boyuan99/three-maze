@@ -3,7 +3,8 @@
 // is made once and kept, and those before it, so that one can go back without looking for a file. Nothing here judges
 // the file or looks into it: that does the rig runtime's own checker (threemaze/config/describe.py), in a process of
 // half a second. Only of the folder of the data something is said here, because a disk fills while the file stays the
-// same.
+// same. What is chosen for this computer in the place of something in the file (electron/rigChoice.cjs) the checker is
+// told, and all that is said is as it holds then.
 //
 // No side effects on require: electron/main.js hands in Electron's parts.
 const { execFile } = require('child_process')
@@ -19,6 +20,9 @@ const CHECK_MS = 30_000
 const FOLDER_MS = 3000
 /** So many rig files that were chosen before the last one are offered again */
 const MOST_BEFORE = 5
+
+/** The one that ships, without hardware */
+const simulatedIn = (checkout) => path.join(checkout, 'rigs', 'sim.json')
 
 /** Windows removes a file as soon as it is closed that was opened with this flag, also if the program ends before */
 const O_TEMPORARY = process.platform === 'win32' ? 0x40 : 0
@@ -74,19 +78,20 @@ async function lookInTime (folder, onLate) {
  *   store          keeps the path, and those before it (electron/stores.cjs): { path, before: [path] }
  *   checkout       the folder with threemaze/ and rigs/
  *   python()       { interpreter }: the Python that runs it
+ *   options()      what is chosen for this computer, as options of the checker
  *   isBusy()       whether a stimulus is shown. Nothing is checked meanwhile, which would take the processor from it
  */
-function createRig ({ ipcMain, dialog, store, checkout, python, controlWindow, isControlPage, isBusy }) {
+function createRig ({ ipcMain, dialog, store, checkout, python, options, controlWindow, isControlPage, isBusy }) {
   /** undefined until it has been read, null if none is chosen */
   let chosen
-  /** What was said of a file, and the state that it was in: { file, state, said } */
+  /** What was said of a file, the state that it was in, and what was chosen in its place: { file, state, given, said } */
   let known = null
   /** What the pages were told last */
   let told
 
-  const check = (file) => new Promise(resolve => {
+  const check = (file, given) => new Promise(resolve => {
     const { interpreter } = python()
-    execFile(interpreter, ['-m', 'threemaze.config.describe', file], { cwd: checkout, timeout: CHECK_MS, windowsHide: true }, (error, stdout, stderr) => {
+    execFile(interpreter, ['-m', 'threemaze.config.describe', file, ...given], { cwd: checkout, timeout: CHECK_MS, windowsHide: true }, (error, stdout, stderr) => {
       let said
       try {
         said = JSON.parse(stdout)
@@ -103,15 +108,17 @@ function createRig ({ ipcMain, dialog, store, checkout, python, controlWindow, i
       const { path: kept } = await store.read()
       chosen = typeof kept === 'string' ? kept : null
     }
-    if (chosen !== null) {
+    // What somebody chooses in the meantime holds at its end: whoever has asked before must not hear of the last port
+    for (let given = null; chosen !== null && given?.join() !== options().join();) {
       const file = chosen
+      given = options()
       const state = await fs.promises.stat(file, { bigint: true }).then(({ size, mtimeNs }) => `${size} ${mtimeNs}`, () => '')
-      const isKnown = known?.file === file
+      const isKnown = known?.file === file && known.given.join() === given.join()
       // A problem may lie in another file that this one names, and may have been mended there
       const isAsBefore = isKnown && known.state === state && !known.said.problems.length
-      if (!isAsBefore && !(isKnown && isBusy())) known = { file, state, said: await check(file) }
+      if (!isAsBefore && !(isKnown && isBusy())) known = { file, state, given, said: await check(file, given) }
+      if (!known.said.problems.length && !isBusy()) known.said = { ...known.said, folder: await lookInTime(known.said.dataRoot, lookAtRig) }
     }
-    if (chosen !== null && !known.said.problems.length && !isBusy()) known.said = { ...known.said, folder: await lookInTime(known.said.dataRoot, lookAtRig) }
     const said = chosen === null ? null : known.said
     if (told !== undefined && signOf(said) !== signOf(told)) controlWindow()?.webContents.send('rig-changed', said)
     told = said
@@ -123,9 +130,9 @@ function createRig ({ ipcMain, dialog, store, checkout, python, controlWindow, i
   let looking = null
   /**
    * What there is to say of the chosen file, or null if none is chosen: { path, name, isSimulated, devices: [{ name,
-   * role, what }], dataRoot, folder, picture, water, roomNeeded, problems }: what the checker says, and what Windows
-   * says of the folder of the data. With a problem it cannot be used, and only path, name and problems are sure to be
-   * there
+   * role, what }], dataRoot, folder, picture, water, roomNeeded, canChoose, inFile, problems }: what the checker says,
+   * and what Windows says of the folder of the data. With a problem it cannot be used, and only path, name and problems
+   * are sure to be there
    */
   const lookAtRig = () => looking ??= lookNow().finally(() => { looking = null })
 
@@ -136,7 +143,7 @@ function createRig ({ ipcMain, dialog, store, checkout, python, controlWindow, i
    * that ships, to try things out at a desk
    */
   async function files () {
-    const kept = await store.read().catch(() => ({})), all = pathsIn([chosen ?? kept.path, kept.before, path.join(checkout, 'rigs', 'sim.json')])
+    const kept = await store.read().catch(() => ({})), all = pathsIn([chosen ?? kept.path, kept.before, simulatedIn(checkout)])
     const there = await Promise.all(all.map(file => file === chosen || fs.promises.access(file).then(() => true, () => false)))
     return all.filter((_, i) => there[i])
   }
@@ -168,7 +175,11 @@ function createRig ({ ipcMain, dialog, store, checkout, python, controlWindow, i
     return canceled || !filePaths.length ? before : choose(filePaths[0])
   })
 
-  return { look: lookAtRig }
+  return {
+    look: lookAtRig,
+    /** For a rehearsal without a rig file that can be used: the simulated rig that ships, as look() has it */
+    simulated: { path: simulatedIn(checkout), name: 'sim', problems: [] }
+  }
 }
 
 module.exports = { createRig }

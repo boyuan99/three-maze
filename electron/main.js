@@ -12,7 +12,10 @@ import { createMazeFiles, registerMazeScheme } from './mazeFiles.cjs'
 import { createLibrary } from './experiments.cjs'
 import { createDesigns } from './designs.cjs'
 import { createRig } from './rig.cjs'
+import { createRigChoice } from './rigChoice.cjs'
+import { createValve } from './valve.cjs'
 import { createFlush } from './flush.cjs'
+import { createValveTest } from './valveTest.cjs'
 import { createRigInfo } from './rigInfo.cjs'
 import { createAnimals } from './animals.cjs'
 import { createHandover } from './handover.cjs'
@@ -20,8 +23,11 @@ import { createBlackScreen } from './blackScreen.cjs'
 import { startRuntime } from './runtime.cjs'
 import { createV1Session } from './v1Session.cjs'
 import { createStores, registerStoresIpc } from './stores.cjs'
+import { createDiscard } from './discard.cjs'
 import { createScreens } from './screens.cjs'
 import { createSceneWindows } from './sceneWindows.cjs'
+import { createLookWindow } from './lookWindow.cjs'
+import { createResultsWindow } from './resultsWindow.cjs'
 import { createControlWindow } from './controlWindow.cjs'
 
 const isDevelopment = process.env.NODE_ENV === 'development'
@@ -75,6 +81,13 @@ const rendererUrl = () => isDevelopment ? `${VITE_DEV_SERVER_URL}/`
 const pageUrl = (route) => `${rendererUrl()}#/${route}`
 const preload = join(__dirname, 'preload.cjs')
 
+// Every window has the icon of the program, also if that was not built, and runs in Electron's own exe. macOS has one for
+// the whole program
+if (process.platform !== 'darwin') {
+  const icon = join(__dirname, process.platform === 'win32' ? 'three-maze.ico' : 'three-maze.png')
+  app.on('browser-window-created', (event, window) => window.setIcon(icon))
+}
+
 // What a session shows and what opens the valve is for the control window's own page only: for no scene window, and
 // for no other page that the control window can be led to
 const isControlPage = (event) => control.isPage(event)
@@ -84,7 +97,7 @@ const screens = createScreens({ screen, BrowserWindow, ipcMain, store: stores.di
 
 // The windows in which a person works: the screen of the animal is never made black over one of them
 const black = createBlackScreen({
-  BrowserWindow, ipcMain, screen, windows: () => [controlWindow(), designer?.window].filter(window => window && !window.isDestroyed()), controlWindow, isControlPage
+  BrowserWindow, ipcMain, screen, windows: () => [controlWindow(), designer?.window, look.window(), results.window()].filter(window => window && !window.isDestroyed()), controlWindow, isControlPage
 })
 
 const scenes = createSceneWindows({
@@ -93,26 +106,47 @@ const scenes = createSceneWindows({
   keepScene: async (id, config) => {
     if (!(await stores.scenes.read())[id]) await stores.scenes.change(kept => { kept[id] = { id, config } })
   },
+  onBegin: () => { for (const one of [look, results]) one.close() },
+  onOver: () => results.comeNow(),
   v1: () => v1Session,
-  isFlushing: () => flush.isOn(),
-  openWalk: file => openDesignerWindow(file, true),
-  onShown: black.lift
+  isFlushing: () => valve.isOn() === 'flush',
+  isTesting: () => valve.isOn() === 'test',
+  chosenForRig: () => rigChoice.constants(),
+  onShown: black.lift,
+  onSubject: subject => animals.ran(subject)
 })
+
+// The windows beside the control window: the one in which one looks round a maze or a world (electron/lookWindow.cjs), and
+// that of the results of a session (electron/resultsWindow.cjs)
+const beside = { BrowserWindow, ipcMain, screen, screens, preload, pageUrl, controlWindow, isControlPage, running: scenes.running, onCreated: black.watch }
+const look = createLookWindow({ ...beside, store: stores.look })
+const results = createResultsWindow({ ...beside, nativeTheme, store: stores.results })
 
 // The sessions of v1 (threemaze/): the rig file, the experiments of the scene designer, and the session itself, which
 // has a rig runtime of its own beside the backend of v0.3
 const checkout = join(__dirname, '..')
 const python = () => getBackendLaunch(getPythonConfig())
-const rig = createRig({ ipcMain, dialog, store: stores.rig, checkout, python, controlWindow, isControlPage, isBusy: scenes.isShown })
+// What is chosen for this computer in the place of what the experiments of v0.3 and the rig files say
+const rigChoice = createRigChoice({
+  ipcMain, dialog, store: stores.rigChoice, controlWindow, isControlPage, isBusy: () => scenes.running() !== null || valve.isOn() !== null
+})
+const rig = createRig({ ipcMain, dialog, store: stores.rig, checkout, python, options: rigChoice.options, controlWindow, isControlPage, isBusy: scenes.isShown })
 const designs = createDesigns({
   ipcMain, dialog, store: stores.designs, checkout, baseFor: mazeFiles.baseFor, controlWindow, isControlPage, isDesigner: event => isDesigner(event)
 })
-const flush = createFlush({ ipcMain, rig, python, checkout, isBusy: () => scenes.running() !== null, isControlPage })
+// The valve while no session is on: water through its line before the first animal, and a test of whether it works
+const valve = createValve({ app, dialog, powerMonitor, python, checkout })
+const byHand = {
+  ipcMain, valve, rig, options: rigChoice.options, isBusy: () => scenes.running() !== null, isControlPage,
+  tell: news => controlWindow()?.webContents.send('valve-news', news)
+}
+createFlush(byHand)
+createValveTest({ ...byHand, store: stores.valveTest })
 const animals = createAnimals({ ipcMain, store: stores.animals, isControlPage })
 const rigInfo = createRigInfo({ app, screen }), handover = createHandover(join(userDataPath, 'handover'))
 const v1Session = createV1Session({
-  app, ipcMain, dialog, powerMonitor, screen, screens, rig, designs, start: startRuntime, python, checkout, animals, rigInfo, handover, black,
-  openStimulus: scenes.openStimulus, setPriority: os.setPriority, pageUrl, controlWindow, isControlPage
+  app, ipcMain, dialog, powerMonitor, screen, screens, rig, rigOptions: rigChoice.options, designs, start: startRuntime, python, checkout, animals, rigInfo, handover, black,
+  openStimulus: scenes.openStimulus, onOver: () => results.comeNow(), setPriority: os.setPriority, pageUrl, controlWindow, isControlPage
 })
 v1Session.holdQuit()
 
@@ -124,16 +158,24 @@ const control = createControlWindow({
     screens.watch(window)
     scenes.watchFront(window)
     black.watch(window)
-    window.on('closed', black.lift) // nobody could give the screen free any more, and the program would not end
+    window.on('closed', () => {
+      black.lift() // nobody could give the screen free any more, and the program would not end
+      for (const one of [look, results]) one.close()
+      valve.leave()
+    })
+    // Without its page nobody could stop what somebody has begun there
+    for (const gone of ['did-navigate', 'render-process-gone']) window.webContents.on(gone, () => valve.leave())
     // Windows shutdown, restart or log off does not emit before-quit: stop the backend here instead
     window.on('session-end', () => {
       v1Session.end('Windows was shut down, or its user has logged off')
+      valve.stop()
       stopPythonBackend()
     })
   }
 })
 
 registerStoresIpc({ ipcMain, stores, folder: userDataPath, isControlPage })
+createDiscard({ ipcMain, records: stores.sessions, trash: file => shell.trashItem(file), isRunning: scenes.isRehearsing, isControlPage })
 
 // Quits, unless the scene designer holds unsaved changes that the person wants to keep. Asked before
 // app.quit(), because quitting stops the backend first: a cancel after that would leave the app
@@ -216,7 +258,7 @@ async function startGateMode(options) {
 app.whenReady().then(async () => {
   try {
     mazeFiles.serve(protocol)
-    await screens.start()
+    await Promise.all([screens.start(), rigChoice.start()])
 
     if (runMode === 'rig') {
       try {
@@ -322,7 +364,7 @@ ipcMain.handle('get-operator-token', (event) => (isControlPage(event) && pythonP
 // Shows a file in its folder: one of a session, or that from which a maze was imported. Answers whether it is there. Its
 // drive may take long to say so
 ipcMain.handle('show-session-file', async (event, file) => {
-  if (!isControlPage(event) || typeof file !== 'string' || !path.isAbsolute(file)) return false
+  if (!(isControlPage(event) || results.isPage(event)) || typeof file !== 'string' || !path.isAbsolute(file)) return false
   if (!(await fs.promises.access(file).then(() => true, () => false))) return false
   shell.showItemInFolder(path.normalize(file))
   return true

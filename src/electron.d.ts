@@ -1,6 +1,7 @@
 // What a page can ask of Electron's main process: window.electron, which electron/preload.cjs puts there. In a browser there is
 // none of it. "Control window only": any other page gets null or false, and nothing happens.
 import type { V0SceneConfig } from './compat/v0/config.ts'
+import type { Told } from './console/results.ts'
 import type { ExperimentSceneConfig } from './scenes/v1/experimentScene.ts'
 
 /** What does not arrive any more once it is called */
@@ -31,17 +32,17 @@ export interface GivenScene {
   rehearsal?: boolean
   /** Values for the settings that the experiment offers, from its first trial on; of v1 by the ids of their variables */
   settings?: Readonly<Record<string, number>>
-  /** In the place of the others an experiment of v1, by the path of its file. As a rehearsal the scene designer opens it to walk through it */
+  /** Of a session what was said of the animal, for the record; null if nobody has said which one it is */
+  subject?: Subject | null
+  /** In the place of the others an experiment of v1, by the path of its file */
   design?: string
   /** ... The hash of its file as it stands on the page: if somebody has saved another one since, nothing starts */
   hash?: string
-  /** ... What was said of the animal, for the record; null if nobody has said which one it is */
-  subject?: Subject | null
   /** ... true: a person has said that it is to run also if the frame clock fails its check; false: the page asks. Without it the program does, if
    *  it comes to that */
   allowFailedClock?: boolean
 }
-/** The animal of a session of v1, by the fields of schema/subject-v1.schema.json, and any others */
+/** The animal of a session, by the fields of schema/subject-v1.schema.json, and any others */
 export interface Subject { id: string, [field: string]: unknown }
 export interface KnownAnimal {
   /** As it was described at the start of its last session, ms since 1970 */
@@ -66,7 +67,14 @@ export interface ShownScene {
   size: { width: number, height: number }
 }
 
-/** The rig file that a person has chosen (docs/rig-file-v1.md) */
+/** What can be chosen for this computer in the place of what an experiment of v0.3 or a rig file says */
+export type OwnOfPc = 'dataFolder' | 'ballPort' | 'waterOutput'
+/** ... null: as in the file. `constants`: those that are chosen, by the names that an experiment of v0.3 has for them */
+export type RigChoice = Record<OwnOfPc, string | null> & { constants: Partial<Record<'PORT' | 'DATA_DIR' | 'DAQ_DEVICE' | 'DAQ_CHANNEL', string>> }
+/** `why`: why it cannot be that, '' if nobody has chosen something after all; or, if it is done, that it holds only until the program ends */
+export interface Chosen { isDone: boolean, why: string, choice: RigChoice }
+
+/** The rig file that a person has chosen (docs/rig-file-v1.md), with what is chosen for this computer in its place */
 export interface Rig {
   path: string
   /** As it calls itself; the name of the file if that cannot be used */
@@ -85,6 +93,10 @@ export interface Rig {
   water?: RigWater | null
   /** Without so many bytes on the disk of the data no session begins; null if nobody looks */
   roomNeeded?: number | null
+  /** What of that which can be chosen for this computer this rig has: a simulated ball has no port */
+  canChoose?: Record<OwnOfPc, boolean>
+  /** What stands in the file where something else is chosen, and holds */
+  inFile?: Partial<Record<OwnOfPc, string>>
   /** What is wrong with it and where, a sentence each. With one it cannot be used */
   problems: string[]
 }
@@ -100,6 +112,24 @@ export interface RigWater {
 /** What came of a flush of the valve's line (electron/flush.cjs). `ms`: for how long the valve was open; null if nobody knows. `why`: a sentence, ''
  *  for one that is done. `mayBeOpen`: nobody has said that the valve is closed */
 export interface Flushed { outcome: 'done' | 'truncated' | 'refused' | 'failed' | 'unresolved', ms: number | null, why: string, mayBeOpen: boolean }
+/** A test of the valve (electron/valveTest.cjs). `valve`: that of the chosen rig file, that on `output` of an NI-DAQ card, which `volts` open, or none */
+export interface AskedOfValve { valve: 'rig' | 'output' | 'simulated', output: string, volts: number, ms: number, pulses: number, everyMs: number }
+/** What the valve has done in a test until now. `given`: the pulses that were as they should be; `isCut`: one more was cut short. `openMs`: how long it was open in
+ *  all, but for a pulse of which nobody can say it; `leastMs`, `meanMs`, `mostMs`: the shortest that was given, their average and the longest, by the clock that
+ *  `timing` says; null as long as nobody has measured one */
+export interface GivenByValve {
+  given: number
+  isCut: boolean
+  openMs: number
+  leastMs: number | null
+  meanMs: number | null
+  mostMs: number | null
+  timing: 'hardware' | 'software' | 'unreported' | null
+}
+export interface ValveTested extends GivenByValve { outcome: Flushed['outcome'] | 'stopped', why: string, mayBeOpen: boolean }
+/** What a flush or a test says meanwhile: just before and behind each pulse of a test; or the program that had opened the valve is gone without a word, or could
+ *  not close it, and another one is closing it */
+export type ValveNews = { what: 'flush' | 'test' } & (({ pulse: number, isOpen: boolean } & GivenByValve) | { isClosing: true })
 /** The rig runtime of a session of v1. Whoever has the token can open the valve */
 export interface RuntimeAccess {
   url: string
@@ -154,6 +184,22 @@ export interface LibraryDesign {
 
 export interface MazeFile { name: string, path: string, basePath: string, content: string }
 
+/** What the window of Look shows, as it was when somebody has pressed that: a maze of v0.3, or an experiment of v1 */
+export type LookedAt = {
+  name: string
+  /** The width of the screen of the animal by its height */
+  aspect: number
+} & ({ maze: V0SceneConfig, design?: undefined } | {
+  /** The text of its file, and the address of the folder with its images */
+  design: { content: string, basePath: string }
+  worlds: string[]
+  /** The one to begin with */
+  world: string
+  /** cm above the floor; without it that of the simulated rig */
+  eyeHeight?: number
+  maze?: undefined
+})
+
 export type Theme = 'system' | 'light' | 'dark'
 
 declare global {
@@ -173,10 +219,13 @@ declare global {
     onStimulusCovered(take: (isCovered: boolean, how: 'covered' | 'minimised' | null) => void): Ends
     getSceneWindowState(): Promise<{ open: boolean }>
     onSceneWindowsChanged(take: (isOpen: boolean) => void): Ends
-    /** What the page of a scene window shows; `v1` in the place of `config` for a session of v1 */
-    getSceneConfig(): Promise<{ sceneName: string, config: V0SceneConfig | null, experimentFile: string | null, v1?: ExperimentSceneConfig } | null>
+    /** What the page of a scene window shows; `v1` in the place of `config` for a session of v1. For the backend, of an experiment of v0.3: `rig`, what
+     *  is chosen for this computer, and `animal`, the subject of a session */
+    getSceneConfig(): Promise<{ sceneName: string, config: V0SceneConfig | null, experimentFile: string | null, rig?: RigChoice['constants'], animal?: Subject, v1?: ExperimentSceneConfig } | null>
     /** The page of a session of v1 cannot show what it was given: the session ends, with these words */
     refuseScene(why: string): void
+    /** The backend has begun the session of the page that says so: its animal has run then */
+    sessionBegan(): void
 
     // ---- the backend ----
     getWsPort(): Promise<number>
@@ -192,10 +241,27 @@ declare global {
     chooseRig(path?: string): Promise<Rig | null>
     /** Tells when a look at the file has found something new */
     onRigChanged(take: (rig: Rig | null) => void): Ends
+    /** What is chosen for this computer, for all experiments. Control window only */
+    getRigChoice(): Promise<RigChoice | null>
+    /** Takes a text as somebody has typed it, or null for as in the file. Refused while a session, a rehearsal, a flush or a test of the valve is on. Control window only */
+    chooseForRig(what: OwnOfPc, text: string | null): Promise<Chosen | null>
+    /** Asks a person for the folder of the data. Control window only */
+    chooseDataFolder(): Promise<Chosen | null>
     /** Opens the valve of that rig once for so many ms, while no session is on, and resolves when it is closed. No session starts meanwhile. Control window only */
     flushLine(ms: number): Promise<Flushed | null>
     /** Closes the valve of a flush at once. Control window only */
     stopFlush(): Promise<void>
+    /** Opens a valve once or in a series, while no session is on, and resolves when it is closed. No session, rehearsal or flush starts meanwhile. Control
+     *  window only */
+    testValve(asked: AskedOfValve): Promise<ValveTested | null>
+    /** Closes the valve of a test at once. Control window only */
+    stopValveTest(): Promise<void>
+    /** Control window only */
+    onValve(take: (news: ValveNews) => void): Ends
+    /** What the page of the test keeps on this computer: whatever another version of it has written, too. Fails if it cannot be read now. Control window only */
+    getValveTest(): Promise<object | null>
+    /** Resolves to whether it is on the disk. Control window only */
+    keepValveTest(what: object): Promise<boolean>
     /** Tells the rig runtime of the session once it has begun, also if that was before, and null when it has gone. Control window only */
     onRuntime(take: (runtime: RuntimeAccess | null) => void): Ends
 
@@ -205,6 +271,32 @@ declare global {
     getAnimals(): Promise<{ animals: KnownAnimal[], typed: unknown } | null>
     /** Resolves to whether it is on the disk. Control window only */
     keepTypedAnimal(typed: object | null): Promise<boolean>
+
+    // ---- the window of Look ----
+    /** Looks round something in a window of its own, or in the one that is open; `why` says why not, as while a session is on. Control window only */
+    openLook(what: LookedAt): Promise<{ isOpen: boolean, why: string }>
+    /** For the page of that window: tells what is looked at, at once and whenever it is something else. null in any other window */
+    onLook(take: (what: LookedAt | null) => void): Ends
+    /** The page of that window closes it, as its X does */
+    closeLook(): void
+
+    // ---- the window of the results ----
+    /** Shows those of a session that is over in a window of its own, or in the one that is open: `given` as control/results/given.ts has it, as text. While a
+     *  stimulus is there it waits for its end. `isAsked`: a person has pressed something for it, and gets the keyboard there. Resolves to whether it is there
+     *  or will come. Control window only */
+    openResults(given: string, told: Told, isAsked: boolean): Promise<boolean>
+    /** What has changed of the session that is shown; with `given` also what else there is of it by now. Control window only */
+    tellResults(told: Told, given?: string): void
+    /** The window has gone. Control window only */
+    onResultsClosed(take: () => void): Ends
+    /** Somebody has written a note there: answer() resolves to '' once it is kept, else to why not. Control window only */
+    onSaidInResults(answer: (sessionId: string, note: string) => Promise<string>): Ends
+    /** For the page of that window: tells what is shown, at once and whenever it is another session, and without `given` what has changed of it */
+    onResults(take: (what: { given?: string, told: Told }) => void): Ends
+    /** The page of that window keeps a note with the record; resolves to '' if it is kept, else to why not, or to false if nobody has answered */
+    sayInResults(sessionId: string, note: string): Promise<string | false>
+    /** The page of that window closes it, as its X does; that of the control window can close it, too */
+    closeResults(): void
 
     // ---- screens ----
     /** Tells the id of the screen that is black because a session of v1 has ended there, or null: at once, and at every change */
@@ -250,11 +342,15 @@ declare global {
     deleteControlFile(id: string): Promise<unknown>
     getThumbnails(keys: string[]): Promise<Record<string, string>>
     storeThumbnail(key: string, dataUrl: string): Promise<unknown>
-    /** The records of past sessions, the newest first, at most 200. Control window only */
+    /** The records of past sessions, all of them, the newest first. Control window only */
     getSessionRecords(): Promise<unknown[]>
-    /** Resolves to whether it is on the disk. One with the same sessionId is replaced. Control window only */
-    keepSessionRecord(record: { sessionId: string, startedAt: number }): Promise<boolean>
-    /** Shows a file in its folder, one of a session or that from which a maze was imported; resolves to whether it is there. Control window only */
+    /** Resolves to whether it is on the disk, or to null for one that was deleted meanwhile. One with the same sessionId is replaced. Control window only */
+    keepSessionRecord(record: { sessionId: string, startedAt: number }): Promise<boolean | null>
+    /** What a person says of some of them; '' and false take it back. Resolves to whether it is on the disk. Control window only */
+    addToSessionRecords(ids: string[], what: { note?: string, animal?: string, isArchived?: boolean }): Promise<boolean>
+    /** Their files go to the recycle bin, so many of each, and their records off the list; `why` is '' or says what is still there. Control window only */
+    discardRehearsals(ids: string[]): Promise<Array<{ sessionId: string, isGone: boolean, files: number, why: string }> | null>
+    /** Shows a file in its folder, one of a session or that from which a maze was imported; resolves to whether it is there. Control window and that of the results only */
     showSessionFile(file: string): Promise<boolean>
     /** Sentences about files of the program that were damaged and have been put aside since it started. Control window only */
     getStoreProblems(): Promise<string[]>

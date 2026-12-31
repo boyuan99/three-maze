@@ -1,6 +1,6 @@
 // What the main process keeps in the user-data folder (electron/stores.cjs): the scenes loaded from files and the
-// experiments chosen for them, the records of past sessions and the rest. A file is written whole or not at all, and
-// a damaged one is put aside.
+// experiments chosen for them, and the rest. A file is written whole or not at all, and a damaged one is put aside. The
+// records of past sessions have a test of their own (pastRecords.test.ts).
 import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
@@ -12,7 +12,8 @@ import { startMain } from './mainProcess.ts'
 
 type Kept = Record<string, unknown>
 interface Store { read(): Promise<any>, change(edit: (kept: any) => unknown): Promise<boolean> }
-interface Stores { scenes: Store, controlFiles: Store, sessions: Store, problems(): Promise<string[]>, settled(): Promise<void>, holdQuit(app: EventEmitter): void }
+interface Records { read(): Promise<any[]>, keep(record: object): Promise<boolean | null>, add(ids: string[], what: object): Promise<boolean> }
+interface Stores { scenes: Store, controlFiles: Store, sessions: Records, problems(): Promise<string[]>, settled(): Promise<void>, holdQuit(app: EventEmitter): void }
 const MODULE = path.resolve(import.meta.dirname, '..', '..', 'electron', 'stores.cjs')
 const { createStores } = createRequire(import.meta.url)(MODULE) as { createStores(folder: string): Stores }
 
@@ -122,15 +123,15 @@ describe('a file of the user-data folder', () => {
 })
 
 it('a record is there or not after the program was killed in the middle of writing it, and the older ones are whole', async () => {
-  const record = (n: number) => ({ sessionId: `s${n}`, startedAt: n, events: Array.from({ length: 40_000 }, (_, i) => ({ t: i, text: `of ${n}` })) })
-  await createStores(dir).sessions.change(() => [record(0)])
+  const record = (n: number) => ({ sessionId: n ? 'last' : 'first', startedAt: Math.min(n, 1), events: Array.from({ length: 40_000 }, (_, i) => ({ t: i, text: `of ${n}` })), n })
+  await createStores(dir).sessions.keep(record(0))
   // Writes one after the other, and says when a write has begun
   const script = `
     const fs = require('fs'), { writeFile } = fs.promises
     fs.promises.writeFile = (...args) => { const done = writeFile(...args); process.stdout.write('.'); return done }
     const { sessions } = require(${JSON.stringify(MODULE)}).createStores(${JSON.stringify(dir)})
     const record = ${record};
-    (async () => { for (let n = 1; ; n++) await sessions.change(kept => [record(n), kept.at(-1)]) })()`
+    (async () => { for (let n = 1; ; n++) await sessions.keep(record(n)) })()`
   for (const [dots, wait] of [[1, 0], [2, 3], [3, 8]] as const) {
     const child = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'inherit'] })
     let written = 0
@@ -142,9 +143,9 @@ it('a record is there or not after the program was killed in the middle of writi
     const kept = await stores.sessions.read() as Array<ReturnType<typeof record>>
     expect(await stores.problems()).toEqual([])
     expect(kept.at(-1)).toEqual(record(0))
-    for (const { startedAt, events } of kept) expect([events.length, events.at(-1)!.text]).toEqual([40_000, `of ${startedAt}`])
+    for (const { n, events } of kept) expect([events.length, events.at(-1)!.text]).toEqual([40_000, `of ${n}`])
     // What the kill has left behind is in nobody's way
-    expect(await stores.sessions.change(all => all)).toBe(true)
+    expect(await stores.sessions.keep(record(1))).toBe(true)
   }
 }, 30_000)
 
@@ -207,56 +208,6 @@ describe('what the pages keep', () => {
     for (const [file, kept] of [['customScenes.json', odd], ['controlFiles.json', { name: 'a.py' }]] as const) {
       expect(Object.entries(JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')))).toEqual([[odd.id, kept]])
     }
-  })
-
-  it('at most 200 records of sessions, the newest first, one for each session', async () => {
-    const record = (n: number, more = {}) => ({ sessionId: `hallway04_experiment-${n}`, startedAt: n, trials: n, ...more })
-    const main = await startMain(dir)
-    const page = main.page()
-    expect(await page.getSessionRecords!()).toEqual([])
-    for (const n of [5, 1, 3]) expect(await page.keepSessionRecord!(record(n))).toBe(true)
-    expect(await page.keepSessionRecord!(record(3, { trials: 90, notes: ['of the page'] }))).toBe(true)
-    expect(await page.getSessionRecords!()).toEqual([record(5), record(3, { trials: 90, notes: ['of the page'] }), record(1)])
-
-    await main.stores.sessions.change(() => Array.from({ length: 200 }, (_, i) => record(1000 - i)))
-    expect(await page.keepSessionRecord!(record(1001))).toBe(true)
-    const kept = await page.getSessionRecords!()
-    expect([kept.length, kept[0].startedAt, kept.at(-1).startedAt]).toEqual([200, 1001, 802])
-  })
-
-  it('no record without a session or its start, and none that another page or window sends', async () => {
-    const main = await startMain(dir)
-    const page = main.page()
-    const record = { sessionId: 'a', startedAt: 1 }
-    for (const none of [undefined, null, 'a', {}, { sessionId: 'a' }, { ...record, startedAt: '1' }, { ...record, sessionId: 7 }]) {
-      expect(await page.keepSessionRecord!(none)).toBe(false)
-    }
-    await page.openScene!('hallway', { config: null })
-    for (const other of [main.page(main.scenes()[0]), main.page(main.control, { url: 'file:///C:/Users/x/Downloads/page.html' })]) {
-      expect([await other.keepSessionRecord!(record), await other.getSessionRecords!(), await other.getStoreProblems!()]).toEqual([false, null, null])
-    }
-    expect(files()).not.toContain('sessions.json')
-    // Something else in the list, by hand or by a mistake, keeps nobody from adding to it
-    await main.stores.sessions.change(() => [null, 7, record])
-    expect(await page.keepSessionRecord!({ sessionId: 'b', startedAt: 2 })).toBe(true)
-    expect(await page.getSessionRecords!()).toEqual([{ sessionId: 'b', startedAt: 2 }, record])
-  })
-
-  it('no record that is too long: every later one would hold up the main process, which reads and writes all of them', async () => {
-    const main = await startMain(dir)
-    const page = main.page()
-    const long = (letters: number) => ({ sessionId: 'a', startedAt: 1, text: 'x'.repeat(letters - JSON.stringify({ sessionId: 'a', startedAt: 1, text: '' }).length) })
-    expect(await page.keepSessionRecord!(long(100_001))).toBe(false)
-    expect(files()).not.toContain('sessions.json')
-    expect(await page.keepSessionRecord!(long(100_000))).toBe(true)
-  })
-
-  it('false if a record does not reach the disk', async () => {
-    const main = await startMain(dir)
-    vi.spyOn(fs.promises, 'writeFile').mockImplementationOnce(failing('ENOSPC'))
-    expect(await main.page().keepSessionRecord!({ sessionId: 'a', startedAt: 1 })).toBe(false)
-    vi.spyOn(fs.promises, 'readFile').mockImplementationOnce(failing('EIO'))
-    expect(await main.page().keepSessionRecord!({ sessionId: 'a', startedAt: 1 })).toBe(false)
   })
 })
 

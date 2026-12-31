@@ -6,10 +6,11 @@
 // three buttons over the right end of it.
 //
 // No side effects on require: electron/main.js hands in Electron's parts.
+const { lastPlace, placeOf, putAt } = require('./windowPlace.cjs')
 
 /** The page's bar without the line below it, CSS pixels (--bar in src/ui/tokens.css) */
 const BAR_HEIGHT = 43
-/** The ground of the page and the signs of the system's buttons (--page and --ink in src/ui/tokens.css) */
+/** The ground of a page and the signs of the system's buttons (--page and --ink in src/ui/tokens.css) */
 const COLOURS = { light: { page: '#FBFBFA', sign: '#2F3437' }, dark: { page: '#131211', sign: '#EDEBE6' } }
 /** How large it opens for the first time, and how small it can be made, in CSS pixels */
 const USUAL = { width: 1440, height: 900 }
@@ -64,43 +65,7 @@ function createControlWindow ({
     return { x: x + Math.round((wide - width) / 2), y: y + Math.round((high - height) / 2), width, height }
   }
 
-  /** Where it was last, if that is still on a screen, else in the middle of the main one */
-  function placeFrom (kept) {
-    if (['x', 'y', 'width', 'height'].every(side => Number.isFinite(kept?.[side]))) {
-      const middle = { x: Math.round(kept.x + kept.width / 2), y: Math.round(kept.y + BAR_HEIGHT / 2) } // of its bar
-      const { x, y, width, height } = screen.getDisplayNearestPoint(middle).workArea
-      if (middle.x >= x && middle.x < x + width && middle.y >= y && middle.y < y + height) {
-        return { x: kept.x, y: kept.y, width: Math.min(kept.width, width), height: Math.min(kept.height, height) }
-      }
-    }
-    return inTheMiddleOf(screen.getPrimaryDisplay())
-  }
-
-  /**
-   * Where the screen is scaled, Windows makes a window some pixels larger than it was asked for, and with every
-   * start it would grow: what is too much is taken off again
-   */
-  function putAt (place) {
-    const ask = { ...place }
-    for (let i = 0; i < 3; i++) {
-      window.setBounds(ask)
-      const { width, height } = window.getBounds()
-      if (width === place.width && height === place.height) return
-      ask.width += place.width - width
-      ask.height += place.height - height
-    }
-  }
-
-  function keepPlace () {
-    // One that fills half of the screen, as Windows arranges it, is where it is; its normal place is an earlier one
-    const isElsewhere = window.isMaximized() || window.isMinimized() || window.isFullScreen()
-    const place = isElsewhere ? window.getNormalBounds() : window.getBounds()
-    const isMaximized = window.isMaximized()
-    // One that came to another screen as it was, maximised, has its normal place still on the first
-    const on = screen.getDisplayMatching(window.getBounds())
-    const hasMoved = isMaximized && screen.getDisplayMatching(place).id !== on.id
-    keep({ place: { ...(hasMoved ? inTheMiddleOf(on) : place), isMaximized } })
-  }
+  const keepPlace = () => keep({ place: placeOf(screen, window, inTheMiddleOf) })
 
   // ---- closing ----
 
@@ -181,7 +146,7 @@ function createControlWindow ({
     })
     if (THEMES.includes(theme)) nativeTheme.themeSource = theme
     isQuitting = false
-    const place = placeFrom(kept)
+    const place = lastPlace(screen, kept) ?? inTheMiddleOf(screen.getPrimaryDisplay())
     window = new BrowserWindow({
       ...place,
       minWidth: LEAST.width,
@@ -194,7 +159,7 @@ function createControlWindow ({
       webPreferences: { nodeIntegration: false, contextIsolation: true, preload }
     })
     window.setMenuBarVisibility(false)
-    putAt(place)
+    putAt(window, place)
     onCreated(window)
     const page = window.webContents
 
@@ -258,4 +223,4 @@ function createControlWindow ({
   return { open, toFront, isPage, window: () => window }
 }
 
-module.exports = { createControlWindow }
+module.exports = { COLOURS, createControlWindow }

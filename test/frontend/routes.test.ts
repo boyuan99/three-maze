@@ -13,6 +13,8 @@ const newRouter = () => createRouter({ history: createMemoryHistory(), routes: g
 
 it.each([
   ['/', 'control', 'control/ControlWindow'], // where the program begins
+  ['/look', 'look', 'control/look/LookWindow'],
+  ['/results', 'results', 'control/results/ResultsWindow'],
   ['/scene/custom/serial_custom_3?rehearsal', 'custom-serial-scene', 'scenes/serial/PythonCustomScene'],
   ['/scene/scene1', 'scene1', 'scenes/gallery/DemoScene1'],
   ['/scene/scene2', 'scene2', 'scenes/gallery/DemoScene2'],

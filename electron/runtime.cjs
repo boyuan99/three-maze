@@ -41,19 +41,22 @@ function whyNoPython (interpreter, error, line = '') {
 
 /**
  * Starts one. `python`: { interpreter, detached }, how the program starts Python (electron/main.js, getBackendLaunch).
- * subjectFile, rigInfoFile: what it is told of the animal and of this computer in files (electron/handover.cjs), or null
+ * rigOptions: what is chosen for this computer in the place of the rig file's (electron/rigChoice.cjs). subjectFile,
+ * rigInfoFile: what it is told of the animal and of this computer in files (electron/handover.cjs), or null. rehearsal: it
+ * opens no device of the rig, and simulates each
  */
 function startRuntime (
-  { python, checkout, rig, experiment, experimentFile, subjectFile, rigInfoFile, world, sessionId, allowFailedClock }, limits
+  { python, checkout, rig, rigOptions = [], experiment, experimentFile, subjectFile, rigInfoFile, world, sessionId, allowFailedClock, rehearsal }, limits
 ) {
   const { readyS, silentS, lastResortS, killedS } = { ...LIMITS, ...limits }
   const token = randomBytes(16).toString('hex')
   const child = spawn(python.interpreter, [
-    '-m', 'threemaze.runtime.process', `--rig=${rig}`, `--experiment=${experiment}`, `--experiment-file=${experimentFile}`, `--world=${world}`, `--session-id=${sessionId}`,
+    '-m', 'threemaze.runtime.process', `--rig=${rig}`, ...rigOptions, `--experiment=${experiment}`, `--experiment-file=${experimentFile}`, `--world=${world}`, `--session-id=${sessionId}`,
     '--port=0', // a free one: that of the v0.3 backend is taken
     ...subjectFile ? [`--subject-file=${subjectFile}`] : [],
     ...rigInfoFile ? [`--rig-info-file=${rigInfoFile}`] : [],
-    ...allowFailedClock ? ['--allow-failed-clock'] : []
+    ...allowFailedClock ? ['--allow-failed-clock'] : [],
+    ...rehearsal ? ['--rehearsal'] : []
   ], {
     cwd: checkout,
     stdio: ['pipe', 'pipe', 'pipe'],

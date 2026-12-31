@@ -2,7 +2,7 @@
 // The windows of the scenes. That of a session or of a rehearsal (backend/src/rehearsal.py) is the stimulus window:
 // it shows the animal the maze, on a screen of its own if there is one, and nothing else. While it is open no other
 // scene opens. The backend runs one experiment at a time, and what opens on the same screen would cover the maze.
-// A session of v1 has the same window; what else it is made of, from the press on Run on, electron/v1Session.cjs has.
+// A session or a rehearsal of v1 has the same window; what else it is made of, from the press on Run on, electron/v1Session.cjs has.
 //
 // No side effects on require: electron/main.js hands in Electron's parts.
 const { liesOver } = require('./screens.cjs')
@@ -19,20 +19,24 @@ const isFromFile = (id) => id.startsWith('serial_custom_')
  *   keepScene(id, config)   stores a scene from a file, if that has not been done
  *   v1()              what runs the sessions of v1 (electron/v1Session.cjs), or null in a program without them
  *   isFlushing()      whether the valve is open for its line to be flushed (electron/flush.cjs)
- *   openWalk(file)    opens an experiment of v1 in the scene designer, to walk through it
+ *   isTesting()       whether somebody tests the valve (electron/valveTest.cjs)
+ *   chosenForRig()    what is chosen for this computer, by the names of an experiment of v0.3 (electron/rigChoice.cjs)
+ *   onBegin()         a session or a rehearsal begins: what draws beside it, and is not needed for it, goes (sideWindow.cjs)
+ *   onOver()          the stimulus of one has gone, and nothing runs any more. v1Session.cjs tells of its own
  *   onShown()         a window of a scene is seen: whatever was on its screen before has had its time (blackScreen.cjs)
+ *   onSubject(subject)   a session of v0.3 has begun with this animal (electron/animals.cjs). v1Session.cjs tells of its own
  */
 function createSceneWindows ({
   BrowserWindow, ipcMain, screen, powerSaveBlocker, screens, controlWindow, isControlPage, pageUrl, preload, isDevelopment, gate, keepScene,
-  v1 = () => null, isFlushing = () => false, openWalk, onShown = () => {}
+  v1 = () => null, isFlushing = () => false, isTesting = () => false, chosenForRig = () => ({}), onBegin = () => {}, onOver = () => {}, onShown = () => {}, onSubject = () => {}
 }) {
-  /** The open ones by their names: { name, id, given, window }. What a page gets of its scene was given when it opened */
+  /** The open ones by their names: { name, id, given, window, since }. What a page gets of its scene was given when it opened */
   const open = new Map()
   const isStimulus = ({ given }) => Boolean(given.experimentFile)
   /** The one of a session or a rehearsal, if it is open */
   const stimulus = () => [...open.values()].find(isStimulus)
-  /** 'session' or 'rehearsal' while the window of one is open, else null. A session of v1 begins before its window opens */
-  const running = () => stimulus() ? stimulus().given.rehearsal ? 'rehearsal' : 'session' : v1()?.isOn() ? 'session' : null
+  /** 'session' or 'rehearsal' while the window of one is open, else null. Of v1 one begins before its window opens */
+  const running = () => stimulus() ? stimulus().given.rehearsal ? 'rehearsal' : 'session' : v1()?.isOn() ? v1().isRehearsal() ? 'rehearsal' : 'session' : null
   const isWithControlWindow = (window) =>
     controlWindow() !== null && screens.screenOf(controlWindow()).id === screens.screenOf(window).id
 
@@ -118,7 +122,7 @@ function createSceneWindows ({
       backgroundColor: '#1a1a1a',
       titleBarStyle: 'default'
     })
-    const scene = { name, id, given, window }
+    const scene = { name, id, given, window, since: Date.now() }
     // Known before its page loads: a second click on the scene finds this window instead of opening another, which
     // would count every trial and reward twice, and the page gets its configuration whenever it asks
     open.set(name, scene)
@@ -132,6 +136,7 @@ function createSceneWindows ({
       open.delete(name)
       tellOpen()
       lookWhetherCovered()
+      if (isStimulus(scene) && !running()) onOver()
     })
 
     // Gate mode: the trace starts when the page has loaded and stops when the window closes
@@ -184,12 +189,11 @@ function createSceneWindows ({
     if (isFlushing() && !given.rehearsal && (given.design || given.experimentFile)) {
       return { isOpen: false, why: 'The line of the valve is being flushed. Start the session when that is over.' }
     }
-    if (given.design) {
-      if (!given.rehearsal) return v1().open(id, given)
-      if (Object.keys(given.settings ?? {}).length) return { isOpen: false, why: 'A rehearsal of this experiment starts as its file says. Its settings can be changed while it runs.' }
-      openWalk(given.design)
-      return { isOpen: true, why: '' }
+    if (isTesting() && (given.design || given.experimentFile)) {
+      return { isOpen: false, why: `The valve is being tested. Start the ${given.rehearsal ? 'rehearsal' : 'session'} when that is over.` }
     }
+    if (given.design || given.experimentFile) onBegin()
+    if (given.design) return v1().open(id, given)
     // The name of a window is also its address, by which its page knows that it is a rehearsal
     const name = given.rehearsal ? `${id}?rehearsal` : id
     if (open.has(name)) {
@@ -199,7 +203,8 @@ function createSceneWindows ({
       return { isOpen: true, why: '' }
     }
 
-    const { window } = createSceneWindow(name, id, given)
+    // The port, the folder and the output are those that hold now, whatever the page has given
+    const { window } = createSceneWindow(name, id, given.experimentFile ? { ...given, rig: chosenForRig() } : given)
     let why = ''
     window.once('close', () => { why ||= 'The window was closed before its page was loaded.' })
     const closed = new Promise(resolve => window.once('closed', resolve))
@@ -229,11 +234,20 @@ function createSceneWindows ({
     : { isOpen: false, why: 'Only the control window opens scenes.' })
 
   // What the page of a scene window shows
+  const sceneOf = (event) => [...open.values()].find(({ window }) => window.webContents === event.sender)
   ipcMain.handle('get-scene-config', (event) => {
-    const scene = [...open.values()].find(({ window }) => window.webContents === event.sender)
+    const scene = sceneOf(event)
     if (!scene?.given.config && !scene?.given.v1) return null
-    const { config, experimentFile, settings, v1 } = scene.given
-    return { sceneName: scene.name, config: config ?? null, experimentFile: experimentFile || null, settings: settings ?? null, ...(v1 && { v1 }) }
+    const { config, experimentFile, settings, rig = {}, subject, v1 } = scene.given
+    return {
+      sceneName: scene.name, config: config ?? null, experimentFile: experimentFile || null, settings: settings ?? null,
+      ...(Object.keys(rig).length > 0 && { rig }), ...(subject && { animal: subject }), ...(v1 && { v1 })
+    }
+  })
+  // Only now is its animal one that has run: what was typed of it is there as long as a start can still fail
+  ipcMain.on('session-began', (event) => {
+    const { subject, rehearsal } = sceneOf(event)?.given ?? {}
+    if (subject && !rehearsal) onSubject(subject)
   })
 
   ipcMain.handle('get-scene-window-state', () => ({ open: open.size > 0 }))
@@ -270,7 +284,8 @@ function createSceneWindows ({
     const window = isControlPage(event) && stimulus()?.window
     if (!window) return false
     if (window.isMinimized()) window.restore()
-    if (isWithControlWindow(window)) window.focus()
+    // In a rehearsal whoever wants it wants to move the animal there
+    if (isWithControlWindow(window) || running() === 'rehearsal') window.focus()
     else {
       window.moveTop()
       controlWindow().focus()
@@ -282,6 +297,11 @@ function createSceneWindows ({
   return {
     openScene,
     running,
+    /** Whether a record is that of the rehearsal whose window is open: of its experiment, begun since, and not over */
+    isRehearsing ({ experiment, startedAt, sawEnd }) {
+      const { given, since } = stimulus() ?? {}
+      return Boolean(given?.rehearsal) && experiment === given.experimentFile && startedAt >= since && sawEnd !== true
+    },
     /** Whether an animal, or a person in its place, looks at a stimulus */
     isShown: () => Boolean(stimulus()),
     /** Opens the window of a session of v1, which loads its page itself. Gives the window */
