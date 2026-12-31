@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Three-Maze · 一笔 · 松石绿</title>
+  <rect width="256" height="256" rx="55" fill="#073D38"/>
+  <path fill="none" stroke="#4ADBB5" stroke-width="18" stroke-linejoin="round" stroke-linecap="round" d="M51 192Q44 184 44 168V69Q44 41 72 41H189A18 18 0 0 1 189 77H98A18 18 0 0 0 98 113H204"/>
+  <circle cx="204" cy="113" r="12" fill="#4ADBB5"/>
+  <g transform="translate(140 178) scale(0.6936) translate(-120 -78)"><path d="M12 99Q12 128 44 128C44 66 95 45 139 75C178 102 195 29 154 25C117 19 109 64 159 85L217 111L181 127" fill="none" stroke="#FFF3CF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/></g>
+</svg>

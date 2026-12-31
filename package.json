@@ -53,6 +53,10 @@
   "build": {
     "appId": "com.example.three-maze",
     "productName": "three-maze",
+    "icon": "electron/three-maze.png",
+    "win": {
+      "icon": "electron/three-maze.ico"
+    },
     "files": [
       "dist/**/*",
       "electron/**/*"
