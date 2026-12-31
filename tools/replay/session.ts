@@ -52,7 +52,8 @@ const poseOf = ({ world, pose }: Extract<Said, { type: 'pose' }>): Pose => ({
 })
 
 async function runAndCompare({ dir, record, events: log }: SessionFolder, { experiment, eyeHeight }: Programs): Promise<Comparison> {
-  const recorded = log.filter(({ said: { src } }) => src === 'motion' || src === 'task')
+  // The walker of a rehearsal speaks for itself, and is not there when its samples are run again
+  const recorded = log.filter(({ said: { src, kind } }) => (src === 'motion' && kind !== 'walker') || src === 'task')
   const asked = askedIn(log, recorded)
   let again: Again
   try {

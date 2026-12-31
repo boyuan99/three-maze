@@ -127,7 +127,7 @@ def test_the_rig_file_and_the_task(sim_rig_path, tmp_path):
     assert rig["sha256"] == session.rig.sha256 and rig["copy"] == "rig.json"
     assert (folder / rig["copy"]).read_bytes() == sim_rig_path.read_bytes()
     assert Path(rig["source"]) == sim_rig_path.resolve()
-    assert rig["bindings"] == {"motion": "ball", "reward": "valve"}
+    assert rig["bindings"] == {"motion": "ball", "reward": "valve"} and rig["replaced"] == []
     assert rig["in_force"]["motion"] == {
         "eyeHeight": 3.7, "displayMode": "smooth", "maxSpeed": 141}  # maxSpeed: default
     assert record_of(folder)["task"] == {"kind": "declarative", "ref": "test-task"}

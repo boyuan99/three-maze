@@ -31,7 +31,7 @@ from .profiles import Profile
 from .profiles.legacy_v03 import LegacyV03Profile, LegacyV03Settings
 from .profiles.v1 import V1Profile, V1Settings
 from .serial_lines import SerialLineSource
-from .sim.model import config_from_entry, config_problems, sim_device
+from .sim.model import SimConfig, config_from_entry, config_problems, sim_device
 from .sim.motion import AXES, MotionError
 from .sim.port import SimPort
 
@@ -103,9 +103,13 @@ class SimulatedDevice(SerialLineSource):
             device_id=config["deviceId"], period_us=config.get("periodUs", 0), matrix=matrix,
             n_axes=cls.axis_count(config), outputs=config.get("outputs", 0)))
 
+    def sim_config(self) -> SimConfig:
+        """What the device behind the port is; MotionError if its trajectory cannot be used."""
+        return config_from_entry(self.config, self.ctx.resolve)
+
     def open_port(self) -> SimPort:
         try:
-            cfg = config_from_entry(self.config, self.ctx.resolve)
+            cfg = self.sim_config()
         except MotionError as exc:
             raise DeviceError(f"device {self.name!r}: {exc}") from None
         self.files = {role: {"path": str(path), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}

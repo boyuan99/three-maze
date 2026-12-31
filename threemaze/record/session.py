@@ -34,7 +34,8 @@ session still open in another runtime is never taken for a crashed one.
 
 What is recorded (DPR-08a): the status and every state with its clock anchor; the session clock;
 the three-maze version, git commit and dirty flag; Python and every installed package; the
-operating system; the rig file (its copy, hash and the defaults in force), the task and the
+operating system; the rig file (its copy, hash and the defaults in force, and what was chosen for this
+computer in the place of what it says), the task and the
 experiment file (its copy and hash); every device's identity, protocol profile and guarantee level
 (device protocol v1, section 8.3); the motion worker's versions from its hello (link protocol, C5:
 Electron, Chromium, V8, three.js, Rapier, Ajv), the code and settings that move the agent, what the
@@ -335,6 +336,7 @@ class SessionRecord:
             "format": FORMAT,
             "format_version": FORMAT_VERSION,
             "session": session_id,
+            "rehearsal": rig.is_rehearsal,
             "status": "running",
             "state": None,
             "abort_reason": None,
@@ -344,7 +346,8 @@ class SessionRecord:
             "rig": {"name": rig.name, "source": str(rig.rig_dir / Path(rig.source).name),
                     "copy": RIG_COPY, "sha256": rig.sha256,
                     "data_root": str(data_root), "bindings": dict(rig.bindings),
-                    "in_force": {"motion": rig_data["motion"], "backend": rig_data["backend"]}},
+                    "in_force": {"motion": rig_data["motion"], "backend": rig_data["backend"]},
+                    "replaced": list(rig.replaced)},
             "task": None if task is None else {"kind": task.kind, "ref": task.ref},
             "experiment": _experiment_entry(task),
             "subject": subject,

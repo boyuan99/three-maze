@@ -87,7 +87,7 @@ _LONG_TASK_EXTRA = ("blocking_us", "render_start_us", "style_layout_start_us")
 # longer run, such as ADR-0003's phase-3 soak of 4 to 8 hours, can be checked before it starts.
 PREFLIGHT_HOURS = 1
 # Frame rate for the estimate, before the display is known: the experiment-data design measured
-# the frames table at 144 Hz (three-maze-notes design/experiment_data.json, section 6)
+# the frames table at 144 Hz (2026-10 design review)
 PREFLIGHT_FRAME_HZ = 144
 # The motion worker sends its poses with its heartbeat, every 20 ms, and before an event (link
 # protocol, B1 and P2): about this many batches a second

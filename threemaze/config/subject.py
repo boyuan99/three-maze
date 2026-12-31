@@ -3,7 +3,8 @@
 The launcher writes what the operator has filled in into a file (--subject-file of
 threemaze/runtime/process.py): what stands on a command line can be read by every program and every
 user of the computer. schema/subject-v1.schema.json is the one list of the fields, for the form that
-asks for them too. A field that is not listed there goes into the record as it is.
+asks for them too. A field that is not listed there goes into the record as it is. The backend of v0.3
+(backend/src/main.py) checks with check_subject() what it is told of the animal of its sessions.
 """
 import functools
 import json

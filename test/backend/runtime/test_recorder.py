@@ -414,7 +414,7 @@ def test_frame_flags_split_into_columns(rec):
     names = ["blank", "frozen", "hidden", "context_lost", "post_ready_rise", "veiled", "covered"]
     assert list(formats.FRAME_FLAG_COLUMNS) == names
     for k, row in enumerate(rows):
-        assert [name for name in names if row[name]] == names[k:k + 1]     # bit 7 has no name yet
+        assert [name for name in names if row[name]] == names[k:k + 1]     # bit 7 has no column of its own
         assert row["flags"] == 1 << k and row["seq"] is None and row["t_dev_us"] is None
 
 

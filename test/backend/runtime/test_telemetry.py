@@ -213,6 +213,39 @@ def test_telemetry_says_once_of_every_fall_that_it_goes_on():
     assert len(told) == 2
 
 
+def test_telemetry_who_only_stands_over_an_edge_has_not_fallen():
+    """The body rests on the rim, 0.27 cm lower, until its middle is half a cm beyond it. As in v0.3, a fall
+    is one once the agent has sunk by 0.3 cm: told then, and once."""
+    t, seq = Telemetry(), 0
+
+    def goes(epoch, *heights, falls=False):
+        """Poses, at these heights over the floor of 5 cm; `falls`: with the event, after the first."""
+        nonlocal seq
+        told = []
+        for i, y in enumerate(heights):
+            seq += 1
+            t.on_poses("a", [{"seq": seq, "epoch": epoch, "t_dev_us": 50_000 * seq, "x": 0.0, "feet_y": 5 + y,
+                              "z": 0.0, "yaw": 0.0, "contact": False, "airborne": y != 0}], 0)
+            if falls and i == 0:
+                t.on_event({"kind": "fall", "seq": seq, "epoch": epoch, "t_dev_us": 1, "world": "a"}, 0)
+            told += [(event["seq"], seq) for event in t.take_falls()]
+        return told
+
+    assert goes(0, 0, 0) == []
+    assert goes(0, -0.1, -0.27, -0.27, 0, falls=True) == []          # and is back
+    assert goes(0, -0.27, -0.27, -0.9, -3, falls=True) == [(7, 9)]
+    assert goes(1, 0, 0) == [] and goes(1, -1.3, -4, falls=True) == [(13, 13)]
+    assert goes(2, 0) == [] and goes(2, -0.1, falls=True) == [] and goes(3, 0, 0) == []   # put elsewhere
+    assert goes(4, -2, falls=True) == [(19, 19)]                     # it began in the air
+    # Down a step of 1 cm, all in one sample or in one batch
+    assert goes(5, 0) == []
+    t.on_poses("a", [{"seq": 21, "epoch": 5, "t_dev_us": 1, "x": 0.0, "feet_y": 4.0, "z": 0.0, "yaw": 0.0,
+                      "contact": False, "airborne": False}], 0)
+    t.on_event({"kind": "fall", "seq": 21, "epoch": 5, "t_dev_us": 1, "world": "a"}, 0)
+    assert len(t.take_falls()) == 1
+    assert t.falls == 4
+
+
 def test_telemetry_a_fall_that_the_task_attends_to_is_no_news():
     """A task with open edges holds the agent that has fallen, and puts it back after some seconds.
     One that lets it go in the air has not done that."""
@@ -303,6 +336,32 @@ def test_telemetry_the_task_is_where_its_events_say():
     assert "task" not in late.snapshot(0)
     late.on_event({"kind": "timer", "world": "cellar", "edge": "cancel", "timer": "t"}, 0)
     assert late.snapshot(0)["task"] == {"world": "cellar", "trial": 7, "block": "b"}
+
+
+def test_telemetry_what_waits_for_the_next_trial():
+    """An operator has set a setting that applies from the next trial on: the variable keeps its value
+    until that starts, and who looks later learns of both."""
+    t = Telemetry()
+
+    def told(kind, **fields):
+        t.on_event({"kind": kind, "seq": 1, "epoch": 0, "t_dev_us": 1, "world": "hallway", **fields}, 0)
+        snapshot = t.snapshot(0)
+        assert link_errors(state_message(snapshot)) == []
+        return snapshot["task"]["variables"], snapshot["task"].get("waits")
+
+    start = {"block": None, "params": {}, "factors": {}}
+    told("trial_start", trial=1, variables={"end_cm": 70, "laps": 0}, **start)
+    by = {"source": "operator", "waits": True}
+    assert told("variables", values={"end_cm": 50}, **by) == ({"end_cm": 70, "laps": 0}, {"end_cm": 50})
+    assert told("variables", values={"laps": 1}) == ({"end_cm": 70, "laps": 1}, {"end_cm": 50})
+    assert told("variables", values={"end_cm": 40}, **by)[1] == {"end_cm": 40}
+    # taken back: nothing waits any more
+    assert told("variables", values={"end_cm": 70}, **by) == ({"end_cm": 70, "laps": 1}, None)
+    told("variables", values={"end_cm": 30}, **by)
+    told("trial_end", trial=1, block=None, outcome="hit", values={"end_cm": 70})
+    assert told("task_state", state="water", **{"from": "run"}) == ({"end_cm": 70, "laps": 1}, {"end_cm": 30})
+    assert told("trial_start", trial=2, variables={"end_cm": 30, "laps": 1}, **start) == (
+        {"end_cm": 30, "laps": 1}, None)
 
 
 def test_telemetry_who_holds_the_agent_and_who_keeps_the_screen_black():

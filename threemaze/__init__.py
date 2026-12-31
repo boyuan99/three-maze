@@ -2,7 +2,8 @@
 
 The Python process that serves a rig's devices, keeps the session clock, records the data and
 supervises the session. It replaces the v0.3 backend (backend/src, experiments/) step by step
-during phase 1; until then the two live side by side and do not share code.
+during phase 1; until then the two live side by side, and all that they share is the check of what
+is said of the animal (config/subject.py).
 
 Packages (layout of the backend-modules design; phase-1 subset):
     api      public names for driver authors (InputDevice, OutputDevice, register)

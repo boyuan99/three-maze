@@ -70,10 +70,10 @@ threading.Thread(target=server.shutdown).start()`
 
 describe.runIf(fs.existsSync(PYTHON))('a rig runtime', () => {
   it('gets what it is to run on its command line, and the token in its environment only', async () => {
-    const runtime = start('import json, os, sys\nprint(json.dumps([sys.argv[1:], os.environ["THREEMAZE_OPERATOR_TOKEN"], os.environ["THREEMAZE_PARENT_PIPE"], os.getcwd()]))\nsys.exit(4)', {}, { allowFailedClock: true })
+    const runtime = start('import json, os, sys\nprint(json.dumps([sys.argv[1:], os.environ["THREEMAZE_OPERATOR_TOKEN"], os.environ["THREEMAZE_PARENT_PIPE"], os.getcwd()]))\nsys.exit(4)', {}, { allowFailedClock: true, rigOptions: ['--data-root=E:\\my mice', '--ball-port=COM12'] })
     const [, words] = /exit code 4\): (.*)$/.exec(await runtime.over)!
     const [args, token, pipe, folder] = JSON.parse(words!)
-    expect(args).toEqual(['--rig=a rig.json', '--experiment=实验 1', '--experiment-file=D:/my files/实验 1.experiment.json', '--world=room', '--session-id=ses-1', '--port=0', '--allow-failed-clock'])
+    expect(args).toEqual(['--rig=a rig.json', '--data-root=E:\\my mice', '--ball-port=COM12', '--experiment=实验 1', '--experiment-file=D:/my files/实验 1.experiment.json', '--world=room', '--session-id=ses-1', '--port=0', '--allow-failed-clock'])
     expect([token, pipe, fs.realpathSync(folder)]).toEqual([runtime.token, '1', fs.realpathSync(checkout)])
     expect(token).toMatch(/^[0-9a-f]{32}$/)
     expect(start('').token).not.toBe(token)

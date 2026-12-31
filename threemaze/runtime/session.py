@@ -54,6 +54,9 @@ END_WAIT_S after the end began at the latest): the link server sends the motion 
 samples and takes their poses, so that these, and the alarms the end raises, are recorded before the
 files close.
 
+A session whose rig is that of a rehearsal (rehearsal.py) is one. It is a session in all but its devices:
+whatever driver the rig names, it makes a stand-in in the place of each, and nothing else.
+
 An invalid rig file fails in configure(), so nothing is opened or written for it. A failure
 while arming (a device that does not open, a data root that cannot be created) aborts the
 session. Every transition is stamped on the session clock (perf_counter_ns) and anchored to
@@ -96,6 +99,7 @@ from ..record.session_dir import (EXPERIMENT_COPY, RIG_COPY, check_session_id, c
                                   default_session_id, write_copy)
 from ..record.writer import FileWriter
 from .guard import Guard
+from .rehearsal import Rolling, StandIn
 from .water import NOT_STARTED, Water
 
 S = SessionState
@@ -413,6 +417,15 @@ class Session:
         """Whether a reward that the task has asked for is being given, or waits for the valve."""
         return self.water is not None and self.water.owes_the_task
 
+    @property
+    def is_rehearsal(self) -> bool:
+        return self.rig is not None and self.rig.is_rehearsal
+
+    @property
+    def ball(self) -> Rolling | None:
+        """The ball that somebody rolls in the place of an animal: that of a rehearsal, once it is armed."""
+        return getattr(self.inputs.get("motion"), "ball", None)
+
     def output(self, output: dict[str, Any]) -> None:
         """What came of a reward or a flush, as the link protocol's event of kind output, to the
         listeners: on_output(session, output). Any thread."""
@@ -429,7 +442,7 @@ class Session:
             return info
         name = self.rig.bindings["motion"]
         spec = self.rig.devices[name]
-        describe = getattr(driver_class(spec.driver), "link_device_for", None)
+        describe = getattr(self._driver_of(name), "link_device_for", None)
         return describe(spec.config, self.rig.calibration.get(name)) if describe else None
 
     # --- lifecycle ---------------------------------------------------------------------------
@@ -437,9 +450,9 @@ class Session:
     def configure(self, rig: str | Path | RigConfig, *, data_root: str | Path | None = None,
                   session_id: str | None = None) -> None:
         """IDLE -> CONFIGURED. Loads and validates the rig file (RigFileError if it is invalid; the
-        session then stays IDLE). data_root replaces the rig file's dataRoot (tests, tools). A
-        session_id must be new in the data root, or arm() fails; without one the session gets an id
-        of its own."""
+        session then stays IDLE). data_root replaces that of the rig and stands in the record as it is
+        (tests; what a person has chosen comes with the RigConfig). A session_id must be new in the
+        data root, or arm() fails; without one the session gets an id of its own."""
         self._require(S.CONFIGURED)
         config = rig if isinstance(rig, RigConfig) else load_rig(rig)
         self._has_default_id = not session_id
@@ -566,21 +579,28 @@ class Session:
 
     # --- devices -----------------------------------------------------------------------------
 
+    def _driver_of(self, name: str) -> type[Device]:
+        """What a device of the rig file is made of. Every device comes from here, and in a rehearsal it is a
+        stand-in: there is no way from one to a port, a card or a valve."""
+        if self.rig.is_rehearsal:
+            return StandIn
+        driver = self.rig.devices[name].driver
+        cls = driver_class(driver)
+        if cls is None:
+            raise SessionError(f"device {name!r}: driver {driver!r} is not available")
+        return cls
+
     def _open_devices(self) -> None:
         rig = self.rig
         # The valve first: one that an earlier session has left open is closed as it is opened, and
         # the ball can take seconds to answer
         outputs = {rig.bindings[role] for role in OUTPUT_ROLES & rig.bindings.keys()}
         for name in sorted(rig.bound_devices(), key=lambda name: name not in outputs):
-            spec = rig.devices[name]
-            cls = driver_class(spec.driver)
-            if cls is None:
-                raise SessionError(f"device {name!r}: driver {spec.driver!r} is not available")
             ctx = DeviceContext(clock=self.clock, session_dir=self.dir, rig_dir=rig.rig_dir,
                                 calibration=rig.calibration.get(name),
                                 log=logging.getLogger(f"threemaze.devices.{name}"),
                                 loop=self.loop, on_batch=self._on_batch, files=self.files)
-            device = cls(name, spec.config, ctx)
+            device = self._driver_of(name)(name, rig.devices[name].config, ctx)
             self.devices[name] = device  # before open(): a device that fails to open is closed too
             device.open()
         for role, name in rig.bindings.items():

@@ -4,8 +4,7 @@ session at 1,000 samples per second (recorder_child.py) is killed 20 times at ra
 table and log must stay readable each time, losing at most a cut-off last line, and the newest
 sample on disk must be at most about one flush interval (1 s) older than the kill.
 
-The experiment-data design measured the same for TSV and JSONL (20/20 readable, at most 1 s lost;
-three-maze-notes design/experiment_data.json, section 6, "Format decision").
+The experiment-data design measured the same for TSV and JSONL (20/20 readable, at most 1 s lost).
 """
 import random
 import subprocess

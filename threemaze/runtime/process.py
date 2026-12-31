@@ -2,8 +2,9 @@
 
     python -m threemaze.runtime.process --rig rigs/sim.json --experiment hallway04 --world hallway
         [--experiment-file FILE] [--subject-file FILE] [--rig-info-file FILE]
-        [--port 8765] [--port-tries 10] [--data-root DIR] [--session-id ID]
-        [--start ready|client|now] [--allow-failed-clock] [--shutdown-deadline-s 10]
+        [--port 8765] [--port-tries 10] [--session-id ID]
+        [--data-root DIR] [--ball-port PORT] [--water-output CARD/CHANNEL]
+        [--start ready|client|now] [--allow-failed-clock] [--rehearsal] [--shutdown-deadline-s 10]
 
 It configures a session from the rig file, serves it on the link server (threemaze/link), arms it,
 starts it once the stimulus is ready and its frame clock checked (the render host's ready report and
@@ -14,6 +15,10 @@ backend, so its lifecycle is that backend's (backend/src/main.py):
 - Rig report. The first line on stdout is "Rig: " and what the rig file says, as JSON
   (config/describe.py): with it the launcher sets up the picture, or tells people what is wrong with
   the file.
+
+- Chosen for this computer. --data-root, --ball-port and --water-output hold in the place of what the
+  rig file says (config/rig.py, Chosen), in all that is opened, told and recorded. The copy in the
+  session folder is that of the file as it is, and session.json has what was replaced (rig.replaced).
 
 - Port report. The link server's own socket is bound for real, on the loopback interface, from
   --port on, trying up to --port-tries ports; once it listens, the process prints
@@ -82,6 +87,9 @@ backend, so its lifecycle is that backend's (backend/src/main.py):
   draws no frames; unless the launcher has allowed that with --allow-failed-clock (owner decision
   D8 a). Then an alarm says so, the only one for the clock. If it has passed, the first later result
   that fails raises that alarm.
+- Rehearsal. With --rehearsal the session has stand-ins for all devices of the rig file, and its data lie
+  among the rehearsals (rehearsal.py): what the rig report says of devices and folder is that. Its frame
+  clock need not pass, as no animal looks on; the alarm says so all the same.
 - Operator. A monitor that has the operator's token may act in the running session (link protocol,
   C6 and section 13), and end it, as the end of its task does. The token is what the launcher sets
   THREEMAZE_OPERATOR_TOKEN to, 32 lower-case hexadecimal digits; the process takes it out of its
@@ -124,12 +132,13 @@ from typing import Any
 
 from ..config.describe import describe_rig, problems_of
 from ..config.experiment import load_experiment
-from ..config.rig import RigConfig, RigFileError, load_rig
+from ..config.rig import RigConfig, RigFileError, add_chosen_arguments, chosen_by, load_rig
 from ..config.subject import load_subject
 from ..core.priority import raise_priority, shorten_turns
 from ..core.states import SessionState
 from ..link import LinkServer
 from ..link.validate import LINK_SCHEMAS
+from .rehearsal import placed, rehearsed
 from .session import Session, TaskSource
 
 log = logging.getLogger("threemaze.runtime.process")
@@ -246,7 +255,7 @@ def _read_pipe_posix(fd: int) -> tuple[str, bool]:
             return why or PIPE_BROKE
 
 
-def _poll_pipe_windows(fd: int) -> tuple[str, bool]:
+def _poll_pipe_windows(fd: int, poll_s: float) -> tuple[str, bool]:
     """Poll stdin with PeekNamedPipe until the word of the launcher arrives or the pipe closes; read
     only what waits, so no read ever blocks (see the module docstring)."""
     import ctypes
@@ -270,24 +279,24 @@ def _poll_pipe_windows(fd: int) -> tuple[str, bool]:
             why = word_of_the_launcher(received)
             if why is not None:
                 return why
-        time.sleep(PIPE_POLL_S)
+        time.sleep(poll_s)
 
 
-def watch_parent_pipe(on_end: Callable[[tuple[str, bool]], None]) -> bool:
+def watch_parent_pipe(on_end: Callable[[tuple[str, bool]], None], *,
+                      poll_s: float = PIPE_POLL_S) -> bool:
     """Watch stdin on a daemon thread; on_end gets why the session is to end, as request_shutdown()
-    takes it, when the launcher says so or the pipe ends. False, and nothing is watched, if stdin is
-    not a pipe."""
+    takes it, when the launcher says so or the pipe ends. poll_s: how often it is looked at where nobody
+    may wait for it, on Windows. False, and nothing is watched, if stdin is not a pipe."""
     try:
         fd = sys.stdin.fileno() if sys.stdin is not None else -1
         if fd < 0 or not _is_pipe(fd):
             return False
     except (OSError, ValueError):
         return False
-    watch = _poll_pipe_windows if sys.platform == "win32" else _read_pipe_posix
 
     def run() -> None:
         try:
-            why = watch(fd)
+            why = _poll_pipe_windows(fd, poll_s) if sys.platform == "win32" else _read_pipe_posix(fd)
         except Exception as exc:  # noqa: BLE001 - keep running rather than stop by mistake
             log.error("the parent pipe cannot be watched: %r", exc)
             return
@@ -302,14 +311,16 @@ def watch_parent_pipe(on_end: Callable[[tuple[str, bool]], None]) -> bool:
 class RuntimeProcess:
     def __init__(self, args: argparse.Namespace, rig: RigConfig, *,
                  deadline_s: float | None = SHUTDOWN_DEADLINE_S,
-                 operator_token: str | None = None):
-        """args: parse_args(); rig: the validated rig file; deadline_s: the self-deadline once a
-        shutdown is requested, None for none (a runtime inside another program, such as a test);
-        operator_token: from take_operator_token()."""
+                 operator_token: str | None = None, not_there: str | None = None):
+        """args: parse_args(); rig: the validated rig file, or that of a rehearsal (rehearsal.py);
+        deadline_s: the self-deadline once a shutdown is requested, None for none (a runtime inside
+        another program, such as a test); operator_token: from take_operator_token(); not_there: why the
+        data of a rehearsal are not where the rig file has them."""
         self.args = args
         self.rig = rig
         self.deadline_s = deadline_s
         self.operator_token = operator_token
+        self.not_there = not_there
         self.hears_launcher = False   # its pipe is watched
         self.picture_lost = False     # the animal sees none any more
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -420,14 +431,16 @@ class RuntimeProcess:
         return self.args.start == "ready" and not self.clock_checked
 
     def _clock_fails(self, said: str, is_waited_for: bool, data: dict[str, Any]) -> None:
-        """Ends a session that waits for a clock that has passed, unless the launcher has allowed
-        any. One that starts or runs with such a clock has an alarm for it, the first time."""
-        if is_waited_for and not self.args.allow_failed_clock:
+        """Ends a session that waits for a clock that has passed, unless the launcher has allowed any, or
+        it is a rehearsal. One that starts or runs with such a clock has an alarm for it, the first time."""
+        is_rehearsal = self.rig.is_rehearsal
+        if is_waited_for and not self.args.allow_failed_clock and not is_rehearsal:
             self._end_session_with(said, graceful=False)
         elif not self.clock_failed:
             self.clock_failed = True
             if is_waited_for:
-                said += "; the launcher has allowed that (--allow-failed-clock)"
+                said += ("; a rehearsal runs all the same" if is_rehearsal else
+                         "; the launcher has allowed that (--allow-failed-clock)")
             self.session.raise_alarm("render", said, code="frame_clock", **{
                 name: data[name] for name in ("phase", "median_hz", "display_hz", "spread_us",
                                               "warnings") if name in data})
@@ -517,7 +530,7 @@ class RuntimeProcess:
                 log.warning("THREEMAZE_PARENT_PIPE is set but stdin is not a pipe; not watching it")
         session = Session(loop=self.loop)
         try:
-            session.configure(self.rig, data_root=args.data_root, session_id=args.session_id)
+            session.configure(self.rig, session_id=args.session_id)
             file = None
             if args.experiment_file is not None:
                 file = load_experiment(args.experiment_file, args.experiment)
@@ -545,8 +558,10 @@ class RuntimeProcess:
             log.error("cannot serve the session: %s", exc)
             await server.close()
             return EXIT_USAGE
-        log.info("session %s on rig %s, data root %s", session.session_id, self.rig.name,
-                 session.data_root)
+        log.info("%s %s on rig %s, data root %s", "rehearsal" if self.rig.is_rehearsal else "session",
+                 session.session_id, self.rig.name, session.data_root)
+        if self.not_there is not None:
+            session.warn("data_elsewhere", self.not_there)
         log.info("%s may operate the session", "nobody" if self.operator_token is None
                  else "a monitor that has the operator's token")
         self.ready(self.port)
@@ -670,7 +685,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help=f"first port to try (default {DEFAULT_PORT}; 0: any free port)")
     parser.add_argument("--port-tries", type=int, default=PORT_TRIES,
                         help=f"ports to try from --port on (default {PORT_TRIES})")
-    parser.add_argument("--data-root", help="replaces the rig file's dataRoot")
+    add_chosen_arguments(parser)
     parser.add_argument("--session-id",
                         help="the session's id and the name of its folder, which must not exist yet"
                              " (default: ses-<local time>_rig-<rig name>)")
@@ -681,12 +696,18 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--allow-failed-clock", action="store_true",
                         help="start the session although its frame clock has not passed its"
                              " self-test, which aborts it otherwise; an alarm in its record says so")
+    parser.add_argument("--rehearsal", action="store_true",
+                        help="rehearse the experiment: every device of the rig is simulated, an operator or"
+                             " a walker rolls the ball, no water comes, and the data go to the folder"
+                             " rehearsals in the data root")
     parser.add_argument("--shutdown-deadline-s", type=float, default=SHUTDOWN_DEADLINE_S,
                         help=f"exit this long after a shutdown request at the latest (default"
                              f" {SHUTDOWN_DEADLINE_S:g})")
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535 or args.port_tries < 1:
         parser.error("--port: 0 to 65535; --port-tries: 1 or more")
+    if args.rehearsal and args.subject_file is not None:
+        parser.error("--subject-file: a rehearsal has no animal")
     if not args.shutdown_deadline_s > 0:
         parser.error("--shutdown-deadline-s: more than 0")
     return args
@@ -747,14 +768,17 @@ def main(argv: list[str] | None = None,
         log.error("%s", exc)
         return EXIT_USAGE
     try:
-        rig = load_rig(args.rig)
+        rig = load_rig(args.rig, chosen_by(args))
     except (RigFileError, OSError) as exc:
         log.error("cannot use the rig file %s: %s", args.rig, exc)
         tell_launcher(RIG_LINE.format(rig=json.dumps({"problems": problems_of(exc)})))
         return EXIT_USAGE
+    not_there = None
+    if args.rehearsal:
+        rig, not_there = placed(rehearsed(rig))
     tell_launcher(RIG_LINE.format(rig=json.dumps(describe_rig(rig))))
     process = process_class(args, rig, deadline_s=args.shutdown_deadline_s,
-                            operator_token=operator_token)
+                            operator_token=operator_token, not_there=not_there)
     # Ctrl+C (and Ctrl+Break, SIGTERM where they exist) end the session like a broken pipe. The
     # handlers are in place before asyncio.run, which then leaves them alone
     for name in ("SIGINT", "SIGBREAK", "SIGTERM"):

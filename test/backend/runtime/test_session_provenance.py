@@ -16,8 +16,8 @@ import pytest
 from fakedisk import Disk
 from test_process import CLOCK, READY, InProcess
 from test_session_record import motion_hello, record_of, valid
-from threemaze.config import (ExperimentFileError, SubjectError, check_subject, load_experiment,
-                              load_subject)
+from threemaze.config import (Chosen, ExperimentFileError, SubjectError, check_subject,
+                              load_experiment, load_rig, load_subject)
 from threemaze.config import subject as subject_module
 from threemaze.config.subject import SCHEMA_PATH as SUBJECT_SCHEMA
 from threemaze.record.session import mark_crashed
@@ -443,7 +443,7 @@ def test_the_page_lists_every_place_where_a_folder_can_have_the_name_of_a_person
     experiment["meta"] = {"title": "Dr-Who's maze", "description": "Written by Dr-Who."}
     (home / SHIPPED.name).write_text(json.dumps(experiment), encoding="utf-8")
     session = Session()
-    session.configure(home / "rig.json")
+    session.configure(load_rig(home / "rig.json", Chosen(data_root=str(home / "chosen"))))
     session.set_subject({"id": "m12", "notes": "Dr-Who's favourite"})
     session.rig_info = {"schema": "three-maze/rig-info@1", "host": "Dr-Who-PC"}
     name = SHIPPED.name.removesuffix(".experiment.json")

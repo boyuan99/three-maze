@@ -356,7 +356,7 @@ def why_not_open(port: str, exc: Exception) -> str:
         from serial.tools.list_ports import comports  # looks into the system's list, opens nothing
         there = ", ".join(sorted(p.device for p in comports())) or "none"
         return (f"this computer has no serial port {port} (it has: {there}). Is the cable in, and is it the"
-                " port that the rig file names?")
+                " right port?")
     if "PermissionError" in said or number == errno.EBUSY:
         return (f"another program holds the port {port}. Close it there first: a serial monitor, the"
                 " program that loads the firmware, or another three-maze")

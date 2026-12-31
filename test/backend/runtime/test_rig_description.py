@@ -26,6 +26,8 @@ def test_a_simulated_rig_says_so(sim_rig_path):
         "water": {"limits": {"maxPulseMs": 300, "minIntervalMs": 250, "maxTotalMsPerSession": 60000},
                   "flushMs": None, "points": None, "date": None},
         "roomNeeded": estimate_bytes_per_hour(period_us=50000, n_axes=3),
+        "canChoose": {"dataFolder": True, "ballPort": False, "waterOutput": False},
+        "inFile": {},
         "problems": [],
     }
 

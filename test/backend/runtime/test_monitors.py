@@ -105,7 +105,7 @@ def test_monitors_t2_are_told_what_is_recorded_each_event_once_and_in_order(sess
     said = [e for e in events if "event" in e and e["event"]["kind"] not in RUNTIME_EVENTS]
     assert [e["event"] for e in said] == [e for e in session.w.said if e["kind"] in KINDS]
     assert [e["t_us"] for e in said] == [e["t_host_ns"] // US for e in recorded]
-    assert {e["kind"] for e in recorded} == KINDS - {"display", "freeze", "fall", "task_fault",
+    assert {e["kind"] for e in recorded} == KINDS - {"display", "freeze", "fall", "task_fault", "walker",
                                                      *RUNTIME_EVENTS}
     # what became of each reward, whatever that was, and every alarm
     asked = {i + 1: e["event"] for i, e in enumerate(

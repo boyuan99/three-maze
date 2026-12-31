@@ -909,8 +909,8 @@ def test_a_device_that_has_gone_since_the_session_was_armed_refuses_the_start(tm
 
 @pytest.mark.parametrize("error, words", [
     ("FileNotFoundError(2, 'The system cannot find the file specified.', None, 2)",
-     "this computer has no serial port COM3 (it has: COM4). Is the cable in, and is it the port that the rig"
-     " file names?"),
+     "this computer has no serial port COM3 (it has: COM4). Is the cable in, and is it the right"
+     " port?"),
     ("PermissionError(13, 'Access is denied.', None, 5)",
      "another program holds the port COM3. Close it there first: a serial monitor, the program that loads"
      " the firmware, or another three-maze"),

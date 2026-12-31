@@ -14,8 +14,8 @@ For every sample:
     hand-off  the read that completed its line (t_host_ns) -> the event loop's callback
     pickup    its bytes entering the port's buffer -> the event loop's callback
 
-The design measured a hand-off of 0.09 ms (p50) and 0.2 ms (p99) on the development PC (three-maze-
-notes, design/motion_core.json, design sketch section 8). The tool prints and writes p50, p99 and
+The design measured a hand-off of 0.09 ms (p50) and 0.2 ms (p99) on the development PC
+(2026-10 design review). The tool prints and writes p50, p99 and
 the maximum of both, with the samples lost (sequence gaps) and the lines rejected. Exit code 0 when
 no sample was lost or rejected and the hand-off p99 is below 2 ms (the plan's proposed local limit),
 1 otherwise; with --report-only (CI, shared runners) the latency is reported, not judged.

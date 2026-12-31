@@ -112,6 +112,15 @@ const SESSIONS: Record<string, Omit<Play, 'dataRoot' | 'session'>> = {
       [100, { press: 'hold' }], [80, { press: 'goOn' }], [60, { press: 'drops' }], [150, { press: 'drops' }],
       [20, { press: 'none' }], [100, { press: 'enough' }]),
   },
+  // The line at which a trial ends, chosen before the session and moved in it for trials to come; and an animal that runs
+  // over the edge where it does not end first, once put back by the operator, who gives water by hand and holds it
+  hallway: {
+    file: shipped('hallway02'), samples: 2900, move: [0.6, 0.16, 0], settings: { trialEndCm: 40 },
+    operate: doing(
+      [100, { set: { trialEndCm: 90 } }], [10, { set: { rewardMs: 120 } }], [220, { reward: { durationMs: 70 } }],
+      [60, { teleport: 'start' }], [40, { freeze: true }], [40, { freeze: false }], [1600, { set: { trialEndCm: 30 } }],
+      [10, { teleport: 'start' }], [10, { trial: { end: 'skipped' } }], [5, { trial: 'start' }]),
+  },
   // No task, and a beam under which only an agent with a low eye can pass
   low: {
     file: fileURLToPath(new URL('./low-beam.experiment.json', import.meta.url)), samples: 400, move: [0.2, 0, 0], eyeHeight: 3,
@@ -179,6 +188,30 @@ describe.runIf(hasPython)('a session that is run again', () => {
     expect(new Set(water.filter(({ kind }) => kind === 'outcome').map(({ outcome }) => outcome))).toEqual(new Set(['done']))
     expect(record.alarms).toEqual([])
     expect([record.status, events.filter(({ kind }) => kind === 'task_end').map(({ data }) => [data.reason, data.source])]).toEqual(['complete', [['endSession', 'operator']]])
+  })
+
+  it('had a line that was moved: at the start of the trial after, and told of as it was asked for', () => {
+    const folder = folderOf('hallway'), trials = table(folder, 'trials.tsv').filter(({ outcome }) => outcome !== '')
+    const values = trials.map(one => JSON.parse(one.values!) as Record<string, number>), poses = table(folder, 'pose.tsv')
+    const endsAt = trials.map(({ end_seq }) => Number(poses.find(({ seq }) => seq === end_seq)!.z_cm))
+    const skipped = trials.findIndex(({ outcome }) => outcome === 'skipped')
+    // The second trial ran when it was asked for, and the third has only been ended by the operator, after some falls
+    expect(values.slice(0, 2)).toEqual([{ rewardMs: 70, trialEndCm: 40, falls: 0 }, { rewardMs: 70, trialEndCm: 40, falls: 0 }])
+    expect([skipped, values[2]]).toEqual([2, { rewardMs: 120, trialEndCm: 90, falls: expect.any(Number) }])
+    expect(values[2]!.falls).toBeGreaterThan(1)
+    expect(new Set(values.slice(3).map(one => JSON.stringify(one)))).toEqual(new Set(['{"rewardMs":120,"trialEndCm":30,"falls":0}']))
+    for (const [i, { trialEndCm }] of values.entries()) {
+      if (i === skipped) continue
+      expect(endsAt[i]).toBeLessThanOrEqual(-trialEndCm!)
+      expect(endsAt[i]).toBeGreaterThan(-trialEndCm! - 0.6)
+      expect(Number(trials[i]!.reward_requested_us)).toBe(1000 * values[i]!.rewardMs!)
+    }
+    const asked = log(folder, 'events.jsonl').filter(({ kind, data }) => kind === 'variables' && data.source === 'operator').map(({ data }) => data)
+    expect(asked).toEqual([{ trialEndCm: 90 }, { rewardMs: 120 }, { trialEndCm: 30 }].map(set => ({ source: 'operator', values: set, waits: true })))
+    // Water by hand, in the size that holds, is none that the task has given
+    const pulses = log(folder, 'commands.jsonl').filter(({ kind }) => kind === 'request')
+    expect(pulses.filter(({ src }) => src === 'operator').map(({ width_us, trial }) => [width_us, trial])).toEqual([[70_000, undefined]])
+    expect(pulses).toHaveLength(trials.length)
   })
 
   it('had something to do in them: worlds, chance, losses, an operator, and every way to end', () => {
@@ -297,6 +330,11 @@ describe.runIf(hasPython)('a session that is run again', () => {
       const at = lineOf(lines, /"kind":"trial_end"/)
       lines[at] = lines[at]!.replace('"outcome":"correct"', '"outcome":"error"')
     }), [/^events\.jsonl, line \d+: trial_end at sample \d+ has outcome "error" then, "correct" now\. 1 of \d+ events differs\.$/, changed('events.jsonl')]],
+    // Nothing in the samples says how it went, and a rehearsal is run again without it
+    ['what the walker of a rehearsal has said', 'plain', e => e.lines('events.jsonl', lines => {
+      const at = lineOf(lines, /"kind":"trial_start"/)
+      lines.splice(at + 1, 0, JSON.stringify({ ...JSON.parse(lines[at]!), src: 'motion', kind: 'walker', data: { trouble: 'no_way', zone: 'goal', gave_up: true } }))
+    }), [/^The same, bit for bit/, changed('events.jsonl')]],
     ['an event that is gone', 'plain', e => e.lines('events.jsonl', lines => { lines.splice(lineOf(lines, /"kind":"world_switch"/), 1) }), [
       /^events\.jsonl, line \d+: teleport_applied at sample \d+ then, world_switch at sample \d+ now\. \d+ of \d+ events differ\.$/]],
     ['the last events, cut off', 'plain', e => e.lines('events.jsonl', lines => [...lines.slice(0, lineOf(lines, /"kind":"trial_end"/)), '']), [

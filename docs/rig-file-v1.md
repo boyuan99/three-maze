@@ -71,7 +71,7 @@ whole numbers written without a fraction or exponent (`50000`, not `50000.0` or 
 | `bindings.reward` | no | | The valve: the output device for water ([below](#the-valve)). Without it the rig gives none. |
 | `bindings.lick` | no | | Device whose lick channels are recorded ([`licks.tsv`](data-format-v1.md#lickstsv)). It has to be the motion device, because every lick is recorded with the sample of the ball that it belongs to; one with profile `v1` has to declare a lick channel in its hello, or the session is not armed. Without it the session records no licks, and no page shows any. |
 | `calibration.<device>` | for the motion device | | Of the motion device `matrix`: the calibration matrix C of device protocol v1 (section 7.2), 3 rows (forward cm, left cm, counter-clockwise yaw rad) by one column per sensor axis of the device. Entry [r][j] is what one count of axis j adds to row r, so the entries hold the cm per count, the axis signs and the yaw factor. Of the valve `points`: how much water a pulse gives ([below](#the-valve)). Optional `date` (YYYY-MM-DD) and `note`. |
-| `dataRoot` | yes | | Folder for the session folders ([data format v1](data-format-v1.md) lists what each holds). A relative path is relative to the rig file's folder. |
+| `dataRoot` | yes | | Folder for the session folders ([data format v1](data-format-v1.md) lists what each holds). A relative path is relative to the rig file's folder. Another one can be [chosen for one computer](#chosen-for-one-computer). |
 | `safety.reward` | if `reward` is bound | none: each rig states its own | `maxPulseMs` (longest pulse), `minIntervalMs` (end of one pulse to start of the next), `maxTotalMsPerSession` (open time summed over a session): what the runtime holds every pulse to ([below](#the-valve)). |
 | `safety.prime` | no | none: nobody can flush the line | `maxPulseMs`: the longest flush of the valve's line. |
 | `backend.mode` | no | `"spawn"` | How the Electron app starts the backend: `spawn`, `external` (already running) or `none`. With `command`, `cwd`, `env`, `startupTimeoutS`, `shutdownGraceS` (no defaults). Nothing follows it yet: the control window starts the runtime in its own way and refuses a file that asks for another one (plan item DPR-15b); the runtime ignores it. |
@@ -87,6 +87,25 @@ The stimulus window gets the eye height, the display mode and the delay of the f
 has validated, through Electron's main process: the runtime prints them when it starts
 (`threemaze/config/describe.py`). What the window used is in `render.settings` of
 [session.json](data-format-v1.md#10-sessionjson).
+
+### Chosen for one computer
+
+Three things of a rig depend on the computer more than on the rig: Windows gives a port another number, and
+a data drive is not there. The control window lets a person [choose them](running-v1-experiments.md#once-for-each-computer-the-port-the-output-and-the-folder)
+for the computer that it runs on, for every experiment, also those of v0.3. The file stays as it is, and what was
+chosen holds in its place:
+
+| Chosen | In the place of | Option |
+|---|---|---|
+| the folder of the data | `dataRoot` | `--data-root` |
+| the port of the ball | `port` of the motion device, if that has one. A valve and lick channels of the same device go with it | `--ball-port` |
+| the output of the valve | `device` and `channel` of the reward device, if its driver is `nidaq_ao` | `--water-output Dev1/ao0` |
+
+What a rig does not have, such as the port of a simulated ball, is left as it is. The options are those of the
+runtime, of a flush (`threemaze/runtime/flush.py`), of a test of the valve (`threemaze/runtime/valve_test.py`) and of
+`python -m threemaze.config.describe`, which says what a
+file comes to with them. So all of them open the same devices. `rig.json` in the session folder is the file as it is,
+and [`session.json`](data-format-v1.md#10-sessionjson) says what held in the place of what (`rig.replaced`).
 
 ### Driver `simulated`
 
@@ -170,7 +189,7 @@ which it is not armed or was aborted, in an alarm, and in `session.json` (`abort
 
 | What is wrong | What it says | When |
 |---|---|---|
-| There is no such port | `this computer has no serial port COM3 (it has: COM4). Is the cable in, and is it the port that the rig file names?` | The session is not armed. |
+| There is no such port | `this computer has no serial port COM3 (it has: COM4). Is the cable in, and is it the right port?` | The session is not armed. |
 | Another program has it | `another program holds the port COM3. Close it there first: a serial monitor, the program that loads the firmware, or another three-maze` | The session is not armed. |
 | The device is silent | `has sent nothing within 5 s of the line that starts it` (`v1`: `did not answer hello within 5 s`) | The session is not armed. |
 | It sends something else | `and none is a sample of v0.3's stream. The last:`, and what it sent last | The session is not armed. |
@@ -236,6 +255,21 @@ by hand
 opens the valve once, by the same limits, and says what came of it (`threemaze/runtime/flush.py`). Ctrl+C
 closes it at once.
 
+**Testing the valve.** Whether the valve opens and closes at all, and how much water it gives, the page
+**Valve test** of the control window shows while no session is on
+([how](running-v1-experiments.md#testing-the-valve)). The limits of the rig file hold there for its valve, for
+one test as for a session, and those of every test besides: a pulse of 10 s at most, 1000 pulses and 120 s
+of open valve in one test, and 50 ms between two pulses. One pulse that is longer than `safety.reward`
+allows is a flush, up to `safety.prime`. A valve on an output of an NI-DAQ card can be tested there without
+a rig file. By hand,
+
+```sh
+.venv/Scripts/python -m threemaze.runtime.valve_test --rig rigs/my-rig.json --ms 70 --pulses 100 --every-ms 500
+.venv/Scripts/python -m threemaze.runtime.valve_test --output Dev1/ao0 --volts 5 --ms 70
+```
+
+do the same, and say of each pulse how long it was (`threemaze/runtime/valve_test.py`).
+
 **Rewards in microlitres.** An experiment can ask for a volume (`volumeUl`) instead of a time. For that
 the file has to say how much water your valve gives:
 
@@ -257,10 +291,23 @@ calibration the record gives the volume of every pulse, also of one that was ask
 To measure a point, let the valve open 100 times for the same time, catch the water and weigh it: 1 mg
 is 1 µl, so 100 pulses that weigh 310 mg gave 3.1 µl each. Do it for the shortest and for the longest
 reward that you mean to give, and for one or two in between; do it again when the tube, the valve or the
-height of the bottle changes. The ready-made design **Valve calibration** gives these pulses. It is on the
-list of the control window, and in the family **For the rig** of the scene designer:
+height of the bottle changes. **Valve test**, in the list of the control window, does all but the weighing:
 
-1. Flush the line, so that no air is in it. The ball has to be connected: its samples are the clock.
+1. Fill the line, so that no air is in it: **Flush the line** beside the water, or one long pulse.
+2. Choose the valve, type how long a pulse is to be, and say that no animal is at the spout. Hold a cup that
+   you have weighed under it, and press **Series**.
+3. Weigh the cup again, and type how much more it weighs. **Keep this point** puts what one pulse gave into the
+   table, which stays on this computer. A point is marked if a longer pulse gave less, and how far each lies
+   off a straight line stands beside it: a valve gives more water in even steps, and what does not was
+   mostly weighed wrong.
+4. Do the same for the other lengths. **Copy for the rig file** then gives the entry `"valve"` of the block
+   above, with the date: put it into `calibration`, beside that of the ball. The page writes into no rig file.
+
+The other way is a session, whose record then has every pulse. The ready-made design **Valve calibration**
+gives the pulses. It is on the list of the control window, and in the family **For the rig** of the scene
+designer:
+
+1. Flush the line. The ball has to be connected: its samples are the clock.
 2. Choose **Valve calibration**, press **Without an animal**, then **Try it**, and hold a cup that you have
    weighed under the spout. The first pulse comes 3 s after the session has begun, and the last one is over
    before it ends by itself. Do not press **Give water** meanwhile: that pulse would be in the cup as well.
@@ -285,7 +332,9 @@ the samples is not told during a session, since that would end them too. The nex
 and shows whether the valve is closed.)
 
 The runtime cannot close a valve any more when it has been killed or Windows has stopped. The control
-window then says that the valve may be open, and starts nothing before the water is shut off. A
+window then says that the valve may be open, and starts nothing before the water is shut off. (If that
+happens to the program of a flush or a test, or if it stands still, another one is started that only
+closes the valve, `threemaze/runtime/close_valve.py`, and the window says so only if that fails, too.) A
 microcontroller that declares a heartbeat timeout does it then by itself
 ([device protocol v1](protocol/device-v1.md), `hb`). A card that ends its pulses by its own clock needs
 nobody any more for the one that it has begun; but whether the driver of National Instruments lets it go
@@ -348,7 +397,8 @@ the JSON pointer (RFC 6901) of the field it concerns:
 2. what the schema cannot express: each binding names an existing device that can serve the role,
    the motion device has a calibration whose matrix has one column per sensor axis, every
    calibration names an existing device, the points of a valve rise, each longer than the one before
-   and with more water, and a bound reward device has its limits.
+   and with more water, a bound reward device has its limits, and no two devices with a role are on
+   one serial port, which only one of them could open.
 
 A file that fails step 1 is not checked by step 2. JSON that cannot be parsed, a key given twice
 in one object, `NaN` or `Infinity`, and a number too large for a double (such as `1e400`) are
@@ -374,7 +424,7 @@ belong, every experiment file had its own, and they already disagreed.
 | `INIT_LINE` `10000,50,10,1`, sent 2 s after opening the port | `experiments/hallway04_experiment.py:169-173` | `initLines`, without the `\n`, and `initDelayMs` of that entry |
 | `DT`, 1/20 s between two samples | `experiments/hallway04_experiment.py:81` | `periodUs` of that entry: 50000 |
 | the valve: `DAQ_DEVICE` `Dev1`, `DAQ_CHANNEL` `ao0`, `WATER_VOLTAGE` 5 V | `experiments/hallway04_experiment.py:190-191`, `:90` | the reward device's entry: `device`, `channel` and `openV` of the `nidaq_ao` driver; `closedV` is 0 |
-| data folder: `DATA_DIR` `D:\VirmenData` | `experiments/hallway04_experiment.py:214` | `dataRoot`, with `/` for `\` |
+| data folder: `DATA_DIR`, a folder on the data drive | `experiments/hallway04_experiment.py:214` | `dataRoot`, with `/` for `\` |
 | cm per count k: `ENCODER_TO_CM` 0.0349; rad per count y: `YAW_PER_COUNT` 0.05 | `experiments/hallway04_experiment.py:84`, `:287-288`; 0.0364 in `hallway_experiment.py:75` at commit 4310070 | `calibration.<device>.matrix`: `[[0, k, 0], [k, 0, 0], [0, 0, y]]` |
 | eye height 3.7 (ball centre + 1.6, camera + 1.6) | `src/scenes/serial/PythonCustomScene.vue:235`, `:574` (ADR-0001, Context) | `motion.eyeHeight` |
 | speed clip ±100 units/s per axis: `MAX_LINEAR_VELOCITY` | `experiments/hallway04_experiment.py:80`, `:531-541` | none (D10): v1 slows no animal down. Only a line that says more than 100 m/s is left out, because it was damaged on the way |
@@ -495,7 +545,7 @@ is 16 counts per sample, as v0.3's simulated Teensy does. Its calibration is v0.
 profile of device protocol v1 states it (section 10.4): forward = axis 1 × 0.0349 cm, left = axis
 0 × 0.0349 cm, yaw = axis 2 × 0.05 rad. Its safety envelope only guards the simulated valve:
 `maxPulseMs` 300 and `minIntervalMs` 250 are the illustrative values of the 2026-10 experiment-data
-design's example rig file (three-maze-notes, `design/experiment_data.json`, section 5), and
+design's example rig file, and
 `maxTotalMsPerSession` 60000 is a choice for the simulator, large enough that simulated sessions
 never reach it. Its `displayMode`, `smooth`, is a choice for the simulator too: with 20 samples a second
 the picture would go in steps. Its `dataRoot`, `../data`, is the folder `data/` at the repository root,
@@ -524,7 +574,7 @@ At a rig the control window does it, with the rig file that somebody has chosen 
 runs one session of a rig file in the rig runtime's own process (plan item DPR-06c): it configures
 the session, prints `WebSocket server ready on port <N>` once the link server listens (from 8765
 on, the port Electron's launcher looks for), arms the session, starts it and records it under the
-rig file's `dataRoot` (`--data-root` replaces it). The session gets a name of its own, with the time;
+rig file's `dataRoot`, or in the folder [chosen in its place](#chosen-for-one-computer) with `--data-root`. The session gets a name of its own, with the time;
 one that `--session-id` gives must not be that of another session there, or it is not armed. With an
 experiment file, `--experiment` is the name of the file that the scene opens, without
 `.experiment.json`: a scene that has opened another one leaves, which ends the session before it has
@@ -540,7 +590,9 @@ self-test: so no sample flows in front of a black screen, or with frames that co
 the self-test has failed, for example because the display sleeps, or refreshes at another rate than the primary one, the
 session is aborted before its first sample, and `abort_reason` in `session.json` says what was
 measured. The same happens if no result has come 15 s after `ready`, as from a window that draws no
-frames. With `--allow-failed-clock` it starts all the same, and an alarm in `session.json` says so. A
+frames. With `--allow-failed-clock` it starts all the same, and an alarm in `session.json` says so. With
+`--rehearsal` it is a [rehearsal](running-v1-experiments.md#rehearsing), which opens none of the devices of the
+rig file, has no `--subject-file`, and lies in the folder `rehearsals` of the data root. A
 scene that never becomes ready leaves the session armed until the runtime is shut down. For tests,
 `--start client` starts the session when the motion worker connects, and `--start now`, as here,
 right after arming.

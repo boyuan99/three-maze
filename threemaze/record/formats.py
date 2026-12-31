@@ -41,7 +41,7 @@ def samples_spec(n_axes: int, n_licks: int = 0) -> TableSpec:
         _c(f"raw_{j}_counts", "number",
            f"Counts of sensor axis {j} since the previous sample, before calibration: integers from"
            " a v1 device (the difference of its running totals, device protocol v1, D6 and"
-           " section 7.2).", "counts")
+           " section 7.2), with a fraction in a rehearsal, whose sensors are finer.", "counts")
         for j in range(n_axes))
     licks = tuple(
         _c(f"lick_{c}", "int",
@@ -144,8 +144,9 @@ FRAMES_SPEC = TableSpec(FRAMES, (
        " seq; empty before the first pose.", "us", optional=True),
     _c("flags", "int",
        "The frame record's flags as sent: bit 0 blank, bit 1 frozen, bit 2 hidden, bit 3 context"
-       " lost, bit 4 programs or textures rose after ready, bit 5 veiled, bit 6 covered; bit 7"
-       " reserved (link protocol, section 11). The next seven columns repeat bits 0-6."),
+       " lost, bit 4 programs or textures rose after ready, bit 5 veiled, bit 6 covered, bit 7"
+       " looked: in a rehearsal, the heading in the picture was that of a person's mouse, ahead of"
+       " the pose (link protocol, section 11). The next seven columns repeat bits 0-6."),
     _c("blank", "bool",
        "flags bit 0: the screen was black, because the task or an operator had blanked it or, at"
        " the first sample, because the task sent the agent elsewhere at once. The colour of a"

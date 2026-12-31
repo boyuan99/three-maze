@@ -102,10 +102,11 @@ class SimConfig:
     faults: tuple[Fault, ...] = ()
     motion: Callable[[], MotionSource] = Still
     files: Mapping[str, Path] = field(default_factory=dict)  # what the motion source read
+    sensor_axes: int = AXES  # of a device that streams; a rig file's has always so many
 
     @property
     def axes(self) -> int:
-        return AXES if self.period_us else 0
+        return self.sensor_axes if self.period_us else 0
 
     @property
     def eol(self) -> bytes:
@@ -210,8 +211,8 @@ class Delivery:
 class _Stream:
     t0: int
     source: MotionSource
+    totals: list[int]
     k: int = 0
-    totals: list[int] = field(default_factory=lambda: [0] * AXES)
     lick: int = 0
 
     def end(self, k: int, period: int) -> int:
@@ -328,7 +329,7 @@ class SimDevice:
         period = self.cfg.period_us
         if self._stream is not None:  # a start while streaming: the old stream's lines go first
             self._release_held(now)
-        self._stream = _Stream(t0=now, source=self._motion)
+        self._stream = _Stream(t0=now, source=self._motion, totals=[0] * self.cfg.axes)
         self._motion.reset()
         self._streams += 1
         if self._wrap is not None and self._streams == 1:

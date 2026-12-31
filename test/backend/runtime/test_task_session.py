@@ -1081,7 +1081,7 @@ def test_task_every_kind_of_event_has_its_source_and_is_recorded_whole(rec):
     motion worker does not send it, with the runtime."""
     known = LINK_SCHEMAS["event.schema.json"]["$defs"]["data"]["properties"]["kind"]["enum"]
     assert [kind for kind in known if kind not in (*TASK_EVENTS, *RUNTIME_EVENTS)] == [
-        "zone", "fall", "land", "teleport_applied", "seq_gap", "guard"]
+        "zone", "fall", "land", "teleport_applied", "seq_gap", "guard", "walker"]
     assert {*TASK_EVENTS, *RUNTIME_EVENTS} < set(known)
     examples = [json.loads(path.read_text(encoding="utf-8"))["data"]
                 for path in sorted(EXAMPLES.glob("event--*.json"))]

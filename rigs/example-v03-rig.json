@@ -34,6 +34,6 @@
       "note": "v0.3's factors: 0.0349 cm and 0.05 rad per count. Nobody has written down how they were measured, and other experiments of v0.3 had 0.0364 cm."
     }
   },
-  "dataRoot": "D:/VirmenData",
+  "dataRoot": "D:/three-maze-data",
   "motion": { "eyeHeight": 3.7, "displayMode": "smooth" }
 }

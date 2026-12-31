@@ -679,7 +679,7 @@ def test_operator_o2_the_motion_worker_gets_the_others_as_they_were_asked_for(ru
     runtime's own; each answer goes back to its request, in whichever order they come."""
     asked = [example(path.name)["data"] for path in sorted(EXAMPLES.glob("command--*.json"))]
     asked = [data for data in asked
-             if not {"note", "mark", "reward", "prime", "endSession"} & set(data["action"])]
+             if not {"note", "mark", "reward", "prime", "endSession", "drive", "walker"} & set(data["action"])]
     assert len({name for data in asked for name in data["action"]}) == 8
 
     async def main():

@@ -24,8 +24,9 @@ from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
 
 from test_link_recording import frame_record
-from threemaze.config import load_rig
+from threemaze.config import Chosen, load_rig
 from threemaze.config.describe import describe_file
+from threemaze.config.rig import chosen_by
 from threemaze.link import server as link_server, telemetry
 from threemaze.record import read_log
 from threemaze.record.formats import EVENTS
@@ -357,7 +358,9 @@ def test_process_says_what_the_rig_file_says_before_anything_else(runtimes, tmp_
     runtime = runtimes(tmp_path)
     runtime.port()
     first = runtime.raw.decode("utf-8").splitlines()[0]
-    assert json.loads(first.removeprefix("Rig: ")) == describe_file(SIM_RIG)
+    said = json.loads(first.removeprefix("Rig: "))
+    assert said == describe_file(SIM_RIG, Chosen(data_root=str(tmp_path)))
+    assert (said["dataRoot"], said["inFile"]) == (str(tmp_path), {"dataFolder": str(REPO / "data")})
     runtime.shutdown()
     assert runtime.exit_code() == 0
 
@@ -392,10 +395,10 @@ class InProcess(process_module.RuntimeProcess):
     """The runtime's steps on the test's own event loop, with the start rule it has by default."""
 
     def __init__(self, data_root, rig=SIM_RIG, arguments=(), **options):
-        super().__init__(process_module.parse_args([
+        args = process_module.parse_args([
             "--rig", str(rig), "--experiment", "proc", "--world", "hallway", "--port", "0",
-            "--data-root", str(data_root), "--session-id", "ses-proc", *arguments]), load_rig(rig),
-            deadline_s=None, **options)
+            "--data-root", str(data_root), "--session-id", "ses-proc", *arguments])
+        super().__init__(args, load_rig(rig, chosen_by(args)), deadline_s=None, **options)
 
     async def until(self, state):
         while self.session is None or self.session.state.value != state:

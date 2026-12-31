@@ -14,6 +14,10 @@
       "pattern": "^1\\.0\\.0(-draft\\.[1-9][0-9]*)?(?![\\s\\S])"
     },
     "session": { "$ref": "#/$defs/session_id" },
+    "rehearsal": {
+      "description": "true: it was a rehearsal (threemaze/runtime/rehearsal.py). Every device was simulated, whatever the rig file names, a walker or a person rolled the ball, and no water came. Not in the records of versions that knew none; those are of sessions.",
+      "type": "boolean"
+    },
     "status": {
       "description": "running: the runtime holds the session open (from arming until it has ended). complete: ended by its task, an operator or the launcher (the reason of the state stopping says which); aborted: ended by a failure, before it ran, or because its picture was lost (abort_reason). In both the recorder has closed its files (if it was open), and recording.errors says if any rows did not reach them. crashed: the runtime ended while the session was open; set by a later session that found it.",
       "enum": ["running", "complete", "aborted", "crashed"]
@@ -115,7 +119,7 @@
         "source": { "description": "The rig file the session was configured with.", "type": "string" },
         "copy": { "const": "rig.json" },
         "sha256": { "$ref": "#/$defs/sha256" },
-        "data_root": { "type": "string" },
+        "data_root": { "description": "The folder that held in the session: that of the rig file, unless replaced has another.", "type": "string" },
         "bindings": {
           "type": "object",
           "required": ["motion"],
@@ -129,6 +133,20 @@
           "properties": {
             "motion": { "type": "object" },
             "backend": { "type": "object" }
+          }
+        },
+        "replaced": {
+          "description": "What was chosen for this computer in the place of what the rig file says: where in the file, what that has, and what held in the session. Empty if everything was as in the file. A folder of a runtime from before 2026-12-30 lacks it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["pointer", "file", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "pointer": { "type": "string" },
+              "file": { "type": "string" },
+              "value": { "type": "string" }
+            }
           }
         }
       }

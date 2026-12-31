@@ -14,17 +14,23 @@ The result, RigConfig, is read-only and keeps the exact bytes that were validate
 written into the session folder, and its SHA-256, are of the file the session actually used.
 Defaults come from the schema's "default" keywords, never from code.
 
+What a person has chosen for this computer in the place of what the file says (Chosen) holds in all of
+RigConfig but `raw` and `sha256`, so that whoever opens something of the rig opens the same; `replaced`
+says what the file has there.
+
 Numbers are stricter than JSON Schema alone: an "integer" field takes only a number written
 without a fraction or exponent (jsonschema also counts 50000.0 as an integer, which a device
 would then receive as "50000.0"), and a number too large for a double (1e400) is an error like
 NaN, not infinity.
 """
+import argparse
 import functools
 import hashlib
 import importlib
 import json
 import math
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,13 +63,25 @@ class RigIssue:
 
 
 class RigFileError(Exception):
-    """The rig file cannot be used. `issues` lists every problem found, in pointer order."""
+    """The rig file cannot be used. `issues` lists every problem found, in pointer order. `rig` is what
+    it would be if each entry is right and only the devices do not go together, else None."""
 
-    def __init__(self, source: str, issues: list[RigIssue]):
+    def __init__(self, source: str, issues: list[RigIssue], rig: "RigConfig | None" = None):
         self.source = source
         self.issues = issues
+        self.rig = rig
         lines = "\n".join(f"  {issue}" for issue in issues)
         super().__init__(f"invalid rig file {source}:\n{lines}")
+
+
+@dataclass(frozen=True)
+class Chosen:
+    """What a person has chosen for this computer in the place of what a rig file says; None: as in the
+    file. What the rig does not have, such as the port of a simulated ball, counts for nothing."""
+
+    data_root: str | None = None      # relative to the current folder
+    ball_port: str | None = None      # of the motion device, with whatever else that device serves
+    water_output: str | None = None   # <card>/<channel> of a valve on an NI-DAQ card
 
 
 @dataclass(frozen=True)
@@ -95,9 +113,13 @@ class RigConfig:
     bindings: Mapping[str, str]          # role -> device name
     calibration: Mapping[str, Any]       # device name -> calibration entry
     data_root: Path
+    # What stands in the place of something of the file: {"pointer": where, "file": what that has,
+    # "value": what holds}
+    replaced: tuple[Mapping[str, Any], ...]
     safety: Mapping[str, Any]            # role -> envelope
     backend: Mapping[str, Any]
     motion: MotionSettings
+    is_rehearsal: bool = False           # its devices are stand-ins (threemaze/runtime/rehearsal.py)
 
     def bound_devices(self) -> list[str]:
         """Names of the devices bound to a role, each once, in the order of the bindings."""
@@ -106,6 +128,15 @@ class RigConfig:
     def to_dict(self) -> dict[str, Any]:
         """`data` as plain JSON values."""
         return _thaw(self.data)
+
+    def resolve(self, path: str) -> Path:
+        """A path of the file: a relative one is relative to the folder of the file."""
+        return _resolved(path, self.rig_dir)
+
+
+def _resolved(path: str, rig_dir: Path) -> Path:
+    path = Path(path)
+    return path if path.is_absolute() else Path(os.path.normpath(rig_dir / path))
 
 
 @functools.lru_cache(maxsize=1)
@@ -155,14 +186,14 @@ def validate_fragment(instance: Any, definition: str, base: str = "") -> list[Ri
     return _schema_issues(_validator_class()(sub), instance, base)
 
 
-def load_rig(path: str | Path) -> RigConfig:
+def load_rig(path: str | Path, chosen: Chosen = Chosen()) -> RigConfig:
     """Read and validate a rig file. Raises RigFileError (or OSError if it cannot be read)."""
     path = Path(path)
     raw = path.read_bytes()
-    return parse_rig(raw, source=str(path), rig_dir=path.resolve().parent)
+    return parse_rig(raw, source=str(path), rig_dir=path.resolve().parent, chosen=chosen)
 
 
-def parse_rig(raw: bytes, *, source: str, rig_dir: Path) -> RigConfig:
+def parse_rig(raw: bytes, *, source: str, rig_dir: Path, chosen: Chosen = Chosen()) -> RigConfig:
     """Validate the bytes of a rig file; relative paths in it are relative to rig_dir."""
     importlib.import_module("threemaze.devices")  # registers the built-in drivers
     data = _parse_json(raw, source)
@@ -173,15 +204,17 @@ def parse_rig(raw: bytes, *, source: str, rig_dir: Path) -> RigConfig:
         raise RigFileError(source, sorted(set(issues), key=lambda i: (i.pointer, i.message)))
 
     data = _plain(data)
+    replaced = _replace(data, chosen, rig_dir)
+    if replaced and (issues := _schema_issues(_validator(), data, "")):
+        raise RigFileError(source, sorted(set(issues), key=lambda i: (i.pointer, i.message)))
     for section in _DEFAULTED_SECTIONS:
         values = schema_defaults(section)
         values.update(data.get(section, {}))
         data[section] = values
 
-    root = Path(data["dataRoot"])
     motion = data["motion"]
     frozen = _freeze(data)
-    return RigConfig(
+    rig = RigConfig(
         source=source,
         rig_dir=rig_dir,
         raw=bytes(raw),
@@ -192,13 +225,79 @@ def parse_rig(raw: bytes, *, source: str, rig_dir: Path) -> RigConfig:
                                   for name, entry in data["devices"].items()}),
         bindings=frozen["bindings"],
         calibration=frozen["calibration"],
-        data_root=root if root.is_absolute() else Path(os.path.normpath(rig_dir / root)),
+        data_root=_resolved(data["dataRoot"], rig_dir),
+        replaced=_freeze(replaced),
         safety=frozen.get("safety", MappingProxyType({})),
         backend=frozen["backend"],
         motion=MotionSettings(eye_height=motion["eyeHeight"], max_speed=motion["maxSpeed"],
                               display_mode=motion.get("displayMode"),
                               display_delay_us=motion.get("displayDelayUs")),
     )
+    if issues := _port_issues(rig):
+        raise RigFileError(source, issues, rig)
+    return rig
+
+
+# --- what a person has chosen for this computer -----------------------------------------------
+
+
+def add_chosen_arguments(parser: argparse.ArgumentParser) -> None:
+    """The options with which every program that opens something of a rig takes a Chosen, and
+    chosen_by() reads."""
+    parser.add_argument("--data-root", help="replaces the rig file's dataRoot")
+    parser.add_argument("--ball-port", help="replaces the port of the motion device, if it has one")
+    parser.add_argument("--water-output", metavar="CARD/CHANNEL",
+                        help="replaces the output of a valve on an NI-DAQ card, by its names in NI MAX")
+
+
+def chosen_by(args: argparse.Namespace) -> Chosen:
+    return Chosen(args.data_root, args.ball_port, args.water_output)
+
+
+def _replace(data: dict, chosen: Chosen, rig_dir: Path) -> list[dict[str, Any]]:
+    """Put what was chosen into the data of a file. Returns what differs from the file."""
+    replaced = []
+
+    def put(entry: dict, key: str, value: str, pointer: str, is_same: bool) -> None:
+        if not is_same:
+            replaced.append({"pointer": _join(pointer, key), "file": entry[key], "value": value})
+            entry[key] = value
+
+    devices, bindings = data["devices"], data["bindings"]
+    if chosen.data_root is not None:
+        root = os.path.abspath(chosen.data_root)
+        put(data, "dataRoot", root, "",
+            os.path.normcase(root) == os.path.normcase(_resolved(data["dataRoot"], rig_dir)))
+    ball = devices[bindings["motion"]]
+    if chosen.ball_port is not None and "port" in ball:
+        put(ball, "port", chosen.ball_port, f"/devices/{bindings['motion']}",
+            port_key(ball["port"]) == port_key(chosen.ball_port))
+    valve = devices.get(bindings.get("reward"), {})
+    if chosen.water_output is not None and valve.get("driver") == "nidaq_ao":
+        card, _, channel = chosen.water_output.rpartition("/")
+        for key, value in (("device", card), ("channel", channel)):
+            put(valve, key, value, f"/devices/{bindings['reward']}", valve[key].lower() == value.lower())
+    return replaced
+
+
+def port_key(port: str) -> str:
+    """The same for two names of one serial port: to Windows capital letters make no other, nor does the
+    \\\\.\\ with which each can begin."""
+    return re.sub(r"^\\\\\.\\", "", port).upper() if os.name == "nt" else port
+
+
+def _port_issues(rig: RigConfig) -> list[RigIssue]:
+    """Two devices that a session opens on one serial port: the second would find it in use."""
+    issues, its = [], {}
+    for name in rig.bound_devices():
+        port = rig.devices[name].config.get("port")
+        if port is None or "://" in port:   # of pySerial: each is a port of its own
+            continue
+        first = its.setdefault(port_key(port), name)
+        if first != name:
+            issues.append(RigIssue(f"/devices/{name}/port", f"{port} is the port of the device"
+                                   f" {first!r} as well, and only one of them can have it"))
+    return issues
 
 
 # --- JSON -----------------------------------------------------------------------------------
