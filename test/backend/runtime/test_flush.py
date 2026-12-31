@@ -12,7 +12,7 @@ import pytest
 from conftest import REPO
 from threemaze.api import DeviceError, OutputDevice, Pulse
 from threemaze.config.rig import load_rig
-from threemaze.runtime import flush as flush_module
+from threemaze.runtime import by_hand
 from threemaze.runtime.flush import flush
 from threemaze.runtime.water import NO_VALVE
 
@@ -55,7 +55,7 @@ class Valve(OutputDevice):
 
 @pytest.fixture
 def valve(monkeypatch):
-    monkeypatch.setattr(flush_module, "driver_class", lambda driver: Valve)
+    monkeypatch.setattr(by_hand, "driver_class", lambda driver: Valve)
     for name, value in {"told": [], "closes": True, "answers": True, "opens": True}.items():
         monkeypatch.setattr(Valve, name, value)
     return Valve
