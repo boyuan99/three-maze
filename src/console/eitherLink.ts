@@ -99,10 +99,10 @@ export function createEitherLink({ design, factsOf, onLink, onStatus, onEvents, 
     },
 
     step: (action: string, args?: object) => isSeen() ? runtime!.step(action, args) : backend.step(action, args),
-    async describe(file?: string): ReturnType<RuntimeLink['describe']> {
+    async describe(file?: string, rig?: Record<string, string>): ReturnType<RuntimeLink['describe']> {
       // A session of v1 comes first, too, also while its runtime is only starting
       if (access && !isOver(states.runtime)) return runtime!.describe(file)
-      if (!factsOf || !file || !IS_DESIGN.test(file)) return backend.describe(file!)
+      if (!factsOf || !file || !IS_DESIGN.test(file)) return backend.describe(file!, rig)
       // Which ports there are the backend knows, if it answers
       try {
         const [facts, { description }] = await Promise.all([factsOf(file), backend.describe(undefined as never)])
@@ -112,7 +112,10 @@ export function createEitherLink({ design, factsOf, onLink, onStatus, onEvents, 
       }
     },
     walk: (on: boolean) => isSeen() ? runtime!.walk(on) : backend.walk(on),
-    drive(parts: object): void { if (!isSeen()) backend.drive(parts) }
+    drive(parts: { forward?: number, left?: number, turn?: number }): void {
+      if (isSeen()) runtime!.drive(parts)
+      else backend.drive(parts)
+    }
   }
 }
 export type EitherLink = ReturnType<typeof createEitherLink>

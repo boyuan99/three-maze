@@ -9,8 +9,8 @@ import type { Pulse, Size, Sizes } from '../../console/rewards.ts'
 import type { Look } from '../../console/voice.ts'
 import { fileOf, listed, plural, thousands } from '../../console/words.ts'
 import type { Port } from '../../console/words.ts'
-import type { Rig, RigWater } from '../../electron.d.ts'
-import { lastFileIn, NOT_YET, portCell, room, tapWords } from './cells.ts'
+import type { OwnOfPc, Rig, RigWater } from '../../electron.d.ts'
+import { CHOOSE_FOLDER, lastFileIn, NOT_YET, portCell, room, tapWords } from './cells.ts'
 import type { Before, CellWords } from './cells.ts'
 import { canWrite } from './descriptions.ts'
 
@@ -29,13 +29,26 @@ const isPretended = (rig: Rig, role: string): boolean => whatOf(rig, role) === '
 /** 'COM5' of 'port COM5, profile v1' */
 const portIn = (what: string | null): string | null => /^port ([^,]+)/.exec(what ?? '')?.[1] ?? null
 const isThere = (port: string, ports: readonly Port[]): boolean => ports.some(({ name }) => name === port)
+/** 'Dev1/ao0' of 'device Dev1, channel ao0' */
+const outputIn = (what: string | null): string | null => /^device ([^,]+), channel (.+)$/.exec(what ?? '')?.slice(1).join('/') ?? null
+/** What holds of that which can be chosen for this PC, by its names alone; null for what this rig has not */
+export const namesOn = (rig: Rig | null | undefined): Record<OwnOfPc, string | null> =>
+  ({ dataFolder: rig?.dataRoot ?? null, ballPort: rig ? portIn(whatOf(rig, 'motion')) : null, waterOutput: rig ? outputIn(whatOf(rig, 'reward')) : null })
+/** The port of the ball, if another device has it as well, and what that is: with it no session begins. Else, and of one device that is both, null */
+function sharedPort({ devices }: Rig): { port: string, other: string } | null {
+  const ball = devices.find(({ role }) => role === 'motion'), port = portIn(ball?.what ?? null)
+  // Windows calls COM6 by \\.\com6, too
+  const plain = (its: string | null) => its?.replace(/^\\\\\.\\/, '').toUpperCase(), other = port !== null && devices.find(({ name, what }) => name !== ball!.name && plain(portIn(what)) === plain(port))
+  return other ? { port: port!, other: other.role === 'lick' ? 'lick sensor' : 'valve' } : null
+}
 
 // ---- what speaks against a start ----
 
 /** Without a rig file, or with one that has a mistake, no session begins, and nothing is known of ball, valve and folder */
 export function troubleOf(rig: Rig | null): Look['trouble'] {
   if (!rig) return { tone: 'warned', text: 'No rig file is chosen', why: 'It says where the ball, the valve and the data are.' }
-  const { length: many } = rig.problems
+  const { length: many } = rig.problems, shared = sharedPort(rig)
+  if (many && shared) return { tone: 'bad', text: 'Two devices on one port', why: `The ball and the ${shared.other} are both on ${shared.port}, and only one of them can open it.`, isOfPort: true }
   return many ? { tone: 'bad', text: 'The rig file is wrong', why: `${plural(many, 'mistake')} in ${fileOf(rig.path)}` } : null
 }
 const isFull = ({ folder, roomNeeded }: Rig): boolean => typeof roomNeeded === 'number' && typeof folder?.freeBytes === 'number' && folder.freeBytes < roomNeeded
@@ -61,6 +74,8 @@ export function isOdd(rig: Rig | null | undefined, rewards: Sizes | null): boole
 export function ballOn({ rig, ...before }: OnRig): CellWords {
   if (rig === undefined) return NOT_YET
   if (!rig) return { value: null, tone: 'warned', more: 'The rig file says which one it is.' }
+  const shared = sharedPort(rig)
+  if (rig.problems.length && shared) return { value: shared.port, tone: 'bad', more: `The ${shared.other} has this port, too. Choose another one here.` }
   if (rig.problems.length) return { value: null, tone: 'bad', more: `${fileOf(rig.path)} cannot be used.`, act: { run: 'problems', label: 'Read why' } }
   if (isPretended(rig, 'motion')) return { value: 'Simulated', tone: 'warned', more: 'No ball is read: whatever turns it does not move the animal.' }
   const what = whatOf(rig, 'motion'), port = portIn(what)
@@ -104,7 +119,7 @@ export function waterOn({ rig, rewards, ports, ...before }: OnRig): CellWords {
   if (!water) return { value: 'No valve', tone: 'warned', more: 'This rig has none: rewards are recorded, and the animal gets nothing.' }
   if (isPretended(rig, 'reward')) return { value: value ?? 'none', tone: 'warned', more: 'The valve is only simulated: rewards are recorded, and the animal gets nothing.' }
   const { limits: { maxPulseMs, minIntervalMs, maxTotalMsPerSession }, points, date } = water, what = whatOf(rig, 'reward'), port = portIn(what)
-  const cell = { value: value ?? 'none', aside: port ?? what?.replace(/^device ([^,]+), channel /, '$1/') ?? '' }
+  const cell = { value: value ?? 'none', aside: port ?? outputIn(what) ?? what ?? '' }
   if (port !== null && ports && !isThere(port, ports)) return { ...cell, tone: 'warned', more: `The valve is on ${port}, which is not there. Is its cable in?` }
   const allows = `The rig allows ${long(maxPulseMs)} at once, ${long(minIntervalMs)} apart, ${long(maxTotalMsPerSession)} a session`.replace(/(\d) (m?s)\b/g, '$1\u00a0$2')
   if (!value) return { ...cell, more: `The task gives none by itself. ${allows}.` }
@@ -139,8 +154,8 @@ const closer = (bytes: number): string => bytes < 1e9 ? room(bytes) : `${(bytes 
 export function dataOn({ rig, records }: OnRig): CellWords {
   if (!rig || rig.problems.length) return NOT_YET
   const { dataRoot: value = null, folder, roomNeeded } = rig, last = lastFileIn(records, value), { isThere = null, freeBytes = null } = folder ?? {}
-  if (folder?.canWrite === false) return { value, tone: 'warned', more: 'It cannot be written to. Is its disk there, and not full?' }
-  if (isFull(rig)) return { value, tone: 'warned', more: `Only ${closer(freeBytes!)} are free on its disk, and a session begins with ${closer(roomNeeded!)} or more` }
+  if (folder?.canWrite === false) return { value, tone: 'warned', more: 'It cannot be written to. Is its disk there, and not full?', act: CHOOSE_FOLDER }
+  if (isFull(rig)) return { value, tone: 'warned', more: `Only ${closer(freeBytes!)} are free on its disk, and a session begins with ${closer(roomNeeded!)} or more.`, act: CHOOSE_FOLDER }
   const aside = freeBytes === null ? '' : `${room(freeBytes)} free`
   if (last) return { value, aside, more: 'the last session is in ', file: fileOf(last) }
   return { value, aside, more: isThere === null ? 'its disk has not answered yet' : isThere ? 'no session is in it yet' : 'it is not there yet: the start makes it' }

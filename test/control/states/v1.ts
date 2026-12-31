@@ -1,13 +1,13 @@
-// A session of v1, from the press on Run to its summary: experiments that are shipped, run by a pretended animal (standIn/sessionV1.ts), and what
+// A session of v1, from the press on Run to its results: experiments that are shipped, run by a pretended animal (standIn/sessionV1.ts), and what
 // can go wrong with one, in the words of its rig runtime and of the launcher.
 import type { SessionRecord } from '../../../src/console/records.ts'
 import type { State } from '../state.ts'
 import { clock } from '../standIn/clock.ts'
+import { recordV1 } from '../standIn/records.ts'
 import type { OperatorAction } from '../../../src/protocol/linkTypes.ts'
-import { at, BEGINS, LONG, runningV1, runV1 } from './play.ts'
+import { at, BEGINS, LONG, results, RESULTS, runningV1, runV1 } from './play.ts'
 import type { PlayingV1 } from './play.ts'
 
-const DAY = 86_400_000
 type Did = readonly [t: number, action: OperatorAction]
 const NOTES: readonly Did[] = [
   [236, { note: { text: 'Sluggish start' } }], [552, { reward: { durationMs: 60 } }], [697, { teleport: 'start' }], [698.5, { note: { text: 'Grooms at the start, put back' } }],
@@ -44,7 +44,29 @@ const withButtons = (seconds: number, script: PlayingV1['script']): Pick<State, 
     one!.content = JSON.stringify(file)
   }, ...runningV1(seconds, { script })
 })
+/** Without the rig: the walker goes from the first sample on, as the page lets it */
+const REHEARSAL: PlayingV1 = { rehearsal: true, animal: null, seed: 8 }
+/** Somebody holds the arrow up for a while, and turns */
+const STEERED: readonly Did[] = [[31, { walker: { on: false } }], ...Array.from({ length: 62 }, (_, i): Did => [31.2 + 0.4 * i, { drive: { forward: i % 9 < 6 ? 0.6 : 0, left: 0, turn: i % 9 < 5 ? 0 : -0.5 } }])]
+/** The stem of the T-maze with a wall across it, that somebody has forgotten there */
+function walled(content: string): string {
+  const file = JSON.parse(content)
+  file.worlds.maze.objects.push({ type: 'wall', id: 'across', from: [-7, 40], to: [7, 40], height: 12, material: 'plainWalls' })
+  return JSON.stringify(file)
+}
 const breaks = (reason: string, by: 'launcher' | 'scene', later = 41): PlayingV1 & { later: number } => ({ endsAt: undefined, faults: { breaks: { at: LONG, reason, by } }, later })
+
+const tally = (block: string, correct: number, error: number) => [{ block, world: 'maze', outcome: 'correct', trials: correct, rewarded: correct }, { block, world: 'maze', outcome: 'error', trials: error, rewarded: 0 }]
+/** Its water was used up before the end */
+const OF_LAST_WEEK: SessionRecord = {
+  ...recordV1('t-maze-alternation', [12, 18], [21, 30, 12], 1458, 96, 'M0417', { rewards: 71, mark: { tone: 'bad', text: '8 rewards refused' } }),
+  v1: {
+    waterUl: 482, refused: 8, cut: 0, unsure: 0, lost: 0, licks: null, simulated: [], endReason: '', outcomes: ['correct', 'error'], blocks: ['block1', 'block2', 'block3'].map(id => ({ id, trials: 40 })),
+    tally: [...tally('block1', 27, 13), ...tally('block2', 31, 9), ...tally('block3', 13, 3)]
+  }
+}
+const TASK = ended(2300, { name: 't-maze-alternation', endsAt: undefined, pace: 34 }), PICTURE = ended(LONG, breaks('the page of the stimulus window has died (crashed)', 'launcher'))
+const REFUSED = ended(LONG, { faults: { mostMs: 5000, isCalibrated: true } }), REHEARSED = ended(316, { ...REHEARSAL, script: [[120, { reward: { durationMs: 60 } }]] })
 
 export const V1_STATES: Record<string, State> = {
   'v1-starting': { group: 'v1, the start', words: 'The ball, the valve and the files are being opened', ...starting(2) },
@@ -52,6 +74,7 @@ export const V1_STATES: Record<string, State> = {
   'v1-starting-check': { group: 'v1, the start', words: 'Its frames are checked before anything moves', ...starting(7.4) },
   'v1-starting-long': { group: 'v1, the start', words: 'A stimulus that does not get ready', ...starting(23, { faults: { hold: 'loading' } }) },
   'v1-failed-ball': { group: 'v1, the start', words: 'Did not start: the ball does not answer', ...failed(2.2, 'arming failed: motion device did not answer on COM5 within 3 s') },
+  'v1-failed-card': { group: 'v1, the start', words: 'Did not start: the card of the valve has another name', ...failed(1.4, "arming failed: device 'valve': the output Dev1 ao0 cannot be used: Device identifier is invalid (this computer has Dev2)") },
   'v1-failed-disk': { group: 'v1, the start', words: 'Did not start: too little room for the data', ...failed(1.4, 'arming failed: the data root E:\\data has 0.4 GB free, but a session of one hour needs 1.1 GB') },
   'v1-failed-clock': { group: 'v1, the start', words: 'Did not start: the frames keep no time', ...failed(9, 'the frame clock did not pass its self-test: 31.2 frames/s at a display of 60 Hz') },
 
@@ -85,6 +108,11 @@ export const V1_STATES: Record<string, State> = {
   'v1-water-refused': { group: 'v1, stepping in', words: 'Water that the rig refuses', ...runningV1(LONG, { script: NOTES, faults: { refused: { reward: 'the valve is not free for another reward for 240 ms' } } }, ({ press }) => press('water')) },
   'v1-water-unknown': { group: 'v1, stepping in', words: 'Water that nobody answered: it stands in the events and at the rewards', ...runningV1(LONG, { script: NOTES, faults: { silent: ['reward'] }, on: [[LONG - 7, ({ control }) => control.steps.water()]] }) },
   'v1-buttons': { group: 'v1, stepping in', words: 'Three buttons of the experiment, of which one has been pressed', ...withButtons(300, [[280, { press: 'probes' }]]) },
+  'v1-line': {
+    group: 'v1, stepping in', words: 'An experiment of v0.3: the line at which its trials end was moved, and is to be moved again with the next one',
+    ...runningV1(300, { name: 'hallway02', script: [[120, { set: { trialEndCm: 45 } }], [299.4, { set: { trialEndCm: 30 } }], [299.5, { set: { rewardMs: 120 } }]] }, (hands) => { at(hands).trialsAs = 'paths' }),
+  },
+  'v1-line-corner': { group: 'v1, stepping in', words: 'The same in the L corridor', ...runningV1(240, { name: 'l-corridor', script: [[239.4, { set: { trialEndCm: 35 } }]] }) },
   'v1-world-menu': { group: 'v1, stepping in', words: 'The worlds to which the animal can be sent', ...runningV1(300, { name: 'day-to-night' }, ({ press }) => press('world')) },
   'v1-paused': { group: 'v1, stepping in', words: 'Paused, and the stimulus is black', ...runningV1(LONG, { script: [...NOTES, PAUSE, [LONG - 40, { display: 'blank' }]] }) },
   'v1-stop': { group: 'v1, stepping in', words: 'Asked to end the session', ...runningV1(LONG, { script: NOTES }, ({ control }) => { control.askEnd() }) },
@@ -105,23 +133,32 @@ export const V1_STATES: Record<string, State> = {
   'v1-disk-full': { group: 'v1, wrong', words: 'The disk is full', ...runningV1(LONG, { faults: { full: LONG - 9 } }) },
   'v1-silent': { group: 'v1, wrong', words: 'Nothing is heard of the runtime', ...runningV1(LONG, { faults: { goneFrom: LONG - 4.3 } }) },
 
-  'v1-ended': { group: 'v1, the end', words: 'Its summary', ...ended(1160, { name: 'y-maze-gratings' }) },
-  'v1-ended-trials': { group: 'v1, the end', words: 'Each trial in its world, with how it ended', ...ended(1160, { name: 'y-maze-gratings' }, (hands) => { at(hands).lower = 'trials' }) },
-  'v1-ended-events': { group: 'v1, the end', words: 'What happened in it', ...ended(LONG, {}, (hands) => { at(hands).lower = 'events' }) },
-  'v1-ended-task': { group: 'v1, the end', words: 'The task has come to its end', ...ended(2300, { name: 't-maze-alternation', endsAt: undefined, pace: 34 }) },
-  'v1-ended-picture': { group: 'v1, the end', words: 'The picture was lost, which ends a session', ...ended(LONG, breaks('the page of the stimulus window has died (crashed)', 'launcher')) },
+  'v1-rehearsal-starting': { group: 'v1, a rehearsal', words: 'It starts: no port is opened, and no water is given', ...starting(4, REHEARSAL) },
+  'v1-rehearsal': { group: 'v1, a rehearsal', words: 'By the walker, never to be taken for a session', ...runningV1(312, REHEARSAL) },
+  'v1-rehearsal-keys': { group: 'v1, a rehearsal', words: 'The same, steered with the arrow keys', ...runningV1(55, { ...REHEARSAL, script: STEERED }) },
+  'v1-rehearsal-stuck': {
+    group: 'v1, a rehearsal', words: 'The walker has given up: finding that out is what a rehearsal is for', world: ({ designs: [one] }) => { one!.content = walled(one!.content!) }, ...runningV1(44, REHEARSAL),
+  },
+  'v1-rehearsal-elsewhere': { group: 'v1, a rehearsal', words: 'On another computer: it has no place for the data of the rig, and its frames keep no time', ...runningV1(96, { ...REHEARSAL, faults: { noPlace: true, clockFails: 9.8 } }) },
+  'v1-rehearsal-ended': { group: 'v1, a rehearsal', words: 'Ended: the key of Run rehearses it again', ...REHEARSED },
+
+  'v1-ended': { group: 'v1, the end', words: 'Ended: a line tells of it', ...ended(1160, { name: 'y-maze-gratings' }) },
+  'v1-ended-task': { group: 'v1, the end', words: 'The task has come to its end', ...TASK },
+  'v1-ended-picture': { group: 'v1, the end', words: 'The picture was lost, which ends a session', ...PICTURE },
   'v1-ended-ball': { group: 'v1, the end', words: 'The ball could no longer be read, and an operator has ended it', ...ended(LONG, { faults: { streamFails: LONG - 30 } }) },
-  'v1-ended-refused': { group: 'v1, the end', words: 'The water was used up before the end', ...ended(LONG, { faults: { mostMs: 5000, isCalibrated: true } }) },
-  'v1-ended-void': { group: 'v1, the end', words: 'Some of its trials do not count, and some of its water did not come as it should', ...ended(LONG, { faults: { voids: [300, 640, 1000, 1290, 1385, 1430], cuts: [500, 900], isCalibrated: true } }) },
+  'v1-ended-refused': { group: 'v1, the end', words: 'The water was used up before the end', ...REFUSED },
   'v1-ended-crashed': { group: 'v1, the end', words: 'The runtime has crashed', ...ended(LONG, { endsAt: undefined, faults: { crashes: LONG } }) },
-  'v1-ended-early': { group: 'v1, the end', words: 'Ended before the first trial had', ...ended(12) },
+  'v1-results': { group: RESULTS, words: 'Those of a session of v1: how its trials ended comes first', ...results(ended(1160, { name: 'y-maze-gratings' })) },
+  'v1-results-trials': { group: RESULTS, words: 'Each trial in its world, with how it ended', ...results(ended(1160, { name: 'y-maze-gratings' }), 'trials') },
+  'v1-results-events': { group: RESULTS, words: 'What happened in it', ...results(ended(LONG), 'events') },
+  'v1-results-task': { group: RESULTS, words: 'The task has come to its end', ...results(TASK) },
+  'v1-results-picture': { group: RESULTS, words: 'The picture was lost, which has ended it', ...results(PICTURE) },
+  'v1-results-refused': { group: RESULTS, words: 'The water was used up before the end', ...results(REFUSED) },
+  'v1-results-void': { group: RESULTS, words: 'Some of its trials do not count, and some of its water did not come as it should', ...results(ended(LONG, { faults: { voids: [300, 640, 1000, 1290, 1385, 1430], cuts: [500, 900], isCalibrated: true } })) },
+  'v1-results-early': { group: RESULTS, words: 'Ended before the first trial had', ...results(ended(12)) },
+  'v1-results-rehearsal': { group: RESULTS, words: 'Those of a rehearsal', ...results(REHEARSED) },
   'v1-past': {
-    group: 'v1, the end', words: 'An earlier session, opened again from the list: what its record has', ...ended(LONG, { faults: { mostMs: 5000, isCalibrated: true } }, async ({ world, control, settle }) => {
-      // This window has seen that one, and still has all of it: of another one only the record is there
-      const [record] = world.records as SessionRecord[]
-      await control.close()
-      control.openPast({ ...record!, sessionId: 'of last week', startedAt: record!.startedAt - 6 * DAY, endedAt: record!.endedAt - 6 * DAY })
-      await settle()
-    }),
+    group: RESULTS, words: 'An earlier session, opened from the list: what its record has', designs: ['t-maze-alternation'], world: (w) => { w.records = [OF_LAST_WEEK, ...w.records] },
+    ...results({ then: ({ control }) => control.results.open(OF_LAST_WEEK.sessionId) }),
   },
 }

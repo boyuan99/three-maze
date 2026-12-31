@@ -1,15 +1,12 @@
 // The maze of a session, or in v1 the experiment with its worlds, for its live view and its map: what the stimulus window was given when it
 // opened (window.electron.shownScene()), and the shape of its page. The name in the status would not do: it is that of the maze which the experiment names, also when a pair runs in
-// another one. The main process knows it only while that window is open, so it is kept with its session, for the summary.
+// another one. The main process knows it only while that window is open, so it is kept with its session, for its results.
 import { defineStore } from 'pinia'
 import { shallowReactive, shallowRef, watch } from 'vue'
-import type { Design } from '../../console/design.ts'
 import type { SeenSession } from '../../console/watch.ts'
 import type { ShownScene } from '../../electron.d.ts'
 import { useSessionStore } from '../../stores/session.js'
-
-/** The experiment of v1 in a scene, as the live view and the maps take it: the same object as long as it is the same; null for a maze of v0.3 */
-export const designOf = (scene: ShownScene | null): (NonNullable<ShownScene['design']> & Design) | null => scene?.design?.content ? scene.design as NonNullable<ShownScene['design']> & Design : null
+import { designOf } from './shown.ts'
 
 /** As many as the sessions whose paths are kept (../course.ts) */
 const MOST_KEPT = 20

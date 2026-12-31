@@ -10,13 +10,16 @@ const LIMITS = { maxPulseMs: 300, minIntervalMs: 250, maxTotalMsPerSession: 60_0
 const rigFile = (name: string, { ball = `port ${RIG.port}, profile v1`, valve = 'device Dev1, channel ao0', water = {}, ...more }: Omit<Partial<Rig>, 'water'> & { ball?: string, valve?: string, water?: Partial<RigWater> | null } = {}): Rig => ({
   path: `D:\\rigs\\${name}.json`, name, isSimulated: false,
   devices: [{ name: 'ball', role: 'motion', what: ball }, ...water ? [{ name: 'valve', role: 'reward', what: valve }] : []], dataRoot: 'E:\\data', folder: { isThere: true, canWrite: true, freeBytes: 512e9 },
-  picture: { eyeHeight: 3.7, displayMode: 'latest', displayDelayUs: null }, water: water && { limits: LIMITS, flushMs: 2000, points: [[20, 1.2], [70, 5.575], [150, 12.6], [300, 26.1]], date: '2026-12-03', ...water }, roomNeeded: 1.3e9, problems: [], ...more
+  picture: { eyeHeight: 3.7, displayMode: 'latest', displayDelayUs: null }, water: water && { limits: LIMITS, flushMs: 2000, points: [[20, 1.2], [70, 5.575], [150, 12.6], [300, 26.1]], date: '2026-12-03', ...water }, roomNeeded: 1.3e9, problems: [],
+  canChoose: { dataFolder: true, ballPort: ball.startsWith('port'), waterOutput: water !== null && valve.startsWith('device') }, inFile: {}, ...more
 })
 export const RIGS = {
   /** A ball and a valve that somebody has calibrated */
   real: rigFile('rig-a'),
   simulated: { ...rigFile('sim', { ball: 'simulated', valve: 'simulated', water: { flushMs: null, points: null, date: null } }), path: 'C:\\three-maze\\rigs\\sim.json', isSimulated: true },
   withoutValve: rigFile('rig-b', { water: null }),
+  /** The valve is on a port of its own */
+  twoPorts: rigFile('rig-c', { valve: 'port COM6, profile v1' }),
   /** It allows shorter rewards than most experiments ask for */
   tight: rigFile('rig-a', { water: { limits: { ...LIMITS, maxPulseMs: 50 }, points: null, date: null } }),
   /** Its disk has not the room that a session needs */

@@ -6,11 +6,11 @@ import { inShort, linesOf } from '../../console/events.ts'
 import { timeOf } from '../../console/words.ts'
 import Icon from '../../ui/parts/Icon.vue'
 import { vTip } from '../../ui/tip.ts'
-import { useControl } from '../control.ts'
 import { usePicking } from './picking.ts'
+import { useShown } from './shown.ts'
 import { vWholeLines } from './wholeLines.ts'
 
-const { session, view, now } = useControl(), { number, picked, toggle, point, along } = usePicking()
+const { session, view, now } = useShown(), { number, picked, toggle, point, along } = usePicking()
 /** So many lines are on the page, and so many more each time that one comes near the last of them */
 const FIRST = 100, NEAR = 400
 const most = ref(FIRST), list = ref<HTMLElement | null>(null), isAll = computed(() => view.eventsAs === 'all')

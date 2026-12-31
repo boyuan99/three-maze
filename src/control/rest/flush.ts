@@ -1,7 +1,7 @@
 // Flushing the line of the valve of the rig, before the first animal of a day: the main process opens the valve once, while no session is on
 // (electron/flush.cjs). The panel of it is FlushLine.vue; how it stands is kept here, because nothing starts meanwhile (control.ts), and because
 // what came of it counts also when the panel has gone: the valve may be open.
-import { computed, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 import { capital } from '../../console/words.ts'
 import type { Flushed } from '../../electron.d.ts'
 import { long } from './onRig.ts'
@@ -15,10 +15,14 @@ export function flushedInWords({ outcome, ms, why }: Flushed): { text: string, i
 
 /** `inDoubt`: nobody has said that the valve is closed */
 export function createFlush(inDoubt: () => void) {
-  const isOn = ref(false), came = shallowRef<Flushed | null>(null)
+  const isOn = ref(false), came = shallowRef<Flushed | null>(null), isClosing = ref(false)
+  const end = window.electron?.onValve?.((news) => { if (news.what === 'flush' && 'isClosing' in news) isClosing.value = isOn.value })
+  onScopeDispose(() => end?.())
   return {
     /** From the press until the valve is closed */
     isOn,
+    /** The program that had opened it is gone without a word, and another one is closing it */
+    isClosing,
     /** What came of the last one, in words; null as long as nothing has */
     said: computed(() => came.value && flushedInWords(came.value)),
     async start(ms: number): Promise<void> {
@@ -31,7 +35,7 @@ export function createFlush(inDoubt: () => void) {
         console.error('What came of the flush is not known:', error)
         came.value = { outcome: 'unresolved', ms: null, why: 'Nobody has said what came of it.', mayBeOpen: true }
       }
-      isOn.value = false
+      isOn.value = isClosing.value = false
       if (came.value.mayBeOpen) inDoubt()
     },
     /** Closes the valve at once, if one is on */

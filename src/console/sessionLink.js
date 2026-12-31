@@ -71,16 +71,17 @@
  * @property {boolean} blank the stimulus is black
  * @property {string[]} steps the names of the steps that can be done now
  * @property {Array<{ name: string, label: string, unit: string, min: number, max: number, value: number,
- *   waiting?: number, values?: readonly number[] }>} settings `waiting`: the value from the next trial on. `values`: it can be
+ *   waiting?: number, values?: readonly number[], applies?: 'nextTrial' }>} settings `waiting`: the value from the next trial on. `applies`, in
+ *   v1: a change counts from there on, and not at once; in v0.3 every one does. `values`: it can be
  *   one of these only
  * @property {Array<{ name: string, label: string }>} actions what the experiment can do besides
+ * @property {string} [animal] which one it is, as somebody has typed it before the start; missing if nobody has
  * @property {true} [rehearsal] there is no ball, no valve and no animal: water is counted and not given
  * @property {'keys' | 'walker' | null} [driver] in a rehearsal, what moves the player: a person's keys and mouse,
  *   the walker that goes by itself, or nothing
  *
  * Of a session of v1 (runtimeLink.ts, whose header has its events) there is besides, as far as its runtime says it:
  * @property {true} [isV1]
- * @property {string} [animal] which one it is, as somebody has typed it before the start; missing if nobody has
  * @property {import('./offers.ts').Offers} [offers] what the file of the experiment says of its task, once this window has read it: how
  *   trials can end, the blocks, and what can be set. The same object each time
  * @property {import('../protocol/linkTypes.ts').MotionDevice} [ball] what it promises of its samples: whether one that is lost
@@ -139,6 +140,10 @@
  * @property {{ path: string | null, isThere: boolean | null, canWrite: boolean | null, freeBytes: number | null }} folder
  *   that of the data. A start makes one that is not there, and until then nobody knows whether files can be written into
  *   it. If canWrite is false a start fails: also if there is no such disk, which has no freeBytes, or if it is full
+ * @property {{ ballPort: boolean | null, waterOutput: boolean | null, dataFolder: boolean | null }} [canChoose] whether what is
+ *   chosen for this PC counts for it: it may open something with code of its own. null: that shows at the start
+ * @property {{ ballPort?: string | null, waterOutput?: string | null, dataFolder?: string | null }} [inFile] what the file has where
+ *   something else is chosen, and holds; null for what it decides in its code
  * @property {{ available: boolean, reason?: string }} rehearsal
  * @property {string[]} warnings sentences for whoever starts it
  *
@@ -146,7 +151,8 @@
  *   runs, 1 for the first; its end, the reward for it and the way back to the start still belong to it. Kinds:
  *   start | trial_end { durationS, rewarded } | reward { n, ms, manual } | reset { cause: 'trial' | 'fall' |
  *   'operator' | 'abort' } | fall | operator { action, ..., result, sentAt }, a step that was done | note { text } |
- *   mark | warning { text, code?: 'VALVE_MAY_BE_OPEN' | 'PICTURE_LOST' } | failed { error } | end { summary, endedBy? }
+ *   mark | warning { text, code?: 'VALVE_MAY_BE_OPEN' | 'PICTURE_LOST' } | failed { error } | end { summary, endedBy? }.
+ *   Those that v1 has besides are in runtimeLink.ts
  *
  * @typedef {[t: number, x: number, z: number, height: number, heading: number, trial: number, world?: string]} PositionRow
  *
@@ -334,6 +340,8 @@ export function createSessionLink({ onLink, onStatus, onEvents, onPositions, onS
      * nothing. It never throws. As long as a session is running it is refused, because that comes first.
      * @overload
      * @param {string} file the name of its file in experiments/
+     * @param {{ [name: string]: string }} [rig] what is chosen for this PC in the place of what the file says, by its names there
+     *   (`constants` of window.electron.getRigChoice)
      * @returns {Promise<{ description: ExperimentDescription | null, words: string }>} words: why there is none, such
      *   as the mistake in the file with which a start would fail
      */
@@ -341,10 +349,11 @@ export function createSessionLink({ onLink, onStatus, onEvents, onPositions, onS
      * @overload
      * @returns {Promise<{ description: RigDescription | null, words: string }>}
      */
-    /** @param {string} [file] */
-    async describe(file) {
+    /** @param {string} [file] @param {{ [name: string]: string }} [rig] */
+    async describe(file, rig) {
+      const given = Object.keys(rig ?? {}).length ? { filename: file, rig } : { filename: file }
       try {
-        return { description: await ask('describe', { filename: file }, DESCRIPTION_WITHIN_MS), words: '' }
+        return { description: await ask('describe', given, DESCRIPTION_WITHIN_MS), words: '' }
       } catch (error) {
         return { description: null, words: wordsOf(error) }
       }

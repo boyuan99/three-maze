@@ -144,7 +144,7 @@ export function createSteps(store: Store, view: View, canStep: () => boolean) {
     },
     /** For what the window itself writes into the record */
     write: (text: string) => step('note', 'note', { text }, 'Note', kept),
-    /** A setting, from the next trial on; in v1 a value of the task, at once */
+    /** A setting, from the next trial on; in v1 a value of the task, at once if its file does not say otherwise */
     set: (name: string, value: Scalar) => step(`setting ${name}`, 'set', { name, value }, store.status?.settings.find(one => one.name === name)?.label ?? name, () => ''),
     /** What came of the last step that has something to say */
     get last(): Outcome | undefined { return Object.values(view.outcomes).at(-1) },

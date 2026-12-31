@@ -2,8 +2,8 @@
 // at the rig says, what the lists hold while they are not open, and what a start needs. It is made once for the window (control.ts), and what one
 // can do with the list is in shelf.ts.
 //
-// An experiment of v1 (entry.design) has worlds of its own and no maze. The backend knows nothing of it: which ball, which valve and which folder
-// there are says the rig file (rig.ts), and somebody has to say which animal it is (animal.ts).
+// Before every session somebody has to say which animal it is (animal.ts). An experiment of v1 (entry.design) has worlds of its own and no maze. The
+// backend knows nothing of it: which ball, which valve and which folder there are says the rig file (rig.ts).
 import { computed, markRaw, onScopeDispose, reactive, shallowReactive, shallowRef, watch } from 'vue'
 import type { Entry, Maze } from '../../console/entries.ts'
 import type { MazeProblem } from '../../console/mazes.ts'
@@ -22,20 +22,22 @@ import type { View } from '../view.ts'
 import { createAnimal } from './animal.ts'
 import { endedWith, otherThan, settingsOf } from './cells.ts'
 import type { Setting } from './cells.ts'
+import { createChoice } from './choice.ts'
 import { createDescriptions } from './descriptions.ts'
-import { floorInWords } from './list.ts'
+import { floorInWords, VALVE_TEST } from './list.ts'
 import type { Example } from './list.ts'
 import { lookAt, sizesInWords } from './onRig.ts'
 import { createPictures } from './pictures.ts'
 import type { Drawing } from './pictures.ts'
 import { createPlans } from './plans.ts'
 import { createRig } from './rig.ts'
+import { createSessions } from './sessions.ts'
 import { createStartSettings } from './startSettings.ts'
 
 /** How many lines each list has; undefined as long as nobody knows */
 interface Counts { experiments?: number, sessions?: number, problems?: number }
 /** What is chosen, as the library has it now */
-export type What = { kind: 'experiment', entry: Entry } | { kind: 'maze', maze: Maze } | { kind: 'example', example: SceneInCode }
+export type What = { kind: 'experiment', entry: Entry } | { kind: 'tool' } | { kind: 'maze', maze: Maze } | { kind: 'example', example: SceneInCode }
 type SceneInCode = Example & Pick<ThumbnailScene, 'previewGenerator'>
 
 /** The scenes that are written in code, from the beginnings of the program */
@@ -62,6 +64,9 @@ export function createRest(view: View) {
   // ---- what runs ----
   /** Also a rehearsal, and a session of which nobody hears any more */
   const isOn = () => ['starting', 'running', 'lost'].includes(session.state)
+  /** Of a record, as the list calls it; if it is not there any more, the name of its file */
+  const nameOf = ({ entry: id, experiment }: { entry?: string, experiment: string }): string => entryBy(id ?? '')?.name ?? shortName(experiment)
+  const sessions = createSessions(view, nameOf, isOn)
   /** What the window of the stimulus was given, by the session: a status names the maze of the experiment, and not that of a pair */
   const shown = shallowReactive(new Map<string, string>())
   watch(() => [session.status?.sessionId, session.state] as const, async ([sessionId, state]) => {
@@ -78,8 +83,10 @@ export function createRest(view: View) {
     return only && !others.length && (only.maze?.name ?? null) === itsMaze ? only.id : null
   }
 
-  /** A session of v1 that has ended was running, and else has failed: a window that hung may hear only that of a short one */
-  const hasBegun = (state: typeof session.state): boolean => state === 'running' || (state === 'ended' && session.status?.isV1 === true)
+  /** A window that hung may hear only the end of a short one, also after it had counted the start as lost. One of v1 that has ended was running, and else
+   *  has failed; one of v0.3 has its file then. What was over before this window came is no news */
+  const hasBegun = (state: typeof session.state, before?: typeof session.state): boolean =>
+    state === 'running' || (state === 'ended' && (session.status?.isV1 === true || ((before === 'starting' || before === 'lost') && !!session.status?.dataFile)))
 
   // ---- what is chosen ----
   /** As long as nobody has chosen something it is what runs, or else what ran last. What nobody has chosen does not come next */
@@ -94,6 +101,7 @@ export function createRest(view: View) {
     const { kind, id } = view.chosen
     const entry = !id ? usual() : kind === 'experiment' ? entryBy(id) : null
     if (entry) return { kind: 'experiment', entry }
+    if (kind === 'tool') return { kind }
     if (kind === 'example') {
       const example = EXAMPLES.find(one => one.id === id)
       return example ? { kind, example } : null
@@ -109,7 +117,8 @@ export function createRest(view: View) {
   const design = computed(() => entry.value?.design ?? null), animal = createAnimal()
   const rig = createRig(() => design.value !== null, isOn), namesPort = computed(() => design.value !== null && !!rig.now.value && lookAt(rig.now.value, null).port !== null)
   const fileOfNow = (file: string) => ({ file, hash: library.experiments.find(one => one.file === file)?.hash ?? '' })
-  const descriptions = createDescriptions(session, isOn, () => entry.value && !entry.value.design ? fileOfNow(entry.value.file) : null, () => namesPort.value)
+  const choice = createChoice(() => rig.chosen(choice.now.value))
+  const descriptions = createDescriptions(session, isOn, () => entry.value && !entry.value.design ? fileOfNow(entry.value.file) : null, () => namesPort.value, () => choice.now.value)
   const described = computed(() => entry.value && descriptions.of(fileOfNow(entry.value.file)))
   const look = computed((): Look | null => {
     if (!design.value) return descriptions.look.value
@@ -148,8 +157,8 @@ export function createRest(view: View) {
     return worlds.includes(wanted) ? wanted : initialWorld ?? ''
   }
   // The next session is with another animal. What the main process has kept of this one is there when it is over, however it ended
-  watch(() => session.state, (state) => {
-    if (hasBegun(state) && session.status?.isV1) animal.used()
+  watch(() => session.state, (state, before) => {
+    if (hasBegun(state, before) && !session.status?.rehearsal) animal.used()
     if (state === 'ended' || state === 'failed') void animal.read()
   })
   /** The screen that is black since a session of v1 has ended there, by its id */
@@ -169,11 +178,12 @@ export function createRest(view: View) {
   }
 
   const toChosen = (one: What): Chosen => {
+    if (one.kind === 'tool') return { kind: 'tool', id: VALVE_TEST.id, name: VALVE_TEST.name, about: VALVE_TEST.description }
     if (one.kind === 'example') return { kind: 'example', id: one.example.id, name: one.example.name, about: one.example.description }
     const its = one.kind === 'maze' ? one.maze : one.entry.maze, inShort = its && { name: its.name, floor: floorInWords(its) }
     if (one.kind === 'maze') return { kind: 'maze', id: its!.id, name: its!.name, about: its!.about, maze: inShort, isImported: its!.isImported }
     const { id, name, about, errors, changedSince, design: own } = one.entry
-    return { kind: 'experiment', id, name, about, maze: inShort, problem: whyNot(one.entry), errors, changedSince, ...own && { design: { worlds: own.worlds }, asks: start.unready() ? 'Check the settings' : animal.asks.value } }
+    return { kind: 'experiment', id, name, about, maze: inShort, problem: whyNot(one.entry), errors, changedSince, ...own && { design: { worlds: own.worlds } }, asks: start.unready() ? 'Check the settings' : animal.asks.value }
   }
   /** What was chosen and has gone stays, with the reason: nothing takes its place by itself, which the key of Run would start then */
   const last = shallowRef<Chosen | null>(null)
@@ -181,7 +191,7 @@ export function createRest(view: View) {
     if (what.value) return toChosen(what.value)
     const { kind, id } = view.chosen
     if (!library.isLoaded || !id) return null
-    // With the summary of an earlier session one can come that this window has never seen on the list
+    // Of an experiment that has run one can come that this window has never seen on the list
     const name = last.value?.id === id ? last.value.name : shortName(library.records.find(({ entry }) => entry === id)?.experiment ?? 'It')
     return { kind, id, name, about: '', maze: null, problem: 'It is not on the list any more. Its file may have been moved, or renamed.' }
   })
@@ -196,9 +206,9 @@ export function createRest(view: View) {
 
   // ---- a start ----
   /** The session that was started from here last, with the version of its file; without an id it was a rehearsal. Settings that somebody has asked for
-   *  hold for one session, and for the same once more from its summary: after that the next animal is not to get them unasked */
+   *  hold until a session has run with them: the next animal, which is asked for on the page at rest, is not to get them unasked */
   let begun = { id: '', hash: '', hasRun: false }
-  watch(() => session.state, (state) => { if (hasBegun(state)) begun.hasRun = true })
+  watch(() => session.state, (state, before) => { if (hasBegun(state, before)) begun.hasRun = true })
   function letGo(): void {
     if (begun.hasRun) delete view.startWith[begun.id]
     begun.hasRun = false
@@ -234,23 +244,26 @@ export function createRest(view: View) {
     } else if (waits.change && waits.change === library.lastChange) Object.assign(news, waits)
   })
 
-  /** A session of v1. What somebody has said of the animal is taken here and now: whatever is typed later is of the next one. Should the frame clock
-   *  fail its check, nobody is asked by a dialog: this page says so, and offers what there is to do */
-  function startOfDesign(its: Entry, allowFailedClock: boolean): Start {
-    const { id, file, problem, design: own } = its, { settings, other } = settingsFor(its)
-    const trouble = problem ? { words: problem, focus: 'name' } : rigInTheWay() ?? settingWrong(id) ?? animalMissing(), subject = trouble ? null : animal.subject()
+  /** A session or a rehearsal of v1. What somebody has said of the animal is taken here and now: whatever is typed later is of the next one. Should
+   *  the frame clock fail its check, nobody is asked by a dialog: this page says so, and offers what there is to do. A rehearsal needs neither a rig
+   *  nor an animal, and what was typed for the next one stays */
+  function startOfDesign(its: Entry, rehearsal: boolean, allowFailedClock: boolean): Start {
+    const { id, file, problem, design: own } = its, { settings, other } = settingsFor(its), { hash } = own!
+    const trouble = problem ? { words: problem, focus: 'name' } : (rehearsal ? null : rigInTheWay()) ?? settingWrong(id) ?? (rehearsal ? null : animalMissing())
+    const subject = trouble || rehearsal ? null : animal.subject()
     return {
-      entry: id, experiment: file, maze: null, rehearsal: false, settings, ...trouble && { trouble }, ...subject && { animal: subject.id },
+      entry: id, experiment: file, maze: null, rehearsal, settings, ...trouble && { trouble }, ...subject && { animal: subject.id },
       open(isWanted) {
-        begins(id, own!.hash)
-        return library.start(id, { subject, hash: own!.hash, allowFailedClock, isWanted, ...Object.keys(other).length && { settings: other } })
+        begins(rehearsal ? '' : id, hash)
+        return library.start(id, { ...rehearsal ? { rehearsal } : { subject, allowFailedClock }, hash, isWanted, ...Object.keys(other).length && { settings: other } })
       }
     }
   }
   /** What nobody can do without: the runtime would say the same some seconds later */
   function rigInTheWay(): Start['trouble'] | null {
     const its = look.value?.trouble
-    return its ? { words: its.tone === 'bad' ? `${its.text}. What it is stands in the list below.` : 'First choose the rig file.', focus: 'rig', ...its.tone === 'bad' && { list: 'problems' as const } } : null
+    if (its?.isOfPort) return { words: `${its.text}. First choose another one for the ball.`, focus: 'own ballPort' }
+    return its ? { words: its.tone === 'bad' ? `${its.text}. What it is stands beside it.` : 'First choose the rig file.', focus: 'rig', ...its.tone === 'bad' && { inProblems: true } } : null
   }
   /** Of the experiment that is chosen: the form is that of no other */
   function settingWrong(id: string): Start['trouble'] | null {
@@ -272,6 +285,8 @@ export function createRest(view: View) {
     /** The port that it names, the ports that there are, and whether its data can be written; null until somebody has looked */
     look,
     ports: descriptions.ports,
+    /** The folder, the port and the output that are chosen for this PC in the place of what the files say, for all experiments */
+    choice,
     /** The file of the experiment, or that of the rig, is being read */
     isAsking: computed(() => design.value ? rig.now.value === undefined : descriptions.isAsking.value),
     /** Where the data will go, and what one reward is: a start of v1 shows it until its runtime tells more; null if nobody knows */
@@ -282,7 +297,7 @@ export function createRest(view: View) {
      *  its worlds */
     rig, rewards, animal, start, drawingOf, worldOf,
     black,
-    counts: computed((): Counts => !library.isLoaded ? {} : { experiments: library.entries.length, sessions: library.records.length, problems: problems.value.length }),
+    counts: computed((): Counts => !library.isLoaded ? {} : { experiments: library.entries.length + 1, sessions: sessions.count.value, problems: problems.value.length }),
     /** There is no experiment at all. Nobody knows it before the files have been read */
     isEmpty: computed(() => library.isLoaded && !library.entries.length),
     /** What there is to say over the list until somebody closes it: of the last import, and the last change, which can be taken back, with what was
@@ -294,30 +309,35 @@ export function createRest(view: View) {
       entryBy(id ?? '')?.maze ?? [...mazes.value.values()].find(one => one.name === name) ?? null,
     mazeBy: (id: string): Maze | null => mazes.value.get(id) ?? null,
     entryBy,
-    /** Of a record, as the list calls it; if it is not there any more, the name of its file */
-    nameOf: ({ entry: id, experiment }: { entry?: string, experiment: string }): string => entryBy(id ?? '')?.name ?? shortName(experiment),
+    nameOf,
+    /** What a person does with the records of past sessions */
+    sessions,
 
     // ---- for the course of a session (control.ts) ----
     /** What a start of an entry of the list needs, by its id; null if it is not there. That it cannot run says its open() */
     startOf(id: string, rehearsal: boolean, { allowFailedClock = false } = {}): Start | null {
       const its = entryBy(id)
       if (!its) return null
-      if (its.design) return startOfDesign(its, allowFailedClock)
+      if (its.design) return startOfDesign(its, rehearsal, allowFailedClock)
       const { settings, other } = settingsFor(its), { hash } = fileOfNow(its.file)
+      // A rehearsal has none. An experiment that cannot run says why, and nobody is asked for more first
+      const missing = rehearsal ? null : animalMissing(), trouble = missing && !whyNot(its) ? missing : null, subject = rehearsal || missing ? null : animal.subject()
       return {
-        entry: id, experiment: its.file, maze: its.maze?.name ?? null, rehearsal, settings,
+        entry: id, experiment: its.file, maze: its.maze?.name ?? null, rehearsal, settings, ...trouble && { trouble }, ...subject && { animal: subject.id },
         async open() {
-          const now = entryBy(id), why = now && whyNot(now)
+          // Somebody may have mended it since the press: it is not to run then as if he had said that there is no animal
+          const now = entryBy(id), why = now && (whyNot(now) || missing?.words)
           if (why) return { isOpen: false, why }
           begins(rehearsal ? '' : id, hash)
-          return library.start(id, { rehearsal, ...Object.keys(other).length && { settings: other } })
+          return library.start(id, { rehearsal, ...subject && { subject }, ...Object.keys(other).length && { settings: other } })
         }
       }
     },
-    /** To be called when no session is on the page any more */
+    /** To be called when no session is on the page */
     atRest: letGo,
     entryOf,
     /** A session has ended: adds to its record what went wrong in it, if something did. Resolves when the record is on the disk */
     file: (sessionId: string, mark: Mark | null): Promise<void> => library.mark(sessionId, mark)
   }
 }
+export type Rest = ReturnType<typeof createRest>

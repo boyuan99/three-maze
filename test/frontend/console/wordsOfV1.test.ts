@@ -1,5 +1,5 @@
 // What the control window says of a session of v1, in the words of its plain modules (watch.ts, voice.ts, events.ts, charts.ts,
-// failures.ts): from the press on Run to the summary, and for everything that can go wrong. In virtual time, with a stand-in for the rig
+// failures.ts): from the press on Run to its results, and for everything that can go wrong. In virtual time, with a stand-in for the rig
 // runtime; sessionRuntime.test.ts has a real one.
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -85,15 +85,16 @@ describe('while it starts', () => {
   })
 
   it.each([
-    ['arming failed: ball: could not open port \'COM3\': FileNotFoundError(2, \'x\', None, 2)', 'COM3 is not there', 'port', 'Is the cable of the ball in? With another number, change the port in the rig file.'],
-    ["arming failed: ball: this computer has no serial port COM3 (it has: COM4). Is the cable in, and is it the port that the rig file names?", 'COM3 is not there', 'port'],
+    ['arming failed: ball: could not open port \'COM3\': FileNotFoundError(2, \'x\', None, 2)', 'COM3 is not there', 'port', 'Is the cable of the ball in? If it has another port now, choose it on the page of the experiment, beside Ball.'],
+    ["arming failed: ball: this computer has no serial port COM3 (it has: COM4). Is the cable in, and is it the right port?", 'COM3 is not there', 'port'],
     ["arming failed: ball: cannot open port 'COM3': could not open port 'COM3': PermissionError(13, 'Access is denied.', None, 5)", 'COM3 is in use', 'port'],
     ['arming failed: ball: another program holds the port COM3. Close it there first: a serial monitor', 'COM3 is in use', 'port'],
     ["arming failed: device 'ball' did not answer hello within 5 s", 'The ball does not answer', 'port'],
     ["arming failed: device 'ball' does not match the rig file: period_us is 4000, not 1000", 'It is another ball', 'port'],
-    ["arming failed: [WinError 3] The system cannot find the path specified: 'E: data'", 'No data can be written', 'data', 'Is the disk of the data there? The rig file says which folder it is (dataRoot).'],
+    ["arming failed: [WinError 3] The system cannot find the path specified: 'E: data'", 'No data can be written', 'data', 'Is the disk of the data there? For another folder, choose it on the page of the experiment, beside Data.'],
     ['arming failed: [Errno 28] No space left on device', 'The disk is full', 'data'],
     ['arming failed: the data root D: data has 0.21 GB free, but a session at 1000 samples per second writes about 1.380 GB per hour, and a session is armed only with room for 1 h of its data (1.38 GB)', 'The disk is nearly full', 'data'],
+    ["arming failed: device 'valve': the output Dev1 ao0 cannot be used: Device identifier is invalid (this computer has Dev2)", 'Dev1/ao0 cannot be used', 'water', 'Is the card connected? If it has another name here, choose the output beside Water on the page of the experiment.'],
     ['arming failed: the valve does not answer', 'The rig is not ready', null],
     ["starting failed: device 'ball' did not answer start within 1 s", 'The ball does not answer', 'port'],
     ['starting failed: the ball is not at rest', 'The rig is not ready', null],
@@ -119,8 +120,8 @@ describe('while it starts', () => {
     ['The rig file rig2 cannot be used. /motion/displayMode: missing; a session with a picture needs it.', 'The rig file cannot be used', null],
     ['The experiment Context A-B-A cannot run. Its file has an error.', 'The experiment cannot run', null],
     ['The stimulus window cannot show the experiment: Unknown texture.', 'The experiment cannot run', null],
-    ['The data folder D:\\data cannot be written: The system cannot find the path specified. The rig file says where it is (dataRoot).', 'No data can be written', 'data'],
-    ['The data folder D:\\data cannot be written: No space left on device. The rig file says where it is (dataRoot).', 'The disk is full', 'data'],
+    ['The data folder D:\\data cannot be written: The system cannot find the path specified. Another one can be chosen on the page of the experiment, beside Data.', 'No data can be written', 'data'],
+    ['The data folder D:\\data cannot be written: No space left on device. Another one can be chosen on the page of the experiment, beside Data.', 'The disk is full', 'data'],
     ['The stimulus window was closed.', 'It did not start', 'stimulus'], ['The stimulus window was not ready within 60 s.', 'It did not start in time', 'stimulus'],
     ['The rig runtime did not start (exit code 1): No module named threemaze.', 'It did not start', null]
   ])('nor why its window did not open: %s', (why, title, part) => {
@@ -582,7 +583,10 @@ describe('before a start', () => {
     const chosen: Chosen = { kind: 'experiment', id: 'design:x', name: 'Context A-B-A', about: 'Two contexts.', maze: null, design: { worlds: ['a', 'b'] } }
     const state = { session: null, chosen, look: { port: 'COM3', ports: [{ name: 'COM3' }], canWrite: true } }
     expect([voiceOf(state, [], 0).text, voiceOf({ ...state, chosen: { ...chosen, problem: 'It has an error.' } }, [], 0).text]).toEqual(['Ready', 'Cannot run'])
-    expect(restFacts(chosen, null, null, 0).map(({ text }) => text)).toEqual(['Two contexts.', '2 worlds', 'never run here'])
+    expect(restFacts(chosen, null, null, 0).map(({ text }) => text)).toEqual(['Two contexts.', '2 worlds', 'never run here', 'not rehearsed yet'])
+    const at = new Date(2026, 11, 24, 9).getTime(), rehearsed = { startedAt: at, endedAt: at, trials: 3 }
+    expect(restFacts(chosen, null, rehearsed, at).at(-1)!.text).toBe('rehearsed 24 Dec, 3 trials')
+    expect(restFacts({ ...chosen, changedSince: 'The experiment has changed' }, null, rehearsed, at).at(-1)).toMatchObject({ text: 'the experiment has changed since the rehearsal of 24 Dec', tone: 'warned' })
     expect(nextOf({ session: {} as never, chosen }, 'design:y')).toBe(chosen)
     expect([shortName(FILE), shortName('hallway04_experiment.py')]).toEqual(['context-a-b-a', 'hallway04'])
   })

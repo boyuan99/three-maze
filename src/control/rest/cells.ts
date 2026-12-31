@@ -9,13 +9,13 @@ import type { SessionRecord } from '../../console/records.ts'
 import type { SessionStatus } from '../../console/sessionLink.js'
 import { capital, deviceOf, fileOf, folderOf, lower, plural, portsInWords, when } from '../../console/words.ts'
 import type { Port } from '../../console/words.ts'
-import type { Screen } from '../../electron.d.ts'
+import type { OwnOfPc, RigChoice, Screen } from '../../electron.d.ts'
 import type { View } from '../view.ts'
 import { canWrite } from './descriptions.ts'
 import type { Described, Description } from './descriptions.ts'
 import { floorInWords } from './list.ts'
 
-export type CellAct = 'monitor' | 'start-last' | 'start-file' | 'water-on' | 'problems' | 'free-screen'
+export type CellAct = 'monitor' | 'start-last' | 'start-file' | 'water-on' | 'problems' | 'free-screen' | 'choose-folder'
 export interface CellWords {
   value: string | null
   tone?: 'warned' | 'bad' | 'waits'
@@ -46,11 +46,15 @@ export interface Before extends Pick<View, 'tries' | 'waterShutAt' | 'valveOpen'
   lastRun: SessionRecord | null
   /** Settings with which it is to begin, because somebody has said so */
   startWith: Readonly<Record<string, number>>
+  /** What is chosen for this PC in the place of what the files say; null or missing if nothing can be */
+  choice?: RigChoice | null
   now: number
 }
 
 export const NOT_YET: CellWords = { value: null, tone: 'waits', more: '' }
 const OPEN_MONITOR = { run: 'monitor', label: 'Open the serial monitor' } as const
+/** What mends a folder that cannot be written to, or a disk that is full */
+export const CHOOSE_FOLDER = { run: 'choose-folder', label: 'Choose another folder' } as const
 /** 'at 21:29', 'yesterday 21:29', '18 Dec' */
 const since = (at: number, now: number): string => when(at, now).replace(/^today /, 'at ')
 
@@ -76,7 +80,24 @@ const valuesOf = (settings: readonly Setting[]): Record<string, number> => Objec
 
 // ---- of an experiment ----
 
-export function ballCell({ described, isAway, lastRun, ...before }: Before): CellWords {
+/**
+ * What is chosen for this PC and does not count for this experiment, which opens something with code of its own. The cell shows what its file says then,
+ * and nobody shall believe that it is what was chosen
+ */
+function passedBy(what: OwnOfPc, { choice, described }: Pick<Before, 'choice' | 'described'>): string | undefined {
+  const chosen = choice?.[what], counts = described?.description?.canChoose?.[what]
+  if (!chosen || counts === undefined || counts === true) return undefined
+  return counts === null ? `Whether ${chosen}, chosen for this PC, counts shows at the start.` : `${chosen}, chosen for this PC, does not count here.`
+}
+const withPassedBy = (cell: CellWords, what: OwnOfPc, before: Before): CellWords => {
+  const words = passedBy(what, before)
+  return words ? { ...cell, tone: 'warned', more: `${words} ${capital(cell.more)}` } : cell
+}
+export const ballCell = (before: Before): CellWords => withPassedBy(ballWords(before), 'ballPort', before)
+export const waterCell = (before: Before): CellWords => withPassedBy(waterWords(before), 'waterOutput', before)
+export const dataCell = (before: Before): CellWords => withPassedBy(dataWords(before), 'dataFolder', before)
+
+function ballWords({ described, isAway, lastRun, ...before }: Before): CellWords {
   const port = described?.description?.port ?? null
   if (isAway) return { value: port ?? lastRun?.port ?? null, tone: 'waits', more: 'nobody can look for it without the backend' }
   if (!described) return NOT_YET
@@ -95,7 +116,7 @@ export function portCell(port: string, { ports, monitor, tries, now }: Pick<Befo
 }
 
 /** What a start gives: the values of the experiment's file, unless somebody wants to go on as the last session ended */
-export function waterCell({ described, isAway, valveOpen, waterShutAt, records, lastRun, startWith, now }: Before): CellWords {
+function waterWords({ described, isAway, valveOpen, waterShutAt, records, lastRun, startWith, now }: Before): CellWords {
   const description = described?.description, settings = settingsOf(description), taken = otherThan(settings, startWith), ms = taken[REWARD] ?? description?.reward.ms ?? null
   const cell = { value: ms === null ? null : `${ms} ms`, aside: description?.output ?? '' }
   const first = tapWords({ valveOpen, waterShutAt, now })
@@ -116,7 +137,7 @@ export function waterCell({ described, isAway, valveOpen, waterShutAt, records, 
 }
 /** How the water stands is known without any file, and comes before everything that one says of it. null if there is nothing to say */
 export function tapWords({ valveOpen, waterShutAt, now }: Pick<Before, 'valveOpen' | 'waterShutAt' | 'now'>): Pick<CellWords, 'tone' | 'more' | 'act'> | null {
-  if (valveOpen) return { tone: 'bad', more: `The valve may be open: ${valveOpen === 'flush' ? 'the flush of its line' : 'the last session'} could not close it` }
+  if (valveOpen) return { tone: 'bad', more: `The valve may be open: ${valveOpen === 'flush' ? 'the flush of its line' : valveOpen === 'test' ? 'a test of it' : 'the last session'} could not close it` }
   if (waterShutAt === null) return null
   return { tone: 'warned', more: `Somebody has shut it off by hand ${since(waterShutAt, now)}, because the valve may be open.`, act: { run: 'water-on', label: 'I have turned it on again' } }
 }
@@ -137,8 +158,8 @@ export const room = (bytes: number): string => bytes < 1e9 ? `${Math.round(bytes
 export const lastFileIn = (records: readonly SessionRecord[], folder?: string | null): string =>
   records.find(({ isRehearsal, dataFile }) => !isRehearsal && dataFile && (!folder || folderOf(dataFile).toLowerCase() === folder.replace(/[\\/]+$/, '').toLowerCase()))?.dataFile ?? ''
 
-export function dataCell({ described, isAway, records }: Before): CellWords {
-  const folder = described?.description?.folder
+function dataWords({ described, isAway, records, choice }: Before): CellWords {
+  const folder = described?.description?.folder, act = choice && described?.description?.canChoose?.dataFolder ? { act: CHOOSE_FOLDER } : {}
   if (!folder && isAway) {
     const last = lastFileIn(records)
     return last ? { value: folderOf(last), more: 'the last file is ', file: fileOf(last) } : { ...NOT_YET, more: 'nobody can look for it without the backend' }
@@ -146,15 +167,16 @@ export function dataCell({ described, isAway, records }: Before): CellWords {
   if (!folder) return NOT_YET
   const { path, isThere, freeBytes } = folder
   if (path === null) return { ...NOT_YET, more: 'the experiment\u2019s file does not say which folder: it shows at the start' }
-  if (canWrite(folder) === false) return { value: path, tone: 'warned', more: 'It cannot be written to. Is the disk there, and not full?' }
+  if (canWrite(folder) === false) return { value: path, tone: 'warned', more: 'It cannot be written to. Is the disk there, and not full?', ...act }
   const aside = freeBytes === null ? '' : `${room(freeBytes)} free`, last = lastFileIn(records, path)
-  if (hasLittleRoom(folder)) return { value: path, tone: 'warned', more: `Only ${room(freeBytes!)} are free on its disk` }
+  if (hasLittleRoom(folder)) return { value: path, tone: 'warned', more: `Only ${room(freeBytes!)} are free on its disk.`, ...act }
   if (last) return { value: path, aside, more: 'the last file is ', file: fileOf(last) }
   return { value: path, aside, more: isThere === false ? 'it is not there yet: the start makes it' : 'there is no file of a session in it yet' }
 }
 
-/** A session would begin, but give no water, or soon have no room for its data: the cells say which */
-export const isShort = (description?: Description | null): boolean => !!description && (whyShut(description) !== undefined || hasLittleRoom(description.folder))
+/** A session would begin, but give no water, soon have no room for its data, or not open what is chosen for this PC: the cells say which */
+export const isShort = (description: Description | null | undefined, choice: RigChoice | null = null): boolean => !!description
+  && (whyShut(description) !== undefined || hasLittleRoom(description.folder) || (['ballPort', 'waterOutput', 'dataFolder'] as const).some(what => choice?.[what] && description.canChoose?.[what] === false))
 
 /** The maze moves by a fixed step for each frame, which is right at 60 of them a second. Of some screens Windows does not know the rate, and says 0 */
 export const isRightRate = ({ displayFrequency: hz }: Screen): boolean => hz === 0 || Math.abs(hz - 60) < 1.5

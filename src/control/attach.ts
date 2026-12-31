@@ -1,4 +1,4 @@
-// What the window hears besides the pages: which keys do what on both of them, where the pointer is, who has the keyboard, and where a
+// What the window hears besides the pages: which keys do what on all of them, where the pointer is, who has the keyboard, and where a
 // press leaves it.
 import { isShown, toggleModule } from '../console/modules.ts'
 import { isPanelOpen } from '../ui/focus.ts'

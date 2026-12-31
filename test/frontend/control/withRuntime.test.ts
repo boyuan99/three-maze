@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { inShort, linesOf } from '../../../src/console/events.ts'
 import { kindsOf, tableOf } from '../../../src/console/outcomes.ts'
 import { recordOf } from '../../../src/console/records.ts'
+import { pack, unpack } from '../../../src/console/results.ts'
 import { volume } from '../../../src/console/words.ts'
 import { createControl } from '../../../src/control/control.ts'
 import { runCells, sumCells } from '../../../src/control/session/cells.ts'
@@ -47,13 +48,17 @@ function fieldsOf(value: unknown, at = ''): string[] {
   return typeof value === 'object' && value !== null ? Object.entries(value).flatMap(([key, one]) => fieldsOf(one, `${at}.${key}`)) : [`${at} ${typeof value}`]
 }
 
+/** The experiments of v0.3 as they ship in v1, with the line at which their trials end */
+const OF_V03 = [['hallway01', 'Trial ends at', 90], ['hallway02', 'Trial ends at', 90], ['hallway04', 'Trial ends at', 90], ['l-corridor', 'Trial ends at x', 65]] as const
+
 describe.skipIf(!existsSync(PYTHON))('the control window and the rig runtime', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'three-maze-control-runtime-')), file = path.join(dir, FILE), content = experiment()
+  let shown = { name: NAME, content }
   beforeAll(() => {
     writeFileSync(file, content)
     // The backend of v0.3 is not there, and has nothing to do with it
     vi.stubGlobal('window', Object.assign(new EventTarget(), {
-      electron: { getWsPort: async () => 9, getOperatorToken: async () => 'x', shownScene: async () => ({ id: `design:${FILE}`, experimentFile: FILE, rehearsal: false, config: null, basePath: null, size: null, design: { content, basePath: '', worlds: [] } }) },
+      electron: { getWsPort: async () => 9, getOperatorToken: async () => 'x', shownScene: async () => ({ id: `design:${shown.name}`, experimentFile: `${shown.name}.experiment.json`, rehearsal: false, config: null, basePath: null, size: null, design: { content: shown.content, basePath: '', worlds: [] } }) },
     }))
     vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} })
     vi.stubGlobal('document', { querySelector: () => null })
@@ -70,12 +75,14 @@ describe.skipIf(!existsSync(PYTHON))('the control window and the rig runtime', (
   /** A control window without its components */
   function open() {
     setActivePinia(createPinia())
-    const scope = effectScope(), control = scope.run(createControl)!, { session, alarms, now, store } = control
+    const scope = effectScope(), control = scope.run(createControl)!, { session, last, alarms, now, store } = control
+    /** Once it has ended it is on the page no more, and goes as a text to the window of its results */
+    const its = () => session.value ?? unpack(JSON.parse(JSON.stringify(pack(last.value!))))
     return {
       control, store,
-      get its() { return session.value! },
-      get cells() { return wordsOf(session.value!.state === 'ended' ? sumCells(session.value!) : runCells(session.value!, alarms.value, now.value)) },
-      get lines() { return inShort(linesOf(session.value!, now.value)).map(({ text, more }) => `${text}${more && ` | ${more}`}`) },
+      get its() { return its() },
+      get cells() { return wordsOf(last.value ? sumCells(its()) : runCells(its(), alarms.value, now.value)) },
+      get lines() { return inShort(linesOf(its(), now.value)).map(({ text, more }) => `${text}${more && ` | ${more}`}`) },
       async close() { scope.stop(); await store.disconnect() },
     }
   }
@@ -129,7 +136,7 @@ describe.skipIf(!existsSync(PYTHON))('the control window and the rig runtime', (
     await until(() => JSON.stringify(figures(first)) === JSON.stringify(figures(second)))
 
     const folder = await played
-    await until(() => first.its.state === 'ended' && second.its.state === 'ended')
+    await until(() => first.control.last.value && second.control.last.value)
     watcher.close()
 
     // ---- what the folder says ----
@@ -166,10 +173,11 @@ describe.skipIf(!existsSync(PYTHON))('the control window and the rig runtime', (
       expect(its.trials.map(one => [one.number, one.outcome, one.block ?? '', one.world, one.durationS!.toFixed(3), one.rewards ?? 0])).toEqual(
         trials.map(row => [Number(row.trial), row.outcome, row.block, row.world, ((Number(row.end_t_dev_us) - Number(row.start_t_dev_us)) / 1e6).toFixed(3), Number(row.rewards_done) + Number(row.rewards_truncated)]))
       expect(status.samples.lost).toBe(record.statistics.samples_lost)
-      expect([its.endedBy, control.voice.value.text]).toEqual(['program', expect.stringMatching(/^Ended/)])
+      expect([its.endedBy, control.lastVoice.value!.text]).toEqual(['program', expect.stringMatching(/^Ended/)])
       expect(status.waterCut ?? 0).toBe(cut)
     }
     expect(second.lines).toEqual(first.lines)
+    expect(first.lines).toEqual(inShort(linesOf(control.last.value!, control.now.value)).map(({ text, more }) => `${text}${more && ` | ${more}`}`))
     expect(first.lines).toEqual(expect.arrayContaining(['Trial ended by hand', expect.stringMatching(/^Block second \| from trial \d+$/), expect.stringMatching(/^Block third \| from trial \d+$/), 'Session began']))
 
     // ---- and what is kept of it ----
@@ -199,4 +207,55 @@ describe.skipIf(!existsSync(PYTHON))('the control window and the rig runtime', (
     // The page reads none of these; a silence there is only on a busy computer
     expect(without(theirs, ours).filter(one => !one.includes('silent_us'))).toEqual(['.device.device_id string', '.events[].request.for_trial number', '.reason string'])
   }, 180_000)
+
+  it.each(OF_V03)('lets an operator do in %s what v0.3 does: settings for the next trial, water of that size, back to the start, a pause, and the end', async (name, label, max) => {
+    const its = path.join(REPO_ROOT, 'public', 'experiments', name, `${name}.experiment.json`)
+    shown = { name, content: readFileSync(its, 'utf8') }
+    let listens = (_: { url: string, token: string, folder: string }) => {}
+    const listening = new Promise<{ url: string, token: string, folder: string }>((resolve) => { listens = resolve })
+    const played = playSession({ file: its, dataRoot: dir, session: `ses-${name}`, samples: 15_000, animal: { pace: 140, mistakes: 0, seed: 2 }, settings: { trialEndCm: 40 }, onListen: listens })
+    const page = open(), { control: { steps }, store } = page
+    store.connectRuntime({ ...await listening, experiment: name, animal: '' })
+    await until(() => store.state === 'running' && store.status!.offers && store.trial)
+    const settings = () => store.status!.settings, start = page.its.trial!.number
+    expect(settings()).toEqual([
+      expect.objectContaining({ name: 'rewardMs', label: 'Reward', unit: 'ms', min: 40, max: 300, value: 70, applies: 'nextTrial' }),
+      expect.objectContaining({ name: 'trialEndCm', label, unit: 'cm', min: 20, max, value: 40, applies: 'nextTrial' }),
+    ])
+
+    // What is set waits for the next trial, and water by hand is as much as counts until then
+    expect([await steps.set('rewardMs', 120), await steps.set('trialEndCm', 30)]).toEqual([true, true])
+    await until(() => settings().every(({ waiting }) => waiting !== undefined) || store.trials.length > 0)
+    if (!store.trials.length) expect(settings()).toEqual([expect.objectContaining({ value: 70, waiting: 120 }), expect.objectContaining({ value: 40, waiting: 30 })])
+    await until(() => settings()[0]!.value === 120)
+    expect(settings()).toEqual([expect.objectContaining({ value: 120 }), expect.objectContaining({ value: 30 })])
+    expect(settings().some(one => 'waiting' in one)).toBe(false)
+    expect(store.status!.reward).toEqual({ ms: 120 })
+
+    // Back to the start, held there, and let go
+    expect([await steps.pause(), await steps.back()]).toEqual([true, true])
+    await until(() => store.status!.frozen)
+    // Soon after another pulse the rig gives none, and while it is held there is no other
+    for (let isGiven = false; !isGiven;) {
+      await steps.water()
+      isGiven = page.control.view.outcomes.water!.tone === 'good'
+      if (!isGiven) await new Promise(resolve => { setTimeout(resolve, 100) })
+    }
+    expect(store.steps[0]!.result.ms).toBe(120)
+    expect(await steps.pause()).toBe(true)
+    await until(() => store.trials.length > start + 2)
+    expect((await store.step('endSession')).outcome).toBe('done')
+    const folder = await played
+    await until(() => page.control.last.value)
+
+    // The table of the trials has what each ran with, and its water; the page has the same
+    const [head, ...rows] = readFileSync(path.join(folder, 'trials.tsv'), 'utf8').trimEnd().split('\n').map(line => line.split('\t')), of = (key: string) => rows.filter(row => row[head!.indexOf('ended')] === '1').map(row => row[head!.indexOf(key)]!)
+    const values = of('values').map(text => JSON.parse(text) as Record<string, number>)
+    const first = values.filter(({ rewardMs }) => rewardMs === 70).length
+    expect(values).toEqual(values.map((_, i) => ({ rewardMs: i < first ? 70 : 120, trialEndCm: i < first ? 40 : 30, ...name === 'hallway02' && { falls: expect.any(Number) } })))
+    expect([first >= start, values.length > first]).toEqual([true, true])
+    expect(of('reward_requested_us').map(Number)).toEqual(values.map(({ rewardMs }) => 1000 * rewardMs!))
+    expect([page.its.status.manualRewards, page.its.endedBy]).toEqual([1, 'operator'])
+    await page.close()
+  })
 })

@@ -20,7 +20,7 @@ import type { V0SceneConfig } from '../compat/v0/config.ts'
 import type { LibraryDesign } from '../electron.d.ts'
 import { fileOf, hashOf, mazesOf, needsFolder, ownImages, whyNoMaze } from './mazes.ts'
 import type { MazeProblem } from './mazes.ts'
-import { changedSince } from './records.ts'
+import { changedDesign, changedSince } from './records.ts'
 import type { SessionRecord } from './records.ts'
 
 /** How the id of a pair begins, and that of an experiment in the maze that it names */
@@ -316,10 +316,11 @@ export function entriesOf(
   entries.push(...gone.map(pair => pairOf(pair, `There is no file ${pair.file} in the folder experiments.`)))
   entries.push(...designs.map(({ file, name, about, problem, ...design }): Entry => {
     // The folder of the program may be another one tomorrow, but its files are the same
-    const id = DESIGN + (design.isShipped ? file : design.path)
+    const id = DESIGN + (design.isShipped ? file : design.path), own = records.filter(record => record.entry === id)
+    const lastRehearsal = own.find(({ isRehearsal }) => isRehearsal) ?? null
     return {
       id, name, file, about, design, maze: null, isPair: false, problem, problems: [], errors: 0,
-      lastRun: records.find(record => record.entry === id) ?? null, lastRehearsal: null, changedSince: ''
+      lastRun: own.find(({ isRehearsal }) => !isRehearsal) ?? null, lastRehearsal, changedSince: lastRehearsal ? changedDesign(lastRehearsal, design.hash) : ''
     }
   }))
 

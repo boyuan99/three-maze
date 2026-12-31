@@ -1,11 +1,12 @@
 <script setup lang="ts">
 // The page of the serial monitor: whether the device on a port answers. How the port stands, its figures, the line that is sent to it, and
 // below them what comes (PortLines.vue). While a session runs the port is the session's, and here stands how its samples come (TakenPort.vue).
-import { computed, onActivated, onBeforeUnmount, onDeactivated, shallowRef, watch } from 'vue'
+import { computed, onActivated, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
 import { voiceOf } from '../../console/voice.ts'
 import { deviceOf, timeOfLine } from '../../console/words.ts'
 import Icon from '../../ui/parts/Icon.vue'
 import MenuButton from '../../ui/parts/MenuButton.vue'
+import type { MenuItem } from '../../ui/parts/menu.ts'
 import TextInput from '../../ui/parts/TextInput.vue'
 import Words from '../../ui/parts/Words.vue'
 import { useControl } from '../control.ts'
@@ -59,8 +60,13 @@ onDeactivated(leave)
 onBeforeUnmount(leave)
 
 watch(() => rest.look.value?.port, (its) => { if (its) port.suggest(its) }, { immediate: true })
-const choices = computed(() => port.ports?.length ? port.ports.map(one => ({ label: one.name, hint: deviceOf(one), on: one.name === port.name, run: () => port.choose(one.name) }))
-  : [{ label: isConnected.value ? 'Windows has no serial port' : 'The backend does not say which ports there are', disabled: true }])
+/** One that is not in the list of Windows is typed */
+const isTyping = ref(false)
+const choices = computed((): MenuItem[] => [
+  ...port.ports?.length ? port.ports.map(one => ({ label: one.name, hint: deviceOf(one), on: one.name === port.name, run: () => port.choose(one.name) }))
+    : [{ label: isConnected.value ? 'Windows has no serial port' : 'The backend does not say which ports there are', disabled: true }],
+  'rule', { label: 'Another port', icon: 'pencil-simple', run: () => { isTyping.value = true; void focus('port') } }
+])
 
 const said = computed(() => {
   const { at, heard } = drawn.value
@@ -107,7 +113,7 @@ function clear(): void {
       <span class="field">
         <span>Port</span>
         <span v-if="port.state !== 'closed'" class="field__fixed">{{ port.name }}</span>
-        <TextInput v-else-if="port.ports === null" :value="port.name" label="Port" mono class="field__port" :check="text => text.trim() ? null : 'A name, such as COM3'" data-key="port" @change="port.choose" />
+        <TextInput v-else-if="port.ports === null || isTyping" :value="port.name" label="Port" mono class="field__port" :check="text => text.trim() ? null : 'A name, such as COM3'" data-key="port" @change="port.choose" @done="isTyping = false" />
         <MenuButton v-else :items="choices" label="Port" words align="start" class="field__menu" data-key="port" @click="lookAtPorts">{{ port.name }}<Icon name="caret-down" :size="12" /></MenuButton>
       </span>
       <span class="field"><span>Baud</span><Words :value="port.baud" :options="BAUDS" label="Baud rate" :disabled="port.state !== 'closed'" @change="port.baud = $event" /></span>

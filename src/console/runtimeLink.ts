@@ -41,13 +41,16 @@
 //
 // and `byHand` where an operator has caused it. The number of a trial is 0 before the first, in a position whenever none runs.
 //
+// A rehearsal has the fields of one of v0.3, `rehearsal` and `driver`, and walk() and drive() do what they do there. That its walker cannot get
+// on is told by an event of the kind `walker` { text }, or by a warning if it has given up.
+//
 // The steps are those of v0.3, with these differences:
 //
 //   reward { ms } or { ul }    without either as much as the setting for it says, if there is one, or as the task has given last or, before
 //                    its first reward, as its file says, if all of its rewards are of one size (status.reward). Its result has the ms, ul,
 //                    isAsked, isCut and why of its event
 //   teleport         to the place in this world where the task has put the animal last; that of the start, if it never did
-//   set { name, value }        a variable of the task, at once
+//   set { name, value }        a variable of the task: at once or, if its setting says so (`applies`), from the next trial on
 //   run { name }     presses a button of the experiment, by its name in the file (status.actions)
 //   run { action }   any action of the protocol, such as { trial: { end: 'by_hand' } } or { switchWorld: 'contextB' }
 //   note { text }    up to 500 characters
@@ -112,8 +115,8 @@ const isGoingOn = (status: SessionStatus | null): boolean => status?.state === '
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /** What a person notices, for a status that does not wait for its second */
-const signOf = ({ state, isArmed, scene, world, block, taskState, heldBy, blackBy, trials, rewards, manualRewards, waterRefused, valve, steps, window, variables, reward, offers }: SessionStatus): string =>
-  JSON.stringify([state, isArmed, scene, world, block, taskState, heldBy, blackBy, trials, rewards, manualRewards, waterRefused, valve, steps, window.warnings, variables, reward, !offers])
+const signOf = ({ state, isArmed, driver, scene, world, block, taskState, heldBy, blackBy, trials, rewards, manualRewards, waterRefused, valve, steps, window, variables, settings, reward, offers }: SessionStatus): string =>
+  JSON.stringify([state, isArmed, driver, scene, world, block, taskState, heldBy, blackBy, trials, rewards, manualRewards, waterRefused, valve, steps, window.warnings, variables, settings, reward, !offers])
 
 /** What an error of the runtime makes of a step (section 12 of the protocol) */
 function refusedBy({ code, message }: { code: string, message: string }): Outcome {
@@ -142,6 +145,9 @@ export function createRuntimeLink({ url, token, folder, experiment, animal, desi
   const open = new Set<Open>()
   /** What came of the water that operators have asked for, by the number that the answer to it has as well */
   const byHand = new Map<number, SessionEvent>()
+  /** The questions whether the walker may roll the ball, by their ids. They are no steps: what comes of one the status has */
+  const walking = new Map<string, (outcome: Outcome) => void>()
+  let drives = 0
   let offers: Offers | undefined, hasAsked = false
   const reader = createReader({ folder, experiment, animal, sentAt: (by, id) => [...open].find(one => one.client === by && one.id === id)?.step.sentAt, offers: () => offers })
 
@@ -210,6 +216,7 @@ export function createRuntimeLink({ url, token, folder, experiment, animal, desi
   }
 
   function answered(id: string, answer: Outcome): void {
+    walking.get(id)?.(answer)
     const one = [...open].find(its => its.client === client && its.id === id)
     if (!one || one.answer) return
     one.answer = answer
@@ -267,6 +274,7 @@ export function createRuntimeLink({ url, token, folder, experiment, animal, desi
       if (one.answer && !one.isEnd) settle(one)
       else if (one.step.outcome === 'sent' && !one.answer) giveUp(one)
     }
+    for (const end of walking.values()) end(failed({ code: 'CLOSED' }) as Outcome)
     if (isLeaving) return left()
     if (!isOn) return
     if (status && !isGoingOn(status)) {
@@ -289,11 +297,11 @@ export function createRuntimeLink({ url, token, folder, experiment, animal, desi
     old()
     if (!wasGoingOn) return
     for (const one of open) if (one.step.outcome === 'sent') giveUp(one) // an end that had begun
-    const { state, valve, simulated = [] } = status!
+    const { state, valve, simulated = [], rehearsal } = status!
     status = {
       ...status!, state: 'failed', endedAt: cameAt, error: 'The rig runtime has stopped during this session. Its folder has what was written until then.',
       // It closes the valve before it says that the session is over. A valve can stay open when its program is killed (docs/rig-file-v1.md, A valve that may be open)
-      ...state === 'running' && valve.available && !simulated.includes('reward') && { valve: { ...valve, mayBeOpen: true } }
+      ...state === 'running' && valve.available && !rehearsal && !simulated.includes('reward') && { valve: { ...valve, mayBeOpen: true } }
     }
     give()
   }
@@ -401,10 +409,22 @@ export function createRuntimeLink({ url, token, folder, experiment, animal, desi
     /** What a start would give the backend of v0.3 tells. This runtime has one session, and that comes first */
     describe: async (_file?: string): Promise<{ description: ExperimentDescription | null, words: string }> =>
       ({ description: null, words: 'A session is running, and it comes first. Ask again when it is over' }),
-    /** There is no rehearsal here: an experiment of v1 is walked through in the scene designer */
-    walk: async (_on: boolean): Promise<{ outcome: 'refused', words: string }> =>
-      ({ outcome: 'refused', words: 'No rehearsal is running, and in a session only the animal rolls the ball' }),
-    drive(_parts: object): void {}
+    /** In a rehearsal: lets the walker move the animal, or stops it. The status says as `driver` what moves it. It never throws */
+    walk: (on: boolean) => new Promise<{ outcome: Outcome[0], words: string }>((resolve) => {
+      if (!socket || !client || socket.readyState !== 1) return resolve({ outcome: 'refused', words: wordsOf({ code: 'NOT_SENT' }) })
+      const id = `w${++steps}`, late = setTimeout(() => end(failed({ code: 'TIMEOUT' }) as Outcome), ANSWER_WITHIN_MS)
+      function end([outcome, words]: Outcome): void {
+        clearTimeout(late)
+        walking.delete(id)
+        resolve({ outcome, words })
+      }
+      walking.set(id, end)
+      send(socket, 'command', id, { action: { walker: { on } } })
+    }),
+    /** In a rehearsal: how the ball rolls for the next half second, for attachDrive() of drive.js. What is not taken is lost */
+    drive({ forward = 0, left = 0, turn = 0 }: { forward?: number, left?: number, turn?: number }): void {
+      if (socket && client && socket.readyState === 1) send(socket, 'command', `d${++drives}`, { action: { drive: { forward, left, turn } } })
+    }
   }
 }
 export type RuntimeLink = ReturnType<typeof createRuntimeLink>

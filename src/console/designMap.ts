@@ -2,6 +2,7 @@
 // so that a page lays it out and draws it alike, and with it the names and places that the task has in that world.
 //
 //   const plan = planOf(design, 'dusk')                 // the same object for the same design and world
+//   const now = planWith(design, 'dusk', settings)      // with the lines of its zones where these settings have them
 //   const laid = layOut(plan, 522, 340)                 // map.ts, for all that lies on it
 //   plan.places                                         // the zones by name, and which of them give water
 //   wayIn(laid, trial.path, 0.4, 'dusk')                // of a way through several worlds what lies in this one
@@ -20,7 +21,9 @@ import type { Bounds, Outline } from '../designer/analysis/outline.ts'
 import { planDrawing } from '../designer/analysis/plan.ts'
 import type { PlanDrawing, PlanShape } from '../designer/analysis/plan.ts'
 import { DEFAULT_RIG } from '../designer/analysis/rig.ts'
-import type { Vec2 } from '../compiler/ir.ts'
+import { sceneWith, worldWith } from '../compiler/ir.ts'
+import type { CompiledExperiment, Vec2 } from '../compiler/ir.ts'
+import { beyondLimits } from '../experiment/limits.ts'
 import type { Id } from '../experiment/types.ts'
 import { compiledOf, worldOf } from './design.ts'
 import type { Design } from './design.ts'
@@ -63,19 +66,44 @@ export function planOf(design: Design, world: Id = compiledOf(design).ir.initial
   const known = plans.get(design) ?? new Map<Id, DesignPlan>()
   plans.set(design, known)
   let plan = known.get(world)
-  if (!plan) known.set(world, plan = draw(design, world))
+  if (!plan) known.set(world, plan = draw(design, worldOf(design, world)))
   return plan
 }
 
-function draw(design: Design, id: Id): DesignPlan {
-  const ir = worldOf(design, id), { world } = ir, drawing = planDrawing(ir)
+/** So many places of its lines are kept of an experiment: an operator tries a few of them */
+const MOST_KEPT = 40
+const moved = new WeakMap<Design, Map<string, DesignPlan>>()
+
+/**
+ * The same with the values that settings have by now, or had in some trial: the side of a zone can follow one, and with
+ * it the line at which a trial ends. All others change nothing here, and what a setting cannot be does not count.
+ */
+export function planWith(design: Design, world: Id | undefined, settings: ReadonlyArray<{ name: string, value: number }> = []): DesignPlan {
+  const { ir } = compiledOf(design), there = ir.worlds[world ?? ir.initialWorld], variables = ir.task?.variables ?? {}
+  if (!there || !settings.length) return planOf(design, world)
+  const values = Object.fromEntries(Object.entries(variables).map(([name, { initial }]) => [name, initial]))
+  for (const { name, value } of settings) if (Object.hasOwn(variables, name) && beyondLimits(variables[name]!, value) === null) values[name] = value
+  const now = worldWith(there, values)
+  if (now === there) return planOf(design, world)
+  const known = moved.get(design) ?? new Map<string, DesignPlan>(), key = JSON.stringify([now.id, now.zones])
+  moved.set(design, known)
+  let plan = known.get(key)
+  if (!plan) {
+    if (known.size >= MOST_KEPT) known.delete(known.keys().next().value!)
+    known.set(key, plan = draw(design, sceneWith(ir, now)))
+  }
+  return plan
+}
+
+function draw(design: Design, ir: CompiledExperiment): DesignPlan {
+  const { world } = ir, drawing = planDrawing(ir)
   // The designer measures how wide a block is along the axes, where a rim at an angle seems to be a floor
   const shapes = drawing.shapes.map(shape => shape.role === 'floor' && !shape.parts && shape.top > drawing.ground + DEFAULT_RIG.step
     && thicknessOf(shape.outline) < RIM ? { ...shape, role: 'block' as const } : shape)
   const floors = shapes.filter(({ role }) => role === 'floor')
   const covers = shapes.map((shape): Cover | null => shape.role === 'floor' ? { box: boundsOf(shape.outline), corners: cornersOf(shape.outline) } : null)
   const of = (role: PlanShape['role']) => shapes.map((shape, i) => shape.role === role ? seenOf(shape, role === 'above' ? [] : covers.slice(i + 1)) : '').join('')
-  const water = waterIn(compiledOf(design).file, id), solids = shapes.filter(({ role }) => role === 'wall' || role === 'block')
+  const water = waterIn(compiledOf(design).file, world.id), solids = shapes.filter(({ role }) => role === 'wall' || role === 'block')
   const places = drawing.zones.map(({ id, outline }): Place => {
     const { position: [x, y, z], size } = world.zones[id]!, corners = cornersOf(outline)
     // The animal is in a zone while a point above its feet is, and on another floor it is not
@@ -89,7 +117,7 @@ function draw(design: Design, id: Id): DesignPlan {
   const rewarded = places.filter(({ isRewarded }) => isRewarded), { position, yaw } = world.spawns.start!
   const bounds = boundsIn(drawing)
   return {
-    world: id, bounds, floors: levelsOf(floors.map(floor => ({ top: floor.top, d: ringsOf(floor).map(ringOf).join('') }))),
+    world: world.id, bounds, floors: levelsOf(floors.map(floor => ({ top: floor.top, d: ringsOf(floor).map(ringOf).join('') }))),
     rewards: rewarded.map(({ d }) => d).join(''), ends: rewarded.map(({ edge }) => edge).join(''),
     scenery: of('cue') + drawing.panels.map(({ from, to }) => `M${from.map(cm).join(' ')}L${to.map(cm).join(' ')}`).join(''),
     blocks: of('block'), walls: of('wall'), above: of('above'),

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-// Where the task of an experiment of v1 is, and the settings that it offers, as its file calls them. A change counts at once. Below them stand all
-// other values of the task, only to be read.
+// Where the task of an experiment of v1 is, and the settings that it offers, as its file calls them. A change counts at once or, if the file says
+// so, from the next trial on. Below them stand all other values of the task, only to be read.
 import { computed } from 'vue'
 import { KEYS } from '../../console/keys.ts'
 import type { Scalar } from '../../experiment/types.ts'
@@ -12,6 +12,7 @@ import { useControl } from '../control.ts'
 import Module from '../parts/Module.vue'
 import PlaceWords from './PlaceWords.vue'
 import SettingRow from './SettingRow.vue'
+import { countsFrom, nextTrial, standing } from './settings.ts'
 import { heldInWords } from './task.ts'
 
 defineProps<{ isBeside: boolean }>()
@@ -29,7 +30,7 @@ const choices = (name: string, all: readonly number[], now: number) => all.map(v
 
 <template>
   <Module title="Task" ruled data-key="module settings">
-    <template v-if="settings.length" #aside><span v-if="!isBeside" class="clip">a change counts at once</span><Keys :keys="KEYS.settings" /></template>
+    <template v-if="settings.length" #aside><span v-if="!isBeside" class="clip" :class="{ waits: settings.some(({ waiting }) => waiting !== undefined) }">{{ countsFrom(settings, true) }}</span><Keys :keys="KEYS.settings" /></template>
     <div class="settings scroll">
       <p v-if="status.taskState" class="row"><span class="name">State</span><b v-whole class="clip">{{ status.taskState }}</b><span v-whole class="more clip">{{ heldInWords(status) }}</span></p>
       <p v-if="status.block" class="row"><span class="name">Block</span><b v-whole class="clip">{{ status.block }}</b><span class="more">{{ done }}{{ planned === undefined ? '' : ` of ${planned}` }} done</span></p>
@@ -37,7 +38,8 @@ const choices = (name: string, all: readonly number[], now: number) => all.map(v
         <SettingRow v-if="!one.values" :setting="one" />
         <p v-else class="row">
           <span v-whole class="name clip">{{ one.label }}</span>
-          <MenuButton :items="choices(one.name, one.values, one.value)" :label="one.label" words :disabled="isOff" class="value" :data-key="`field ${one.name}`">{{ one.value }} {{ one.unit }}<Icon name="caret-down" :size="10" /></MenuButton>
+          <MenuButton :items="choices(one.name, one.values, standing(one))" :label="one.label" words :disabled="isOff" class="value" :data-key="`field ${one.name}`">{{ standing(one) }} {{ one.unit }}<Icon name="caret-down" :size="10" /></MenuButton>
+          <span v-if="one.waiting !== undefined" class="later waits" data-passing><Icon name="hourglass" :size="14" />from trial {{ nextTrial(session!) }}, now {{ one.value }}</span>
         </p>
       </template>
       <p v-for="{ name, isPerTrial } in others" :key="name" class="row"><span v-whole class="name clip">{{ name }}</span><b v-whole class="clip">{{ words(status.variables![name]) }}</b><span class="more">{{ isPerTrial ? 'this trial' : '' }}</span></p>
@@ -53,6 +55,8 @@ const choices = (name: string, all: readonly number[], now: number) => all.map(v
 .name { color: var(--ink-3); }
 .row b { font: var(--regular) var(--text-figure)/20px var(--mono); color: var(--ink); }
 .more { font-size: var(--text-label); text-align: right; color: var(--ink-3); }
+.later { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-label); line-height: 18px; }
+.waits { color: var(--ink); }
 .value { justify-self: end; grid-column: 2 / -1; height: 24px; font: var(--regular) var(--text-figure)/20px var(--mono); }
 /* Beside the map: the words stand over their values */
 @container (max-width: 250px) {

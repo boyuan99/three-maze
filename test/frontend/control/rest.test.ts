@@ -16,19 +16,25 @@ function make(lay: (pc: RestRig['library']) => void = () => {}): void {
     lay(pc)
   })
 }
+/** Somebody wants to try something out, and names no animal: what else there is to say of a start is what these tests are about */
+const goWithout = () => rig.rest.animal.goWithout()
 async function open(lay?: Parameters<typeof make>[0]): Promise<void> {
   make(lay)
   await rig.open()
+  goWithout()
 }
 afterEach(() => rig.end())
 
 const A = `${OWN}a_experiment.py`, B = `${OWN}b_experiment.py`, C = `${OWN}c_experiment.py`
 const record = (experiment: string, more: object = {}) => ({
   sessionId: `${experiment} 1`, experiment: `${experiment}_experiment.py`, entry: `${OWN}${experiment}_experiment.py`, maze: 'S', startedAt: Date.now() - 86_400_000, endedAt: Date.now() - 86_000_000, sawEnd: true, endedBy: 'operator',
-  trials: 100, rewards: 100, hadValve: true, port: 'COM3', settings: [{ ...REWARD }, { ...END }], dataFile: 'D:\\VirmenData\\a.txt', ...more
+  trials: 100, rewards: 100, hadValve: true, port: 'COM3', settings: [{ ...REWARD }, { ...END }], dataFile: 'D:\\three-maze-data\\a.txt', ...more
 })
 const name = () => rig.rest.chosen.value?.name
-const start = (id: string, rehearsal = false) => rig.rest.startOf(id, rehearsal)!.open(() => true)
+function start(id: string, rehearsal = false): Promise<{ isOpen: boolean, why: string }> {
+  goWithout()
+  return rig.rest.startOf(id, rehearsal)!.open(() => true)
+}
 
 describe('what is chosen', () => {
   it('is what ran last as long as nobody has chosen something, and nothing before the files have been read', async () => {
@@ -38,7 +44,7 @@ describe('what is chosen', () => {
     expect(rig.rest.chosen.value).toBeNull() // and not that it is not on the list
     rig.view.chosen = { kind: 'experiment', id: '' }
     await rig.open()
-    expect([name(), rig.rest.counts.value, rig.rest.isEmpty.value]).toEqual(['b', { experiments: 3, sessions: 1, problems: 0 }, false])
+    expect([name(), rig.rest.counts.value, rig.rest.isEmpty.value]).toEqual(['b', { experiments: 4, sessions: 1, problems: 0 }, false])
     rig.view.chosen = { kind: 'experiment', id: A }
     expect(name()).toBe('a')
   })
@@ -59,10 +65,10 @@ describe('what is chosen', () => {
     expect([rig.rest.what.value, rig.rest.startOf(B, false)]).toEqual([null, null])
   })
 
-  it('has the name of its session if it had gone before, and the summary of that was opened', async () => {
+  it('has the name of its session if it had gone before this window came', async () => {
     await open((pc) => { pc.sessions = [record('gone')] })
-    rig.control.openPast(rig.store.records[0]!)
-    await rig.control.close()
+    rig.view.chosen = { kind: 'experiment', id: rig.store.records[0]!.entry }
+    await rig.settle()
     expect(rig.rest.chosen.value).toMatchObject({ name: 'gone', problem: expect.stringContaining('not on the list any more') })
   })
 
@@ -372,7 +378,7 @@ describe('the settings of a start', () => {
     await start(A)
     await rig.runs(A)
     await rig.ends()
-    rig.rest.atRest() // its summary has gone from the page
+    rig.rest.atRest() // it has gone from the page
     expect(settings()).toEqual([70, 70])
     rig.view.startWith[A] = { WATER_DURATION_MS: 40 }
     rig.rest.atRest() // nothing has run since
@@ -383,10 +389,10 @@ describe('the settings of a start', () => {
     expect(given().map(([id]) => id)).toEqual([A, A, A, A])
   })
 
-  it('are the same when a session is run again from its summary, unless somebody has edited the file since', async () => {
+  it('are the same when a session is run again after its end, unless somebody has edited the file since', async () => {
     await open()
     const start_ = vi.spyOn(rig.store, 'start'), asked = () => (start_.mock.lastCall![1] as { settings?: object }).settings
-    const run = async (what: () => Promise<unknown>) => { void what(); await rig.settle(); await rig.runs(A, { sessionId: `s${start_.mock.calls.length}` }); await rig.ends() }
+    const run = async (what: () => Promise<unknown>) => { goWithout(); void what(); await rig.settle(); await rig.runs(A, { sessionId: `s${start_.mock.calls.length}` }); await rig.ends() }
     rig.view.chosen = { kind: 'experiment', id: A }
     rig.view.startWith[A] = { WATER_DURATION_MS: 40 }
     await run(rig.control.run)
@@ -519,5 +525,136 @@ describe('what runs', () => {
     await vi.waitFor(() => expect(file).toHaveBeenCalled())
     await file.mock.results[0]!.value.then(() => onDisk.push(...structuredClone(rig.library.sessions.slice(0, 1))))
     expect(onDisk).toMatchObject([{ sessionId: 'third', sawEnd: true }])
+  })
+})
+
+describe('the animal of a session of v0.3', () => {
+  const M12 = { id: 'm12', sex: 'female', weight_g: 24.3 }
+  const says = () => rig.control.voice.value.text, message = () => rig.control.message.value
+  const { type } = { type: (name: string, text: string) => rig.rest.animal.type([rig.rest.animal.name, ...rig.rest.animal.others].find(field => field.name === name)!, text) }
+  /** What the main process was given of it, with each window that was to open */
+  const given = () => rig.library.asked.filter(([what]) => what === 'openScene').map(([, id, scene]) => [id, scene] as const), subjects = () => given().map(([, scene]) => (scene as { subject?: unknown }).subject)
+  async function openAndAsk(lay?: Parameters<typeof make>[0]): Promise<void> {
+    make(lay)
+    await rig.open()
+    rig.animals = [{ subject: M12, ranAt: Date.now() }]
+    await rig.rest.animal.read()
+    rig.view.chosen = { kind: 'experiment', id: A }
+    await rig.settle()
+  }
+  const run = async (rehearsal = false) => { void rig.control.run(rehearsal); await rig.settle() }
+  /** The backend has heard of the start, and nothing runs yet */
+  async function begins(sessionId: string, maze: string | null = 'S'): Promise<void> {
+    const { send } = rig.backend
+    rig.backend.send = () => {} // for it would tell that it runs
+    rig.backend.begin()
+    Object.assign(rig.backend, { send, events: [], status: { ...rig.backend.status!, sessionId, experiment: 'a_experiment.py', maze, state: 'starting', steps: [] } })
+    rig.backend.say()
+    await rig.settle()
+  }
+
+  it('is asked for before a session, and never before a rehearsal', async () => {
+    await openAndAsk()
+    expect(says()).toBe('Which animal?')
+    await run()
+    expect([message(), given()]).toEqual(['First say which animal it is, or that it is to run without one.', []])
+    type('id', 'm13')
+    type('weight_g', '24x')
+    await run()
+    expect([says(), message(), given()]).toEqual(['Check the animal', 'Weight: it is no number.', []])
+    rig.rest.animal.clear()
+    await run(true)
+    expect([subjects(), rig.control.session.value!.status.animal]).toEqual([[undefined], undefined])
+    // Nor does one get what somebody has typed for the next session, or use it up
+    await rig.runs(A, { rehearsal: true })
+    await rig.ends()
+    type('id', 'm13')
+    await rig.control.again()
+    await rig.settle()
+    await rig.runs(A, { rehearsal: true })
+    expect([subjects(), rig.rest.animal.typed.values.id]).toEqual([[undefined, undefined], 'm13'])
+  })
+
+  it('goes with the start as it stands there, stands on the page and in the record, and nothing of it is left for the next one', async () => {
+    await openAndAsk()
+    rig.rest.animal.choose(rig.rest.animal.known.value[0]!)
+    expect(says()).toBe('Ready')
+    await run()
+    expect(subjects()).toEqual([M12])
+    // Before the backend knows anything of it, too
+    expect([rig.control.session.value!.state, rig.control.session.value!.status.animal]).toEqual(['starting', 'm12'])
+    await rig.runs(A)
+    expect([rig.control.session.value!.status.animal, rig.rest.animal.typed.values]).toEqual(['m12', {}])
+    await rig.ends()
+    expect(rig.store.records[0]).toMatchObject({ animal: 'm12', entry: A })
+    await rig.control.again()
+    expect([rig.control.session.value, message(), given().length]).toEqual([null, 'First say which animal it is, or that it is to run without one.', 1])
+    expect(rig.rest.entry.value!.lastRun).toMatchObject({ animal: 'm12' })
+  })
+
+  it('stays as long as nothing has run with it: after a start that has failed, or that was given up', async () => {
+    await openAndAsk()
+    rig.rest.animal.choose(rig.rest.animal.known.value[0]!)
+    await run()
+    await begins('first', null)
+    rig.backend.say({ state: 'failed', error: "could not open port 'COM3'" })
+    await rig.settle()
+    expect([rig.control.session.value!.state, rig.control.session.value!.status.animal, rig.rest.animal.typed.values.id]).toEqual(['failed', 'm12', 'm12'])
+    rig.library.shown = null
+    await rig.control.again()
+    await rig.settle()
+    expect(subjects()).toEqual([M12, M12])
+    // Its window closes while it starts: the backend tells of an end, and there is no file
+    await begins('second')
+    await rig.control.cancel()
+    await rig.ends()
+    expect(rig.rest.animal.typed.values.id).toBe('m12')
+  })
+
+  it('is let go also if a window that hung has heard only of the end', async () => {
+    await openAndAsk()
+    rig.rest.animal.choose(rig.rest.animal.known.value[0]!)
+    await run()
+    await begins('short')
+    await rig.ends({ dataFile: 'D:\\three-maze-data\\a.txt' })
+    expect(rig.rest.animal.typed.values).toEqual({})
+    // And if nothing was heard for so long that the start counted as lost
+    rig.rest.animal.choose(rig.rest.animal.known.value[0]!)
+    await run()
+    await begins('lost for a while')
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(rig.control.store.state).toBe('lost')
+    await rig.ends({ dataFile: 'D:\\three-maze-data\\a.txt' })
+    expect(rig.rest.animal.typed.values).toEqual({})
+  })
+
+  it('is not asked for by an experiment that cannot run: that says why', async () => {
+    await openAndAsk()
+    rig.view.chosen = { kind: 'experiment', id: C }
+    await run()
+    expect([rig.control.session.value!.state, rig.control.session.value!.error]).toEqual(['failed', 'There is no maze Gone. Import it, or put it into the folder of the mazes.'])
+  })
+
+  it('is asked for also if somebody has mended the experiment a moment ago, and nobody knew it yet at the press', async () => {
+    await openAndAsk((pc) => { pc.experiments['a_experiment.py']!.problem = 'The file cannot be read' })
+    await run()
+    expect([rig.control.session.value!.error, given()]).toEqual(['The file cannot be read', []])
+    delete rig.library.experiments['a_experiment.py']!.problem
+    rig.library.experiments['a_experiment.py']!.version = 2
+    // The press on Try again is what gives the window the focus: it reads the files while the start is on its way
+    window.dispatchEvent(new Event('focus'))
+    await Promise.all([rig.control.again(), rig.settle()])
+    expect([rig.control.session.value!.error, given()]).toEqual(['First say which animal it is, or that it is to run without one.', []])
+    await rig.control.again()
+    expect([rig.control.session.value, says(), given()]).toEqual([null, 'Which animal?', []])
+  })
+
+  it('can be none, which the start does not hide', async () => {
+    await openAndAsk()
+    rig.rest.animal.goWithout()
+    await run()
+    await rig.runs(A)
+    await rig.ends()
+    expect([subjects(), rig.store.records[0]!.animal]).toEqual([[undefined], null])
   })
 })

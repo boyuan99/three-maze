@@ -3,7 +3,8 @@
 // Instruments and from the backend itself (backend/src/). Windows writes its share of them in its own language, so they
 // are told apart by the names and numbers of the errors and not by its words. A session of v1 has other reasons for not
 // starting: its rig runtime (threemaze/) and the main process say them in sentences, and what is to be mended stands in the
-// rig file and not in one of experiments/.
+// rig file and not in one of experiments/. The port of the ball, the output of the valve and the folder of the data are chosen
+// on the page of the experiment, whatever its files say (src/control/rest/PcChoice.vue).
 //
 //   failureOf(error, port, ports)   of a start that failed, or of a port that the serial monitor cannot open
 //   valveTrouble(reason)            of status.valve.reason: one sentence that says why there is no valve, or ''
@@ -28,11 +29,17 @@ export interface Failure {
   more: string
   /** It is mended in the experiment's file: then the page offers to show it */
   inFile: boolean
-  /** Of v1, what else helps than to try again: another rig file, the experiment in the scene designer, or to run although the frames keep no time */
-  help?: 'rig' | 'design' | 'clock'
+  /** What else helps than to try again: another port, output or folder, chosen on the page of the experiment; and of v1 another rig file, the
+   *  experiment in the scene designer, or to run although the frames keep no time */
+  help?: 'port' | 'output' | 'folder' | 'rig' | 'design' | 'clock'
 }
 type Rule = [test: RegExp | ((error: string) => boolean), say: (port: string, error: string, ports: readonly Port[] | null) => Partial<Failure> & { title: string, advice: string }]
 
+/** Where another port or another folder is chosen. What a line of the experiment's file opens by itself only this file can mend */
+function another(error: string, help: 'port' | 'folder'): { help: 'port' | 'folder' } | { inFile: true } {
+  return /^\w+ in [^:]+\.py, line \d+/.test(error) ? { inFile: true } : { help }
+}
+const where = (error: string, cell: 'Ball' | 'Data'): string => 'inFile' in another(error, 'port') ? 'change it in the experiment\u2019s file' : `choose it on the page of the experiment, beside ${cell}`
 const NO_START = 'It did not start', NO_REHEARSAL = 'It cannot be rehearsed'
 /** The calls of Windows on an open port. When one of them fails, its device has gone */
 const LOST_PORT = /\b(?:ClearCommError|ReadFile|WriteFile|GetOverlappedResult) failed/
@@ -52,9 +59,14 @@ const isOfData = (error: string, codes: RegExp): boolean => codes.test(error) &&
 /** The first one that fits says what it is */
 const RULES: Rule[] = [
   // ---- a session of v1 ----
-  [/^(?:Arm|Start)ing failed: .*(?:has no serial port|could not open port .*FileNotFoundError)/, (port, _, ports) => ({
+  [/^(?:Arm|Start)ing failed: .*(?:has no serial port|could not open port .*FileNotFoundError)/, (port, error, ports) => ({
     title: `${port} is not there`, part: 'port', value: 'not there', more: ports?.length ? `Windows has ${portsInWords(ports)}` : '',
-    advice: 'Is the cable of the ball in? With another number, change the port in the rig file.', help: 'rig'
+    advice: `Is the cable of the ball in? If it has another port now, ${where(error, 'Ball')}.`, help: 'port'
+  })],
+  // The link has no strokes in its words
+  [/^(?:Arm|Start)ing failed: .*the output \S+[ /]ao\d+ cannot be used/, (_, error) => ({
+    title: `${/the output (\S+[ /]ao\d+)/.exec(error)![1]!.replace(' ', '/')} cannot be used`, part: 'water', value: 'cannot be given', more: 'its card does not open the valve',
+    advice: 'Is the card connected? If it has another name here, choose the output beside Water on the page of the experiment.', help: 'output'
   })],
   [/^(?:Arm|Start)ing failed: .*(?:did not answer|has sent nothing)/, () => ({
     title: 'The ball does not answer', part: 'port', value: 'does not answer', more: 'its port is open', advice: 'Pull out its cable and put it in again, then try again.'
@@ -63,7 +75,7 @@ const RULES: Rule[] = [
     title: 'It is another ball', part: 'port', value: 'is another one', more: 'than the rig file says', advice: 'The line below says how it differs. Mend the rig file, or connect the right one.', help: 'rig'
   })],
   [/^Arming failed: the data root .* GB free, but/, () => ({
-    title: 'The disk is nearly full', part: 'data', value: 'nearly full', advice: 'A session begins only with room for an hour of its data. Make room, then try again.'
+    title: 'The disk is nearly full', part: 'data', value: 'nearly full', advice: 'A session begins only with room for an hour of its data. Make room, then try again.', help: 'folder'
   })],
   [/^The (?:frame clock|self-test of the frame clock)/, () => ({
     title: 'The frames keep no time', part: 'stimulus', value: 'keeps no time', more: 'its frame clock has failed',
@@ -105,9 +117,9 @@ const RULES: Rule[] = [
   [/could not open port .*PermissionError.* 5\)|another program holds the port/, port => ({
     title: `${port} is in use`, part: 'port', value: 'in use', more: 'by another program', advice: 'Another program has the port open. Close it there, then try again.'
   })],
-  [/could not open port .*FileNotFoundError/, (port, _, ports) => ({
-    title: `${port} is not there`, part: 'port', value: 'not there', more: ports ? `Windows has ${portsInWords(ports)}` : '', inFile: true,
-    advice: 'Is the Teensy\u2019s cable in? With another number, change PORT in the experiment\u2019s file.'
+  [/could not open port .*FileNotFoundError/, (port, error, ports) => ({
+    title: `${port} is not there`, part: 'port', value: 'not there', more: ports ? `Windows has ${portsInWords(ports)}` : '',
+    advice: `Is the Teensy\u2019s cable in? If it has another port now, ${where(error, 'Ball')}.`, ...another(error, 'port')
   })],
   [/could not open port|Cannot configure port|(?:^|: )Write timeout$/, port => ({
     title: `${port} does not answer`, part: 'port', value: 'does not answer', more: 'Windows has it, but it cannot be used',
@@ -115,22 +127,22 @@ const RULES: Rule[] = [
   })],
   // ---- the data file ----
   [isDiskFull, (_, error) => ({
-    title: 'The disk is full', part: 'data', value: 'the disk is full', more: placeIn(error), advice: 'Make room on the disk of the data, then try again.'
+    title: 'The disk is full', part: 'data', value: 'the disk is full', more: placeIn(error), advice: 'Make room on the disk of the data, then try again.', help: 'folder'
   })],
-  [/^(?:Arming failed: \[(?:Errno|WinError)|The data folder .* cannot be written)/, () => ({
-    title: 'No data can be written', part: 'data', value: 'cannot be written to', advice: 'Is the disk of the data there? The rig file says which folder it is (dataRoot).', help: 'rig'
+  [/^(?:Arming failed: \[(?:Errno|WinError)|The data folder .* cannot be written)/, (_, error) => ({
+    title: 'No data can be written', part: 'data', value: 'cannot be written to', advice: `Is the disk of the data there? For another folder, ${where(error, 'Data')}.`, help: 'folder'
   })],
   [error => isOfData(error, /\[(?:WinError (?:3|15|21|53|55|64|67)|Errno 2)\]/), (_, error) => ({
-    title: 'The data folder is not there', part: 'data', value: 'not there', more: placeIn(error), inFile: true,
-    advice: 'Is its disk there? For another folder, change DATA_DIR in the experiment\u2019s file.'
+    title: 'The data folder is not there', part: 'data', value: 'not there', more: placeIn(error), ...another(error, 'folder'),
+    advice: `Is its disk there? For another folder, ${where(error, 'Data')}.`
   })],
   [error => isOfData(error, /\[(?:WinError|Errno) (?!(?:5|13|19|30|32|183)\])-?\d+\]/), (_, error) => ({
-    title: 'No data can be written', part: 'data', value: 'cannot be used', more: placeIn(error), inFile: true,
+    title: 'No data can be written', part: 'data', value: 'cannot be used', more: placeIn(error), ...another(error, 'folder'),
     advice: 'Something is wrong with the folder of the data or its disk. The line below is what Windows says of it.'
   })],
   [error => isOfData(error, /\[(?:WinError (?:5|19|32|183)|Errno (?:13|30))\]/), (_, error) => ({
-    title: 'No data can be written', part: 'data', value: 'cannot be written to', more: placeIn(error), inFile: true,
-    advice: 'Windows lets nobody write there. For another folder, change DATA_DIR in the experiment\u2019s file.'
+    title: 'No data can be written', part: 'data', value: 'cannot be written to', more: placeIn(error), ...another(error, 'folder'),
+    advice: `Windows lets nobody write there. For another folder, ${where(error, 'Data')}.`
   })],
   // ---- a line of the experiment's file, which the backend names: whatever it says, it is none of the texts below ----
   [/^\w+ in [^:]+\.py, line \d+(?::|$)/, () => ({
@@ -200,7 +212,7 @@ export function valveTrouble(reason: string): string {
     return `The card ${/Device Specified: (\w+)/.exec(reason)?.[1] ?? ''} does not answer: is it plugged in and switched on?`.replace('  ', ' ')
   }
   if (/-(?:50103|200022|201105)\b/.test(reason)) return 'Another program has the card. Close it there, then start again.'
-  if (/-200170\b/.test(reason)) return 'The card has no such output: change DAQ_CHANNEL in the experiment\u2019s file.'
+  if (/-200170\b/.test(reason)) return 'The card has no such output: choose another one on the page of the experiment, beside Water.'
   if (/-200561\b/.test(reason)) return 'The card does not give so many volts: change WATER_VOLTAGE in the experiment\u2019s file.'
   if (/No module named/.test(reason)) return 'The Python package nidaqmx is not installed on this PC.'
   if (/find an installation of NI-DAQmx/.test(reason)) return 'NI-DAQmx is not installed on this PC.'

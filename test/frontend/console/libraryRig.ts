@@ -3,7 +3,7 @@
 // changes them as a person or another version would. What goes over the bridge is a copy, as in Electron.
 import { vi } from 'vitest'
 import type { Library, StoredFile } from '../../../src/console/entries.ts'
-import type { SessionRecord } from '../../../src/console/records.ts'
+import type { Added, SessionRecord } from '../../../src/console/records.ts'
 import { maze, sha256 } from './sampleMazes.ts'
 
 interface ExperimentFile { about?: string, maze?: string | null, isFalling?: boolean, version?: number, problem?: string, isUnreadable?: boolean }
@@ -21,10 +21,13 @@ export function libraryRig() {
     shipped: {} as Record<string, DesignFile>,
     disk: {} as Record<string, DesignFile>,
     added: [] as string[],
-    /** customScenes.json, controlFiles.json and sessions.json */
+    /** customScenes.json, controlFiles.json and the records of the sessions */
     scenes: {} as Record<string, any>,
     files: {} as Record<string, StoredFile>,
     sessions: [] as unknown[],
+    /** The sessions whose records were deleted, and how many files each had that were there */
+    discarded: [] as string[],
+    filesOfEach: 1,
     /** The images that are there, by their addresses */
     images: new Set<string>(),
     /** The files beside a file that is dropped, by its path; and what the dialog gives */
@@ -60,6 +63,7 @@ export function libraryRig() {
     return { experiments, mazes, designs }
   }
 
+  const kept = () => rig.sessions as Array<SessionRecord & { added?: Added }>
   const answers: Record<string, (...args: any[]) => unknown> = {
     getLibrary: library,
     getStoredScenes: () => rig.scenes,
@@ -70,8 +74,21 @@ export function libraryRig() {
     deleteControlFile: (id) => { delete rig.files[id] },
     getSessionRecords: () => rig.sessions,
     keepSessionRecord: (record: SessionRecord) => {
-      rig.sessions = [record, ...rig.sessions.filter(one => (one as SessionRecord).sessionId !== record.sessionId)]
+      if (rig.discarded.includes(record.sessionId)) return null
+      const added = kept().find(({ sessionId }) => sessionId === record.sessionId)?.added
+      rig.sessions = [{ ...record, ...added && { added } }, ...kept().filter(one => one.sessionId !== record.sessionId)]
+      return true
     },
+    addToSessionRecords: (ids: string[], what: Added) => {
+      rig.sessions = kept().map(one => ids.includes(one.sessionId) ? { ...one, added: { ...one.added, ...what } } : one)
+      return true
+    },
+    discardRehearsals: (ids: string[]) => ids.map((sessionId) => {
+      const { isRehearsal, dataFile } = kept().find(one => one.sessionId === sessionId) ?? {}, isGone = isRehearsal === true
+      if (isGone) rig.discarded.push(sessionId)
+      rig.sessions = kept().filter(one => !rig.discarded.includes(one.sessionId))
+      return { sessionId, isGone, files: isGone && dataFile ? rig.filesOfEach : 0, why: isGone ? '' : 'Only a rehearsal can be deleted' }
+    }),
     getStoreProblems: () => rig.damages,
     openScene: () => ({ isOpen: true, why: '' }),
     shownScene: () => rig.shown,
@@ -86,7 +103,7 @@ export function libraryRig() {
     },
     selectMazeFile: () => rig.dialog
   }
-  const CHANGES = /^(store|delete|keep)/
+  const CHANGES = /^(store|delete)/
   const bridge = Object.fromEntries(Object.entries(answers).map(([name, answer]) => [name, async (...args: unknown[]) => {
     rig.asked.push([name, ...structuredClone(args)])
     if (rig.fails.has(name)) throw new Error(`Error invoking remote method '${name}': Error: EBUSY: resource busy or locked`)

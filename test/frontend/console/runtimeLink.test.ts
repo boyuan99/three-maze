@@ -154,6 +154,30 @@ describe('a session of v1', () => {
     expect(status()).toMatchObject({ reward: { ms: 120 }, settings: [{ name: 'rewardMs', unit: '', value: 120 }] })
   })
 
+  it('has what waits for the next trial beside what holds, and says of the step from which trial on it counts', async () => {
+    const setting = { label: 'Trial ends at', unit: 'cm', min: 20, max: 90, applies: 'nextTrial' }
+    const { status, news } = await watching({ design: async () => JSON.stringify({ worlds: { a: {} }, task: {
+      variables: { endCm: { initial: 70, setting }, ms: { initial: 70, setting: { label: 'Reward', min: 20, max: 300 } } }, stateMachine: { states: { run: { entry: [{ trial: 'start' }] } } }
+    } }) })
+    runtime.begin()
+    runtime.trialStart(3, { variables: { endCm: 70, ms: 70 } })
+    await pass(200)
+    expect(status().settings).toMatchObject([{ name: 'endCm', value: 70, applies: 'nextTrial' }, { name: 'ms', value: 70 }])
+    expect(status().settings.some(one => 'waiting' in one)).toBe(false)
+    news.events.length = 0
+    runtime.numbers.task = { ...runtime.numbers.task!, waits: { endCm: 50 } }
+    for (const set of [{ endCm: 50 }, { ms: 90 }] as Array<Record<string, number>>) runtime.tell({ request: { client: 'monitor-9', id: 'x', action: { set }, outcome: 'done' } } as Parameters<typeof runtime.tell>[0])
+    await pass(100)
+    expect(status().settings[0]).toMatchObject({ value: 70, waiting: 50 })
+    expect(news.events).toMatchObject([{ action: 'set', name: 'endCm', value: 50, result: { fromTrial: 4 } }, { action: 'set', name: 'ms', value: 90, result: {} }])
+    runtime.trialEnd('hit', 1000)
+    runtime.numbers.task = { ...runtime.numbers.task!, waits: undefined }
+    runtime.trialStart(4, { variables: { endCm: 50, ms: 90 } })
+    await pass(100)
+    expect(status().settings).toMatchObject([{ value: 50 }, { value: 90 }])
+    expect(status().settings[0]).not.toHaveProperty('waiting')
+  })
+
   it('says of an experiment without a task that nobody counts its trials, and offers nothing to set', async () => {
     const { status } = await watching({ design: async () => '{"worlds": {"a": {}}}' })
     runtime.begin()
@@ -1127,9 +1151,82 @@ it('tells of a flush of the line, of licks and of a valve that closed after all'
 it('has the rest of the interface of the link of v0.3, which v1 has no use for', async () => {
   const { link } = await watching()
   expect(await link.describe('hallway04_experiment.py')).toEqual({ description: null, words: 'A session is running, and it comes first. Ask again when it is over' })
-  expect(await link.walk(true)).toMatchObject({ outcome: 'refused' })
-  link.drive({ forward: 1 })
-  expect(runtime.received).toHaveLength(1)
+})
+
+describe('a rehearsal', () => {
+  async function rehearsing() {
+    const watched = await watching()
+    Object.assign(runtime, { rehearsal: true, simulated: ['motion', 'reward'] })
+    runtime.begin()
+    await pass(100)
+    return watched
+  }
+
+  it('is told with the fields of one of v0.3: who moves the animal, and not that its devices are simulated', async () => {
+    const { link, status, kinds } = await rehearsing()
+    expect(status()).toMatchObject({ isV1: true, rehearsal: true, driver: null, state: 'running' })
+    expect(status()).not.toHaveProperty('simulated')
+    expect(await after(link.walk(true))).toEqual({ outcome: 'done', words: '' })
+    expect(status().driver).toBe('walker')
+    link.drive({ forward: 0.6, turn: -1 })
+    await pass(100)
+    expect([status().driver, runtime.drives]).toEqual(['keys', [{ forward: 0.6, left: 0, turn: -1 }]])
+    await after(link.walk(false))
+    // Neither is a step, and the events have none of it: they are for what happens to the animal
+    expect([status().driver, kinds()]).toEqual([null, ['start']])
+  })
+
+  it('has a walker that says why it cannot get on: beside the events as long as it tries, and as a warning once it has given up', async () => {
+    const { news } = await rehearsing()
+    const trouble = (what: string, gave_up: boolean, zone?: string) => runtime.happens('walker', { trouble: what, gave_up, ...(zone && { zone }) })
+    trouble('stuck', false, 'reward')
+    trouble('no_way', false, 'goalLeft')
+    trouble('fell', false)
+    trouble('no_way', true)
+    trouble('nothing_to_do', true)
+    trouble('silent', true)
+    await pass(100)
+    expect(news.events.slice(1).map(({ kind, text, title }) => [kind, text, title])).toEqual([
+      ['walker', 'The walker is stuck on its way to reward', undefined], ['walker', 'The walker finds no way to goalLeft', undefined], ['walker', 'The walker fell off the floor', undefined],
+      ['warning', 'The walker finds no way there', 'The walker has given up'], ['warning', 'The walker has nothing to do: the task waits for nothing that an animal could do', 'The walker has given up'],
+      ['warning', 'The walker does not answer any more', 'The walker has stopped']
+    ])
+    // Put back to the start, it would stand there, too
+    expect(news.events.slice(-2).map(({ todo }) => todo)).toEqual(['Move the animal with the arrow keys, or put it back to the start', 'Move the animal with the arrow keys, or rehearse again'])
+  })
+
+  it('whose data are elsewhere says where: the link carries no path', async () => {
+    const folder = 'C:\\three-maze\\data\\rehearsals\\ses-1', { news } = await watching({ folder })
+    runtime.rehearsal = true
+    runtime.begin()
+    runtime.tell({ warning: { code: 'data_elsewhere', message: 'This computer has no place for D: data rehearsals, so no session could start on it. The data of this rehearsal go to C: three-maze data rehearsals' } })
+    await pass(100)
+    expect(news.events.at(-1)).toMatchObject({ kind: 'warning', title: 'The data go elsewhere', text: expect.stringMatching(/Those of this rehearsal go to C:\\three-maze\\data\\rehearsals$/) })
+  })
+
+  it('that its runtime leaves with it open has left no valve open', async () => {
+    const { link, status } = await rehearsing()
+    runtime.breakOff({ stop: true })
+    link.leave()
+    await pass(3000)
+    expect([status().state, status().valve.mayBeOpen]).toEqual(['failed', undefined])
+  })
+
+  it('walk() says what became of it: refused in a session, unknown without an answer, and without a link not sent', async () => {
+    const { link } = await watching()
+    runtime.begin()
+    await pass(100)
+    expect(await after(link.walk(true))).toEqual({ outcome: 'refused', words: 'No rehearsal is running, and in a session only the animal rolls the ball' })
+    runtime.hang()
+    const late = link.walk(true)
+    await pass(6000)
+    expect((await late).outcome).toBe('unknown')
+    const lost = link.walk(true)
+    runtime.breakOff({ stop: true })
+    expect((await after(lost)).outcome).toBe('unknown')
+    link.drive({ forward: 1 }) // nothing hears it
+    expect(await link.walk(true)).toMatchObject({ outcome: 'refused' })
+  })
 })
 
 it('disconnect() leaves the session, of which there is no news then', async () => {

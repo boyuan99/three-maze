@@ -1,7 +1,7 @@
 // The frame of the window: its keys, its buttons, the end of a session, and the alarms. Each part has a name and works a page of its own;
 // what it gets are the helpers of electronHands.cjs.
 const BARE = { types: false }, CTRL = ['control'], SHIFTED = ['control', 'shift']
-const STATE = '.voice__state', WHY = '.voice__why', RUNS = 'Running'
+const STATE = '.voice__state', WHY = '.voice__why', RUNS = 'Running', ENDED = '[data-key="ended"]'
 const byHand = ({ state }) => state('session.status.manualRewards')
 const kinds = ({ state }) => state('session.events.filter(({ kind }) => ["operator", "note", "mark"].includes(kind)).length')
 
@@ -9,9 +9,11 @@ export default {
   async 'run, by mouse, pressed twice' (it) {
     const { open, press, text, check, focused, wait, run, count, state } = it
     await open('')
-    check('ready', await text(STATE), 'Ready')
+    check('it asks for the one thing that it cannot know', await text(STATE), 'Which animal?')
     check('the button names the screen', await text('[data-key="run"]'), /^Run on screen 2/)
     check('the page has given it no keyboard', await focused(), 'BODY')
+    await press('[data-key="animal none"]')
+    check('ready', await text(STATE), 'Ready')
     await press('[data-key="run"]', { times: 2 })
     check('a double press starts, it does not cancel', await text(STATE), 'Starting')
     check('and it starts once', await state('world.count("openScene")'), 1)
@@ -25,6 +27,7 @@ export default {
   async 'a start that is cancelled' (it) {
     const { open, press, text, check, key, wait, state, run } = it
     await open('')
+    await press('[data-key="animal none"]')
     await press('[data-key="run"]')
     await wait(700)
     await key('Escape', [], BARE)
@@ -46,6 +49,7 @@ export default {
     const { open, press, text, check, wait, state } = it
     await open('failed')
     check('why', await text(STATE), 'COM3 is in use')
+    check('what was said of the animal is still there', await it.value('[data-key="animal id"] input'), 'M0417')
     await press('[data-key="run"]')
     await wait(3000)
     check('Try again starts it, once the window with the error has gone', [await text(STATE), await state('world.count("openScene")')].join(), `${RUNS},1`)
@@ -58,6 +62,7 @@ export default {
     await press('[data-key="run"]')
     await wait(100)
     check('a window that does not open is a start that failed', await text(STATE), 'It did not start')
+    check('and the next one is with the same animal', await it.value('[data-key="animal id"] input'), 'M0417')
   },
   async 'steps by key' (it) {
     const { open, key, text, check, wait, state } = it
@@ -183,7 +188,7 @@ export default {
     check('the question knows of it', await text(WHY), /The note is kept, too\./)
     await press('[data-key="end"]')
     await wait(1700)
-    check('and it is the last entry', await state('session.events.find(({ kind }) => kind === "note").text'), 'Licks')
+    check('and it is the last entry', await state('control.last.value.events.find(({ kind }) => kind === "note").text'), 'Licks')
     await open('running')
     await key('n', [], BARE)
     await press('[data-key="water"]')
@@ -220,28 +225,28 @@ export default {
     check('Ctrl Shift E ends it', await text(STATE), 'Ending')
     check('without a button to press again', await it.count('.voice__act button'), 0)
     await wait(1700)
-    check('ended', [await text(STATE), await run('document.title'), await state('world.shown')].join(), 'Ended,Ended - three-maze,')
+    check('ended: the page is at rest, and a line tells of it', [await text(STATE), await text(ENDED), await run('document.title'), await state('world.shown')].join('|'), /^Which animal\?\|hallway04, M0417, ended \d\d:\d\d: \d+ trials, \d+ rewards ?Open the results\|Ended - three-maze\|$/)
     check('the keyboard is on the name', await focused(), 'name')
     await key('Enter', [], BARE)
     await key('Space', [], BARE)
-    check('Enter does not start the next one', await text(STATE), 'Ended')
+    check('Enter does not start the next one', await state('world.count("openScene")'), 0)
   },
   async 'the keyboard is on the name of the page' (it) {
-    const { open, key, press, text, check, focused, wait, run } = it
-    for (const [name, state, words] of [['a session that ended well', 'running', /^Ended$/], ['one with something to say', 'no-valve', /^Ended, no water given$/], ['a rehearsal', 'rehearsal', /^Rehearsal ended$/]]) {
+    const { open, key, press, text, has, check, focused, wait, run } = it
+    for (const [name, state, words] of [['a session that ended well', 'running', /^hallway04, M0417, ended /], ['one with something to say', 'no-valve', /^Ended, no water given /], ['a rehearsal', 'rehearsal', /^The rehearsal of l_corridor ended .* nothing counts as data\./]]) {
       await open(state)
       await key('e', CTRL)
       await wait(500)
       await key('e', SHIFTED)
       await wait(1700)
-      check(name, [words.test(await text(STATE)), await focused()].join(), 'true,name')
-      await press('[data-key="close-session"]')
-      check(`${name}, closed`, [await text(STATE), await focused()].join(), 'Ready,name')
+      check(name, [words.test(await text(ENDED)), await focused()].join(), 'true,name')
+      await press('[data-key="close-ended"]')
+      check(`${name}, closed`, [await has(ENDED), await text(STATE), await focused()].join(), 'false,Which animal?,name')
     }
     await open('running')
     await run('hands.world.closeStimulus()')
     await wait(300)
-    check('one that ended by itself', [await text(STATE), await focused()].join(), /^Ended by itself at .*,name$/)
+    check('one that ended by itself', [await text(`${ENDED} ${STATE}`), await focused()].join(), /^Ended by itself at .*,name$/)
     await open('failed')
     await press('[data-key="close-session"]')
     check('a start that failed, closed', [await text(STATE), await focused()].join(), 'Ready,name')
@@ -250,6 +255,7 @@ export default {
     const { open, press, key, at, wait, check, state, text, move } = it
     for (const [name, gap] of [['the moment it appears', 0], ['two seconds later', 2000]]) {
       await open('')
+      await press('[data-key="animal none"]')
       await press('[data-key="run"]')
       await wait(3000)
       await press('[data-key="ask-end"]')
@@ -259,14 +265,16 @@ export default {
       await it.run('(async () => { while (!document.querySelector("[data-main]")) await new Promise(resolve => setTimeout(resolve, 4)) })()')
       await wait(gap)
       await press(place)
-      check(name, await state('session.state'), 'ended')
+      check(name, await state('[control.last.value.state, world.count("openScene")].join()'), 'ended,1')
     }
-    check('it says why', await text('.tip'), /^This place has just been pressed/)
+    await press('[data-key="animal none"]')
+    await wait(500)
     await move(300, 700)
     await press('[data-main]')
-    check('a pointer that has left it once can press it', await text(STATE), 'Starting')
+    check('then the next one starts', await text(STATE), 'Starting')
     const cancel = await at('[data-key="cancel"]')
     await open('')
+    await press('[data-key="animal none"]')
     await press(cancel, { times: 2, gap: 900 })
     check('Cancel, which comes in the place of Run', await text(STATE), 'Starting')
     await open('running')
@@ -358,8 +366,8 @@ export default {
     await wait(500)
     await press('[data-key="end"]')
     await wait(1700)
-    check('and after the end, where nothing else is offered', [await text(STATE), await text('.voice__act')].join(), 'The valve may be open,Close I have shut off the water')
-    await press('[data-key="close-session"]')
+    check('and after the end, where nothing else is offered', [await text(STATE), await text('.voice__act'), await text(ENDED)].join(), /^The valve may be open,I have shut off the water,hallway04, M0417, ended /)
+    await press('[data-key="close-ended"]')
     check('and at rest', [await text(STATE), await run('document.title')].join(), 'The valve may be open,The valve may be open - three-maze')
     await key('Enter', CTRL, BARE)
     check('no session begins', await state('world.count("openScene")'), 0)
@@ -386,7 +394,7 @@ export default {
     await open('')
     check('loaded again, of a backend that knows nothing of it', await text(STATE), 'The valve may be open')
     await press('[data-key="water-shut"]')
-    check('until somebody has shut off the water', await text(STATE), 'Ready')
+    check('until somebody has shut off the water', await text(STATE), 'Which animal?')
     check('which is not forgotten either', await state('view.waterShutAt !== null'), true)
     await it.run('localStorage.clear()')
   },
@@ -409,7 +417,7 @@ export default {
     await open('running')
     await state('(world.closeStimulus(), 0)')
     await it.wait(200)
-    check('one that ends by itself asks for somebody, too', [await text(STATE), await state('world.isFlashing')].join(), /^Ended by itself at \d\d:\d\d,true$/)
+    check('one that ends by itself asks for somebody, too', [await text(`${ENDED} ${STATE}`), await state('world.isFlashing')].join(), /^Ended by itself at \d\d:\d\d,true$/)
   },
   async 'a window without the keyboard' (it) {
     const { window, open, run, text, has, check, wait } = it, { debugger: page } = window.webContents
@@ -443,13 +451,17 @@ export default {
     await key('n', [], BARE)
     check('N leads to the note', [await state('view.page'), await it.focused()].join(), 'experiments,note')
     await key('Escape', [], BARE)
-    await press('[data-key="tab experiments"]')
+    check('no list stands on a level with the session', await run('document.querySelectorAll("[role=tab]").length'), 0)
+    await press('[data-key="what-comes-next"]')
+    check('but the experiments can take the place of its modules', [await text('.tab.is-on'), await has('[data-key="module map"]')].join(), /^All experiments ?8,false$/)
+    await press('[data-key="back-to-session"]')
+    check('and go again', [await text('.tab.is-on'), await has('[data-key="module map"]')].join(), 'This session,true')
+    await press('[data-key="what-comes-next"]')
     await key('1', CTRL, BARE)
-    check('Ctrl 1 once more leads back to the session', await text('.tab.is-on'), 'This session')
-    await state('view.lower = "trials"')
+    check('Ctrl 1 once more leads back to the session, too', await text('.tab.is-on'), 'This session')
+    await state('view.lower = "sessions"')
     await it.wait(60)
-    check('a list that is not there now gives its place to the first one', await text('.tab.is-on'), 'This session')
-    check('one tab is the stop of the Tab key', await run('[...document.querySelectorAll(".tab")].filter(tab => tab.tabIndex === 0).length'), 1)
+    check('a list that is not there now gives its place to the session', await text('.tab.is-on'), 'This session')
     check('nobody is asked', await has('[data-key="keep"]'), false)
   },
   async 'keys that lead to a field' (it) {
@@ -479,7 +491,7 @@ export default {
     await run('document.querySelector(".page").append(Object.assign(document.createElement("button"), { textContent: "Another" }))')
     await run('document.querySelector(".page > button").dataset.main = ""')
     await key('Enter', CTRL, BARE)
-    check('a key that two buttons show presses neither', await text(STATE), 'Ready')
+    check('a key that two buttons show presses neither', [await text(STATE), await run('document.querySelector(".message")')].join(), 'Which animal?,')
   },
   async 'a file that is dropped beside its place' ({ open, run, check }) {
     await open('running')
@@ -488,7 +500,7 @@ export default {
     }
   },
   async 'what runs next' (it) {
-    const { open, press, move, key, text, check, wait, run, state } = it
+    const { open, press, move, key, text, focused, check, wait, run, state } = it
     const end = async () => {
       await key('e', CTRL)
       await wait(500)
@@ -500,22 +512,26 @@ export default {
     await wait(60)
     check('stands in the line of the one that runs', await text('[data-key="fact next"]'), 'next hallway01')
     await end()
-    check('it is the button with the key', await text('[data-main]'), /^Run hallway01/)
+    check('it is what the page is ready for then', [await text('h1.name'), await text('[data-main]')].join(), /^hallway01,Run on screen 2/)
     await move(300, 700)
     await press('[data-key="run-again"]')
-    check('the other one runs again what is on the page', await state('session.status.experiment'), 'hallway04_experiment.py')
+    check('the one that has ended can be run again: that asks for its animal', [await text(STATE), await text('h1.name'), await focused()].join(), 'Which animal?,hallway04,INPUT')
+    await press('[data-key="animal none"]')
+    await wait(500)
+    await press('[data-key="run"]')
+    check('which runs again', await state('session.status.experiment'), 'hallway04_experiment.py')
     await open('rehearsal')
     await end()
     await key('Enter', CTRL, BARE)
     check('after a rehearsal the key rehearses again: it opens no valve by habit', await state('session.state + session.status.rehearsal'), 'startingtrue')
     await wait(2900)
     check('and the walker moves the animal', await state('session.status.driver'), 'walker')
-    // The summary of an earlier session lies there: not what was started last
-    await open('ended')
-    await run('hands.control.openPast(hands.world.records.find(({ sessionId }) => sessionId.startsWith("hallway02")))')
-    await wait(600)
+    await open('rehearsal')
+    await end()
+    await press('[data-key="animal is M0417"]')
+    await wait(500)
     await key('Enter', CTRL, BARE)
-    check('and Run again is of the summary that stands there', await state('session.status.experiment'), 'hallway02_experiment.py')
+    check('until somebody has said which animal is next: then it runs', await state('[session.state, !!session.status.rehearsal].join()'), 'starting,false')
   },
   async 'a page that cannot be drawn' (it) {
     const { open, run, text, check, press, has, wait, forgive, state } = it
@@ -540,7 +556,7 @@ export default {
     check('nor does half a page stand there', [await text(STATE), await has('.cell'), await has('[data-key="ask-end"]')].join(), 'This page cannot be drawn,false,true')
     await state('(world.closeStimulus(), 0)')
     await wait(200)
-    check('with the next thing that happens it is tried again', await text(STATE), /^Ended by itself/)
+    check('with the next thing that happens it is tried again', await text(`${ENDED} ${STATE}`), /^Ended by itself/)
     forgive(/cannot be understood|Nothing to draw/)
   },
   async 'a press of which nothing comes' (it) {

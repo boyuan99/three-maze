@@ -13,18 +13,19 @@ import { vTip } from '../../ui/tip.ts'
 import { useControl } from '../control.ts'
 import TabTools from '../parts/TabTools.vue'
 import ExperimentRow from './ExperimentRow.vue'
-import { animalOf, arrange, beginsDown, linesOf } from './list.ts'
+import { animalOf, arrange, beginsDown, linesOf, VALVE_LINE } from './list.ts'
 import type { By, Group, Line } from './list.ts'
 import ListNews from './ListNews.vue'
 import { EXAMPLES } from './rest.ts'
+import RigChoice from './RigChoice.vue'
 import Rows from './Rows.vue'
 import { useShelf } from './shelf.ts'
 
 const control = useControl(), { view, rest, now, isOn, entry: running, next } = control, { chosen, what } = rest
 const library = useLibraryStore(), { itemsFor, addItems } = useShelf()
 
-const lines = computed(() => linesOf(library.entries, library.mazes, EXAMPLES, rest.whyNot)), shown = computed(() => arrange(lines.value, view))
-/** Only sessions of v1 know which animal it was. Where there is little room their column stands in the place of the rehearsals */
+const lines = computed(() => [VALVE_LINE, ...linesOf(library.entries, library.mazes, EXAMPLES, rest.whyNot)]), shown = computed(() => arrange(lines.value, view))
+/** Nobody has said it of any before the first one. Where there is little room their column stands in the place of the rehearsals */
 const hasAnimals = computed(() => lines.value.some(animalOf))
 /** The dates change with the day, and not every second */
 const today = computed(() => new Date(now.value).setHours(0, 0, 0, 0))
@@ -79,16 +80,19 @@ watch(() => [chosen.value && keyOf(chosen.value), shown.value.visible.some(isCho
 
 // ---- the menu at a line ----
 const menuAt = ref<{ x: number, y: number } | null>(null)
-async function openMenu({ clientX: x, clientY: y }: MouseEvent, line: Line): Promise<void> {
+async function openMenu({ clientX: x, clientY: y, currentTarget }: MouseEvent, line: Line): Promise<void> {
+  const place = () => (currentTarget as HTMLElement).getBoundingClientRect().top, before = place()
   menuAt.value = null
   choose(line)
   await nextTick()
-  if (line.kind !== 'example') menuAt.value = { x, y }
+  // The line stays under the pointer (Rows.vue), but where the list cannot scroll as far
+  if (line.kind !== 'example' && line.kind !== 'tool') menuAt.value = { x, y: y + place() - before }
 }
 </script>
 
 <template>
   <TabTools>
+    <RigChoice of-list />
     <MenuButton :items="addItems()" label="Add" words data-key="add-menu"><Icon name="plus" :size="12" />Add<Icon name="caret-down" :size="10" /></MenuButton>
     <FindField v-model="view.query" label="Find" data-key="find" :found="shown.visible.length" @go="goOn" />
   </TabTools>
@@ -123,8 +127,8 @@ async function openMenu({ clientX: x, clientY: y }: MouseEvent, line: Line): Pro
 
 <style scoped>
 /* The name has the room to be told from its neighbours */
-:deep(.row.is-experiment) { grid-template-columns: 48px minmax(240px, 1.1fr) minmax(100px, 0.6fr) minmax(0, 1.9fr) 92px 112px 44px; }
-.has-animals :deep(.row.is-experiment) { grid-template-columns: 48px minmax(240px, 1.1fr) minmax(100px, 0.6fr) minmax(0, 1.9fr) 92px 112px 84px 44px; }
+:deep(.row.is-experiment) { grid-template-columns: 48px minmax(240px, 1.1fr) minmax(100px, 0.6fr) minmax(0, 1.9fr) 96px 112px 44px; }
+.has-animals :deep(.row.is-experiment) { grid-template-columns: 48px minmax(240px, 1.1fr) minmax(100px, 0.6fr) minmax(0, 1.9fr) 96px 112px 84px 44px; }
 @media (max-width: 1200px) {
   .has-animals :deep(.row.is-experiment) { grid-template-columns: 48px minmax(220px, 1.1fr) minmax(90px, 0.6fr) minmax(0, 1.9fr) 112px 84px 44px; }
   .has-animals :deep(.rehearsed) { display: none; }

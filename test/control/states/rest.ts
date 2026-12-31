@@ -1,5 +1,7 @@
 // The page of the experiments while no session is on it.
 import type { V0SceneConfig } from '../../../src/compat/v0/config.ts'
+import type { Added } from '../../../src/console/records.ts'
+import type { OwnOfPc } from '../../../src/electron.d.ts'
 import type { Hands, State } from '../state.ts'
 import { clock } from '../standIn/clock.ts'
 import { longNames, many, sparse } from '../standIn/experiments.ts'
@@ -8,7 +10,7 @@ import { manyRecords, settingsOf, underLongNames } from '../standIn/records.ts'
 import type { SessionRecord } from '../standIn/records.ts'
 import { LOOKS, SCREENS } from '../standIn/rig.ts'
 import type { World } from '../standIn/world.ts'
-import { at, choose, END, ended, LONG, REST, REWARD } from './play.ts'
+import { at, choose, END, ended, fromStart, LONG, LOOK, REST, REWARD } from './play.ts'
 import { openPort } from './serial.ts'
 
 /** The experiment that is chosen when nobody has chosen one, with something else about it */
@@ -39,10 +41,45 @@ async function drop({ settle }: Hands, ...files: Array<[name: string, text: stri
   window.dispatchEvent(new DragEvent('drop', { dataTransfer, bubbles: true, cancelable: true }))
   for (let i = 0; i < 20; i++) await settle()
 }
+/** What is chosen for this PC in the place of what the files say */
+const OWN = { ballPort: 'COM4', waterOutput: 'Dev2/ao1', dataFolder: 'E:\\mice' }
+/** Somebody types it into the cell, and presses Enter */
+export async function typeOwn({ press, settle }: Hands, what: OwnOfPc, another: string, text: string): Promise<void> {
+  await press(`own ${what}`)
+  await press(`menu ${another}`)
+  await settle()
+  const input = document.querySelector<HTMLInputElement>(`input[data-key="own ${what}"]`)!
+  input.value = text
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  for (let i = 0; i < 4; i++) await settle()
+}
 const lastOne = (more: Partial<SessionRecord>): State['world'] => (w) => { w.records = w.records.map((one, i) => i ? one : { ...one, ...more }) }
 
-export const REST_STATES: Record<string, State> = {
-  'idle': { group: 'At rest', words: 'Nothing running: the last experiment is up again' },
+/** What somebody has said of what ran here: notes, a name that was wrong, and three that are put away */
+function written(w: World): void {
+  const added: Record<number, Added> = {
+    0: { note: 'Spout moved 1 mm closer' }, 1: { animal: 'M0417' }, 4: { note: 'Did not want to run after trial 60. Weighed again at the end: 23.1 g, and the spout was dry on the left side' }, 2: { note: 'Tried the new sky' }, 6: { isArchived: true }, 9: { isArchived: true, note: 'Without the box' }, 11: { isArchived: true }
+  }
+  w.records = w.records.map((one, i) => ({ ...one, ...i % 3 === 1 && { animal: i === 1 ? 'M0471' : 'M0409' }, ...added[i] && { added: added[i] } }))
+}
+function choose3({ rest: { sessions: { state, shown } } }: Hands['control']): void { state.chosen = new Set(shown.value.slice(1, 4).map(({ sessionId }) => sessionId)) }
+/** All rehearsals are chosen, and somebody has pressed Delete, and then on the answer */
+async function discard({ control, settle, press, world }: Hands, isSure: boolean): Promise<void> {
+  const { rest: { sessions } } = control
+  control.openList('sessions')
+  await settle()
+  sessions.state.asked = sessions.shown.value.filter(({ isRehearsal }) => isRehearsal).slice(0, isSure ? 3 : 1).map(({ sessionId }) => sessionId)
+  await settle()
+  if (!isSure) return
+  void sessions.discard()
+  for (let i = 0; i < 20 && !sessions.state.news; i++) { clock.advanceTo(clock.now() + 20); await settle() }
+}
+
+const AT_REST: Record<string, State> = {
+  'idle': { group: 'At rest', words: 'Nothing running: the last experiment is up again, and the page asks which animal is next' },
+  'ready': { group: 'At rest', words: 'Somebody has said which animal is next: everything is ready' },
+  'animal-none': { group: 'At rest', words: 'Without an animal, to try something out', then: ({ press }) => press('animal none') },
   'two-screens': { group: 'At rest', words: 'Two different screens', world: (w) => { w.screens = SCREENS.different } },
   'two-alike': { group: 'At rest', words: 'Two screens of one name: they are told apart by where they stand', then: ({ hover }) => hover('screen 1') },
   'one-screen': { group: 'At rest', words: 'Only one screen: the stimulus will cover this window', world: (w) => { w.screens = SCREENS.one } },
@@ -51,15 +88,23 @@ export const REST_STATES: Record<string, State> = {
   'rest-from-above': { group: 'At rest', words: 'The maze from above, with its lengths', then: (hands) => { at(hands).picture = 'above' } },
   'port-missing': { group: 'At rest', words: 'A look at the rig says that the port is not there: it is not called Ready', world: (w) => { w.rig = LOOKS.moved } },
   'disk-missing': { group: 'At rest', words: 'The data cannot be written', world: (w) => { w.rig = { ...LOOKS.good, canWrite: false } } },
+  'disk-missing-chosen': { group: 'At rest', words: 'Another folder is chosen for this PC: the data can be written', world: (w) => { w.rig = { ...LOOKS.good, canWrite: false }; w.choice.dataFolder = 'E:\\mice' } },
+  'port-menu': { group: 'At rest', words: 'Another port is chosen: those that Windows has', world: (w) => { w.rig = LOOKS.moved }, then: after(({ press }) => press('own ballPort')) },
+  'port-typed': { group: 'At rest', words: 'A port that is not in the list of Windows is typed, and is none', world: (w) => { w.rig = LOOKS.moved }, then: after(hands => typeOwn(hands, 'ballPort', 'Another port', 'COM 12')) },
+  'own-chosen': { group: 'At rest', words: 'Port, output and folder are chosen for this PC, and marked: the file has others', world: (w) => { Object.assign(w.choice, OWN); w.rig = LOOKS.moved } },
+  'own-menu': { group: 'At rest', words: 'The way back to what the file says', world: (w) => { Object.assign(w.choice, OWN); w.rig = LOOKS.moved }, then: after(({ press }) => press('own dataFolder')) },
+  'own-long-folder': { group: 'At rest', words: 'A folder with a long path leaves no room for the mark', world: (w) => { w.choice.dataFolder = 'E:\\imaging\\2026\\hallway cohort 3\\behaviour' } },
+  'output-typed': { group: 'At rest', words: 'Another output for the valve is typed', then: after(hands => typeOwn(hands, 'waterOutput', 'Another output', 'Dev2/port0')) },
+  'own-passed-by': { group: 'At rest', words: 'What is chosen for this PC does not count for an experiment with code of its own', world: (w) => { Object.assign(w.choice, OWN); w.rig = LOOKS.moved; w.experiments = [...w.experiments, sparse()] }, ...choose('experiment', 'open_field_video') },
   'other-settings': { group: 'At rest', words: 'The last session ended with other settings than the file has', world: lastOne({ settings: settingsOf({ [REWARD]: 30, [END]: 60 }) }) },
   'settings-taken': { group: 'At rest', words: 'The next one is to begin with those settings', world: lastOne({ settings: settingsOf({ [REWARD]: 30, [END]: 60 }) }), then: ({ press }) => press('act start-last') },
-  'rest-valve-open': { group: 'At rest', words: 'The last session could not close the valve: nothing else is offered', then: after(ended(LONG, { faults: { openFrom: LONG - 6 } }, ({ control }) => control.close()).then) },
+  'rest-valve-open': { group: 'At rest', words: 'The last session could not close the valve: nothing else is offered', then: after(ended(LONG, { faults: { openFrom: LONG - 6 } }, ({ control }) => control.closeLast()).then) },
   'rest-water-shut': { group: 'At rest', words: 'Somebody has shut off the water by hand', then: (hands) => { at(hands).waterShutAt = REST - 26 * 60_000 } },
   'never-run': { group: 'At rest', words: 'An experiment that never ran here', world: (w) => { const zigzag = mazeOf(w, 'Zigzag'); zigzag.config = withoutMistakes(zigzag.config) }, ...choose('experiment', 'zigzag') },
-  'never-any': { group: 'At rest', words: 'The first start of the program: nothing has run at all', world: (w) => { w.records = [] } },
+  'never-any': { group: 'At rest', words: 'The first start of the program: nothing has run at all', world: (w) => { Object.assign(w, { records: [], animals: [] }) } },
   'changed-since': { group: 'At rest', words: 'Changed since its rehearsal', ...choose('experiment', 'two_rewards') },
   'maze-problems': { group: 'At rest', words: 'An experiment whose maze has two problems', ...choose('experiment', 'zigzag') },
-  'problems': { group: 'At rest', words: 'The problems, each with its number at the place', async then(hands) { await choose('experiment', 'zigzag').then!(hands); hands.control.openList('problems') } },
+  'problems': { group: 'At rest', words: 'The problems, each with its number at the place', async then(hands) { await choose('experiment', 'zigzag').then!(hands); await hands.settle(); await hands.control.openProblems() } },
   'missing-maze': { group: 'At rest', words: 'An experiment whose maze is not there', ...choose('experiment', 'tmaze') },
   'no-maze': { group: 'At rest', words: 'An experiment that names no maze', world: first({ maze: '' }) },
   'missing-sky': { group: 'At rest', words: 'The image of the sky is not there: no session begins without it', world: (w) => { mazeOf(w, 'Hallway02').config.skybox = 'assets/evening_road_02.exr' }, ...choose('experiment', 'hallway02') },
@@ -92,21 +137,34 @@ export const REST_STATES: Record<string, State> = {
   'lists-damaged': { group: 'At rest', words: 'The program found a file of its own damaged', world: (w) => { w.damages = ['sessions.json was damaged. A new one was begun; the old one is kept as sessions.damaged-20261224.json.'] } },
   'port-taken': { group: 'At rest', words: 'The serial monitor still has the port', then: after(openPort(null, (hands) => { at(hands).page = 'experiments' }).then) },
   'sessions': { group: 'At rest', words: 'What ran here, with what went wrong and the way to each data file', then: ({ control }) => control.openList('sessions') },
-  'sessions-200': { group: 'At rest', words: '200 sessions, some of which nobody has ended', world: (w) => {
+  'sessions-many': { group: 'At rest', words: 'What ran here in ten years, some of which nobody has ended', world: (w) => {
     const all = manyRecords()
-    w.records = Array.from({ length: 200 }, (_, i): SessionRecord => {
+    w.records = Array.from({ length: 4000 }, (_, i): SessionRecord => {
       const one = all[i % all.length]!, by = i % 11 === 4 ? { endedBy: 'window' as const } : i % 17 === 9 ? { endedBy: null } : i % 23 === 14 ? { sawEnd: false } : {}
       return { ...one, sessionId: `${one.sessionId}-${i}`, startedAt: one.startedAt - 40 * 864e5 * Math.floor(i / all.length), endedAt: one.endedAt - 40 * 864e5 * Math.floor(i / all.length), ...by }
     })
   }, then: ({ control }) => control.openList('sessions') },
+  'sessions-notes': { group: 'At rest', words: 'Notes, and an animal whose name somebody has corrected', world: written, then: ({ control }) => control.openList('sessions') },
+  'sessions-archived': { group: 'At rest', words: 'Those that are put away', world: written, async then({ control, settle, press }) { control.openList('sessions'); await settle(); await press('archived') } },
+  'sessions-chosen': { group: 'At rest', words: 'Several are chosen', world: written, async then({ control, settle }) { control.openList('sessions'); await settle(); choose3(control) } },
+  'sessions-ask': { group: 'At rest', words: 'It is asked whether a rehearsal is to be deleted', world: written, then: hands => discard(hands, false) },
+  'sessions-deleted': { group: 'At rest', words: 'Rehearsals were deleted; of one the recycle bin did not take the file', world: (w) => { written(w); w.heldFiles = ['200912.txt'] }, then: hands => discard(hands, true) },
+  'sessions-typing': { group: 'At rest', words: 'A note is being written', world: written, async then({ control, settle }) { control.openList('sessions'); await settle(); control.rest.sessions.state.typing = { sessionId: control.rest.sessions.shown.value[1]!.sessionId, what: 'note' } } },
   'sessions-none': { group: 'At rest', words: 'Nothing has run yet', world: (w) => { w.records = [] }, then: ({ control }) => control.openList('sessions') },
   'many': { group: 'At rest', words: '30 experiments', world: lab },
   'many-long-names': { group: 'At rest', words: '30 experiments, some with names that differ only at their end', world: (w) => { lab(w); w.experiments = longNames(w.experiments); w.records = underLongNames(manyRecords()) } },
   'many-search': { group: 'At rest', words: '30 experiments, looking for one', world: lab, async then(hands) { at(hands).query = 'arena'; await hands.focus('find') } },
+  'keys': { group: 'At rest', words: 'The list of the keys', then: ({ control }) => { control.isKeyListOpen.value = true } },
   'no-backend': { group: 'At rest', words: 'The backend does not answer', world: (w) => { w.backend.isUp = false }, then: after(() => { clock.advanceTo(REST + 12_000); clock.set(REST) }) },
   'empty': { group: 'At rest', words: 'No experiment yet', world: (w) => { w.experiments = []; w.records = [] } },
   'empty-valve-open': { group: 'At rest', words: 'Without any experiment left, but the last session could not close the valve', world: (w) => { w.experiments = [] }, then: (hands) => { at(hands).valveOpen = true } },
   'not-read': { group: 'At rest', words: 'The folders have not answered yet: nothing is said of what is in them', world: (w) => { w.electron.getLibrary = () => new Promise(() => {}) } },
-  'look': { group: 'At rest', words: 'Look: the maze from outside', then: (hands) => { at(hands).look = { maze: 'Hallway04', from: 'outside' } } },
-  'look-start': { group: 'At rest', words: 'Look: at the start', async then(hands) { await choose('experiment', 'l_corridor').then!(hands); at(hands).look = { maze: 'LCorridor', from: 'start' } } },
+  'look': { group: LOOK, words: 'A maze from outside', then: ({ press }) => press('look'), look() {} },
+  'look-start': { group: LOOK, words: 'At the start', async then(hands) { await choose('experiment', 'l_corridor').then!(hands); await hands.press('look') }, look: fromStart },
 }
+
+/** Of these the page asks which animal is next. In the others somebody has said it today: what they are about is something else */
+const ASKS = ['idle', 'animal-none', 'never-any'], SAID = { day: new Date(REST).toDateString(), isNobody: false, values: { id: 'M0417', sex: 'female', birth: '2026-08-31', weight_g: '23.4' } }
+export const REST_STATES = Object.fromEntries(Object.entries(AT_REST).map(([name, state]): [string, State] => [name, ASKS.includes(name) ? state : {
+  ...state, async world(w) { w.typed = SAID; await state.world?.(w) }
+}]))

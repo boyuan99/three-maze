@@ -1,7 +1,7 @@
 // The map of a world of an experiment (src/console/designMap.ts): what is drawn of it, at an angle and on a hill too, the
 // places of its task, and the ways of the animal in it. That it lies and is drawn as a maze of v0.3 is the part of map.ts.
 import { describe, expect, it } from 'vitest'
-import { planOf } from '../../../src/console/designMap.ts'
+import { planOf, planWith } from '../../../src/console/designMap.ts'
 import type { DesignPlan } from '../../../src/console/designMap.ts'
 import { layOut } from '../../../src/console/map.ts'
 import type { PositionRow } from '../../../src/console/plan.ts'
@@ -75,6 +75,34 @@ describe('the map of a corridor', () => {
     expect(laid.isTurned).toBe(true)
     expect(ahead).toBeGreaterThan(x)
     expect(y).toBeCloseTo(laid.height / 2)
+  })
+})
+
+describe('a line that a setting moves', () => {
+  const edges = { '+z': { var: 'endCm', times: -1 } } as const
+  const task: Task = { ...PAID, variables: { endCm: { initial: 75, setting: { label: 'Trial ends at', min: 20, max: 80 } }, other: { initial: 1, setting: { label: 'Other', min: 0, max: 9 } } } }
+  const design = designOf({ day: corridor({ zones: { goal: { position: [0, 4, -80], size: [12, 8, 10], edges } } }), dusk: corridor() }, task)
+  const linesAt = (value: number) => ringsOf(planWith(design, 'day', [{ name: 'endCm', value }]).ends).map(line => line[0]![1]).sort((a, b) => b - a)
+
+  it('is where the settings have it, and so is the green', () => {
+    expect([linesAt(75), linesAt(30), linesAt(52.5)]).toEqual([[-75, -85], [-30, -85], [-52.5, -85]])
+    const near = planWith(design, 'day', [{ name: 'endCm', value: 30 }])
+    expect([covers(near.rewards, 0, -40), covers(planOf(design, 'day').rewards, 0, -40)]).toEqual([true, false])
+    expect(place(near, 'goal').holds(at(0, -40))).toBe(true)
+    // All else of the plan is the same
+    const { rewards: _, ends: __, places: ___, ...rest } = near
+    expect(planOf(design, 'day')).toMatchObject(rest)
+  })
+
+  it('leaves the plan the same object as long as nothing moves', () => {
+    const plan = planOf(design, 'day')
+    for (const settings of [[], [{ name: 'endCm', value: 75 }], [{ name: 'other', value: 3 }], [{ name: 'gone', value: 3 }], [{ name: 'endCm', value: 500 }]]) expect(planWith(design, 'day', settings)).toBe(plan)
+    const near = planWith(design, 'day', [{ name: 'endCm', value: 30 }])
+    expect(planWith(design, 'day', [{ name: 'other', value: 3 }, { name: 'endCm', value: 30 }])).toBe(near)
+    expect(planWith(design, 'dusk', [{ name: 'endCm', value: 30 }])).toBe(planOf(design, 'dusk'))
+    // Also without the name of the world, and with what the session began with
+    expect(planWith(design, undefined, [{ name: 'endCm', value: 30 }])).toBe(near)
+    expect(planWith({ ...design, settings: { endCm: 30 } }, 'day').ends).toBe(near.ends)
   })
 })
 

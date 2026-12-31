@@ -44,6 +44,7 @@ onActivated(() => { if (button.value) settle(element(), props.weight) })
 <style scoped>
 .press.has-keys { padding-right: 8px; }
 .press.is-outlined { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 45%, transparent); }
+.press.is-outlined:disabled { box-shadow: inset 0 0 0 1px var(--rule-firm); }
 /* A name in a button never pushes its neighbours out */
 .press__words { display: flex; gap: 0.3em; min-width: 0; }
 .press__keys { margin-left: 2px; }

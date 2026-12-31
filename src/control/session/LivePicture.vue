@@ -16,15 +16,13 @@ import { useMaze } from './maze.ts'
 import { hiddenBy, overOf } from './over.ts'
 import { placeOf } from './place.ts'
 import { usePlans } from './plans.ts'
-import { designOf } from './scene.ts'
+import { designOf } from './shown.ts'
 
 const props = defineProps<{
   /** The session starts: it is built, and draws the start of the maze, while something else is seen in its place */
   isBehind?: boolean
-  /** In a rehearsal, after a press on it */
-  holdsPointer?: boolean
 }>()
-const { session, store, alarms, now, view } = useControl(), { whole: scene } = useMaze(), { startIn } = usePlans()
+const { session, store, alarms, now, view, isRunning, isRehearsal } = useControl(), { whole: scene } = useMaze(), { startIn } = usePlans()
 const place = ref<HTMLElement | null>(null), seen = shallowRef<LiveState | null>(null)
 const aspect = computed(() => {
   const { width = 16, height = 9 } = scene.value?.size ?? {}
@@ -71,18 +69,20 @@ const isLoading = computed(() => seen.value?.words.startsWith('Loading') ?? fals
 const isHeld = computed(() => !over.value && !session.value!.status.frozen && session.value!.status.heldBy?.includes('task') === true)
 /** That it draws less often, or that an image of the maze is missing */
 const more = computed(() => seen.value?.isLive ? seen.value.words : '')
-defineExpose({ place })
+/** Of a rehearsal the animal's own window comes to the front, with the keyboard: there the mouse turns it as in a game. This picture is behind it */
+const leads = computed(() => isRunning.value && isRehearsal.value && !!window.electron?.showStimulus)
+const goThere = () => { if (leads.value) void window.electron!.showStimulus() }
 </script>
 
 <template>
   <Picture :state="over?.state" :over="over" :class="{ 'is-behind': isBehind }" :aria-hidden="isBehind || undefined">
-    <div ref="place" class="live" :style="{ '--aspect': aspect }" :aria-busy="isLoading || undefined" />
+    <div ref="place" class="live" :class="{ 'is-way': leads }" :style="{ '--aspect': aspect }" :aria-busy="isLoading || undefined" @click="goThere" />
     <template v-if="over?.canGoOn" #more><PressButton label="Draw it all the same" kind="line" data-key="view-again" @press="live?.setOn(true)" /></template>
     <template #caption>
-      <span v-if="holdsPointer" v-whole class="clip">The mouse turns the animal. Escape gives it back</span>
-      <span v-else-if="hidden" v-whole class="clip is-warned">{{ hidden }}</span>
+      <span v-if="hidden" v-whole class="clip is-warned">{{ hidden }}</span>
       <span v-else-if="more" v-whole class="clip is-warned">{{ more }}</span>
       <span v-else-if="isHeld" v-whole class="clip">The task holds the animal here: the ball does not move it</span>
+      <button v-else-if="leads" type="button" class="link clip" data-key="to-the-animal" data-keeps-focus @click="goThere">Turn with the mouse in the animal’s own window</button>
       <span v-else v-tip="'It is small and has at most 20 pictures a second, so that the stimulus is not disturbed'" class="clip">Drawn again from the animal’s place, not a copy</span>
       <IconButton icon="eye-slash" label="Switch the animal’s view off" :keys="KEYS.view" :size="22" :icon-size="14" data-key="view off" @click="view.modules = toggleModule(view.modules, 'view')" />
     </template>
@@ -91,6 +91,8 @@ defineExpose({ place })
 
 <style scoped>
 .live { display: grid; place-items: center; width: 100%; height: 100%; container-type: size; }
+/* The way to the window of the animal */
+.live.is-way { cursor: pointer; }
 /* All of it is seen, whatever the shape of the screen */
 .live :deep(.live-view) { width: min(100cqw, 100cqh * var(--aspect)); }
 /* The words over the picture, and how far it falls back, are those of the page */

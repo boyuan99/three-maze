@@ -144,9 +144,12 @@ export const useSerialPort = defineStore('serial port', () => {
 
     choose(its: string): void {
       isChosen = true
-      name.value = its
+      // As Windows has it in its list, and as it stands on the page of an experiment
+      name.value = its.trim().replace(/^(?:\\\\\.\\)?(com\d+)$/i, (_, com: string) => com.toUpperCase())
       trouble.value = null
     },
+    /** Somebody has just chosen the port of the ball for the experiments: what was chosen here before holds no longer */
+    follow(): void { isChosen = false },
     /** That of the experiment which is chosen: it stands there as long as nobody has chosen another one here */
     suggest(its: string): void {
       if (isChosen || state.value !== 'closed' || its === name.value) return

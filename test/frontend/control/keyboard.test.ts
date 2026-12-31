@@ -63,6 +63,19 @@ describe('a key', () => {
     expect(press('ArrowLeft', { code: 'ArrowLeft' })).toBe(false)
   })
 
+  it('Escape closes a valve that was opened by hand before anything else hears it, from a field too, and is an ordinary key again after that', () => {
+    const done: string[] = [], field = new Field(), list = vi.fn()
+    let isOpen = true
+    window.addEventListener('keydown', list)
+    keyboard.on({ escape: () => { done.push('escape'); return true } })
+    keyboard.on({ halt: () => { done.push('halt'); return isOpen } })
+    expect(press('Escape', { code: 'Escape' }, field)).toBe(true)
+    expect([done.splice(0), field.blur.mock.calls.length, list.mock.calls.length]).toEqual([['halt'], 0, 0])
+    isOpen = false
+    press('Escape', { code: 'Escape' })
+    expect([done, list.mock.calls.length]).toEqual([['halt', 'escape'], 1])
+  })
+
   it('is nothing for what is not shown', () => {
     const done: string[] = []
     let isShown = true

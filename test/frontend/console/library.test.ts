@@ -175,22 +175,34 @@ describe('reading', () => {
     rig.sessions = [{ sessionId: 's1', startedAt: 1, experiment: 'a.py' }]
     const library = await openLibrary()
     const before = [inShort(library), library.records.length]
-    Object.assign(rig, { experiments: {}, scenes: {}, sessions: [], damages: ['The list of past sessions was damaged.'] })
-    for (const name of ['getLibrary', 'getStoredScenes', 'getSessionRecords']) rig.fails.add(name)
+    Object.assign(rig, { experiments: {}, scenes: {}, damages: ['The list of past sessions was damaged.'] })
+    for (const name of ['getLibrary', 'getStoredScenes']) rig.fails.add(name)
     await library.look()
     expect([inShort(library), library.records.length]).toEqual(before)
     expect(library.warnings).toEqual([
       'The list of past sessions was damaged.',
       'The experiments and the mazes of public/mazes cannot be read now: EBUSY: resource busy or locked',
-      'The list of the imported mazes cannot be read now: EBUSY: resource busy or locked',
-      'The records of the past sessions cannot be read now: EBUSY: resource busy or locked'
+      'The list of the imported mazes cannot be read now: EBUSY: resource busy or locked'
     ])
     rig.fails.add('getStoreProblems') // then the page goes on to say what it knows, and that it has a list
     await library.look()
-    expect([library.isLoaded, inShort(library), library.warnings.length]).toEqual([true, before[0], 4])
+    expect([library.isLoaded, inShort(library), library.warnings.length]).toEqual([true, before[0], 3])
     rig.fails.clear()
     await library.look()
-    expect([inShort(library), library.records.length, library.warnings]).toEqual([[[], ['S', 'Z']], 0, ['The list of past sessions was damaged.']])
+    expect([inShort(library), library.records.length, library.warnings]).toEqual([[[], ['S', 'Z']], 1, ['The list of past sessions was damaged.']])
+  })
+
+  it('asks for the records of the past sessions until it has them, and then no more, however often it looks', async () => {
+    rig.sessions = [{ sessionId: 's1', startedAt: 1, experiment: 'a.py' }]
+    rig.fails.add('getSessionRecords')
+    const library = await openLibrary()
+    expect([library.isLoaded, library.records.length, library.warnings]).toEqual([true, 0, ['The records of the past sessions cannot be read now: EBUSY: resource busy or locked']])
+    rig.fails.clear()
+    await library.look()
+    expect([library.records.length, library.warnings]).toEqual([1, []])
+    const asked = rig.count('getSessionRecords')
+    await library.look()
+    expect(rig.count('getSessionRecords')).toBe(asked)
   })
 
   it('has no experiments to tell of until the files have been read once', async () => {
@@ -344,11 +356,13 @@ describe('the experiments of v1', () => {
     const library = await openLibrary()
     expect(await library.start('design:rooms.experiment.json')).toEqual({ isOpen: true, why: '' })
     expect(await library.start('design:rooms.experiment.json', { allowFailedClock: true, subject: { id: 'm12' } })).toEqual({ isOpen: true, why: '' })
-    expect(await library.start('design:rooms.experiment.json', { rehearsal: true })).toEqual({ isOpen: true, why: '' })
+    // Nobody has to say an animal for a rehearsal, and whatever is said of one is not for it. It runs also if the frame clock fails its check
+    const { hash } = designs(library)[0]!.design!, settings = { laps: 4 }
+    expect(await library.start('design:rooms.experiment.json', { rehearsal: true, settings, hash, subject: { id: 'm12' }, allowFailedClock: false })).toEqual({ isOpen: true, why: '' })
     const design = 'C:\\three-maze\\public\\experiments\\rooms.experiment.json'
     expect(opened()).toEqual([
       ['design:rooms.experiment.json', { design, subject: null, allowFailedClock: undefined }], ['design:rooms.experiment.json', { design, subject: { id: 'm12' }, allowFailedClock: true }],
-      ['design:rooms.experiment.json', { design, rehearsal: true }]
+      ['design:rooms.experiment.json', { design, hash, rehearsal: true, settings }]
     ])
   })
 
@@ -798,7 +812,7 @@ describe('the records of sessions', () => {
   }
   const kept = () => rig.sessions as SessionRecord[]
   const hashes = () => ({ experimentHash: sha256(`${FILE} S 1`), mazeHash: sha256(rig.mazes.S!.text + '{}') })
-  const run = { experiment: FILE, maze: 'S', dataFile: 'D:\\VirmenData\\x.txt' }
+  const run = { experiment: FILE, maze: 'S', dataFile: 'D:\\three-maze-data\\x.txt' }
 
   it('are made when one begins to run, every minute, and at its end', async () => {
     const { library } = await openWindow()
@@ -839,8 +853,6 @@ describe('the records of sessions', () => {
     rig.shipped = { 'rooms.experiment.json': { name: 'Three rooms' } }
     const entry = 'design:rooms.experiment.json', hash = sha256('C:\\three-maze\\public\\experiments\\rooms.experiment.json 1')
     const { library } = await openWindow()
-    // One that was walked through before begins no session, and is not taken for one
-    await done(library.start(entry, { rehearsal: true }))
     await done(library.start(entry))
     backend.begin({ ...run, experiment: 'rooms', maze: null, isV1: true })
     await backend.goOn(1)
@@ -858,6 +870,20 @@ describe('the records of sessions', () => {
     backend.begin({ ...run, experiment: 'rooms', maze: null })
     await backend.goOn(1)
     expect(kept()[0]).toMatchObject({ entry, experimentHash: hash, sawEnd: false })
+  })
+
+  it('of a rehearsal of v1 tell it from a session, and whether the experiment has changed since', async () => {
+    rig.shipped = { 'rooms.experiment.json': { name: 'Three rooms' } }
+    const entry = 'design:rooms.experiment.json', { library } = await openWindow(), line = () => library.entries.at(-1)!
+    await done(library.start(entry, { rehearsal: true }))
+    backend.begin({ ...run, experiment: 'rooms', maze: null, isV1: true, rehearsal: true, driver: 'walker' })
+    backend.say({ state: 'ended', endedAt: Date.now() })
+    await backend.goOn(1)
+    expect(kept()[0]).toMatchObject({ entry, isRehearsal: true, sawEnd: true })
+    expect(line()).toMatchObject({ lastRun: null, lastRehearsal: { sessionId: kept()[0]!.sessionId }, changedSince: '' })
+    rig.shipped['rooms.experiment.json']!.version = 2
+    await done(library.look())
+    expect(line().changedSince).toBe('The experiment has changed')
   })
 
   it('know what was started also if somebody has pressed again, which is refused while the window opens', async () => {
@@ -885,7 +911,7 @@ describe('the records of sessions', () => {
     await done(library.start(ENTRY))
     backend.begin(run)
     await backend.goOn(1)
-    const operatorFile = 'D:\\VirmenData\\x.operator.jsonl', end = { state: 'ended' as const, endedAt: Date.now() + 100, trials: 4 }
+    const operatorFile = 'D:\\three-maze-data\\x.operator.jsonl', end = { state: 'ended' as const, endedAt: Date.now() + 100, trials: 4 }
     backend.say(end)
     await vi.advanceTimersByTimeAsync(10)
     const [before] = library.records
@@ -922,7 +948,7 @@ describe('the records of sessions', () => {
     const { library } = await openWindow()
     backend.begin(run) // the one before it, which has run
     const { status } = backend
-    for (const [state, dataFile] of [['failed', 'D:\\VirmenData\\y.txt'], ['ended', undefined]] as const) {
+    for (const [state, dataFile] of [['failed', 'D:\\three-maze-data\\y.txt'], ['ended', undefined]] as const) {
       await done(library.start(ENTRY))
       backend.status = { ...status!, sessionId: `starting ${state}`, dataFile, startedAt: Date.now() }
       backend.say({ state: 'starting' })
@@ -1192,6 +1218,96 @@ describe('the records of sessions', () => {
     await backend.goOn(1)
     await done(library.mark(sessionId, late))
     expect(library.records.map(({ mark }) => mark)).toEqual([null, late])
+  })
+
+  /** Runs one to its end, and gives its id */
+  async function runOne(more: object = {}): Promise<string> {
+    vi.setSystemTime(Date.now() + 60_000)
+    backend.begin({ ...run, ...more })
+    backend.say({ state: 'ended', endedAt: Date.now() })
+    await backend.goOn(1)
+    return backend.status!.sessionId
+  }
+
+  it('have what a person says of them, which the program neither overwrites nor sends', async () => {
+    const { library, session } = await openWindow()
+    await done(library.start(ENTRY))
+    backend.begin({ ...run, animal: 'M0471' })
+    await backend.goOn(1)
+    const { sessionId } = session.status!
+    expect(await done(library.say([sessionId], { note: 'Spout moved', animal: 'M0417' }))).toBe('')
+    backend.say({ state: 'ended', endedAt: Date.now(), trials: 7 })
+    await backend.goOn(1)
+    expect(library.records).toMatchObject([{ sawEnd: true, trials: 7, note: 'Spout moved', animal: 'M0417', animalAtStart: 'M0471' }])
+    expect(library.entries[0]!.lastRun).toMatchObject({ animal: 'M0417' })
+    // What the program writes has the first name, and nothing of what was said
+    const sent = rig.asked.filter(([what]) => what === 'keepSessionRecord').at(-1)![1]
+    expect([sent.animal, 'note' in sent, 'animalAtStart' in sent]).toEqual(['M0471', false, false])
+    library.close()
+    expect((await openWindow()).library.records).toEqual(library.records)
+    expect(await done(library.say([sessionId], { note: '', animal: '' }))).toBe('')
+    expect(library.records[0]).toMatchObject({ animal: 'M0471' })
+    for (const name of ['note', 'animalAtStart']) expect(library.records[0]).not.toHaveProperty(name)
+  })
+
+  it('that are put away are what ran last all the same', async () => {
+    const { library } = await openWindow()
+    await done(library.start(ENTRY))
+    const id = await runOne({ trials: 7 })
+    expect(await done(library.say([id], { isArchived: true }))).toBe('')
+    expect([library.records.map(({ isArchived }) => isArchived), library.entries[0]!.lastRun]).toMatchObject([[true], { sessionId: id, trials: 7 }])
+  })
+
+  it('take nothing that is not kept, and say why', async () => {
+    const { library } = await openWindow(), id = await runOne()
+    rig.refuses.add('addToSessionRecords')
+    expect(await done(library.say([id], { note: 'x' }))).toBe('the disk did not take it')
+    rig.refuses.clear()
+    rig.fails.add('addToSessionRecords')
+    expect(await done(library.say([id], { note: 'x' }))).toBe('EBUSY: resource busy or locked')
+    expect(library.records[0]).not.toHaveProperty('note')
+    // One that the disk has not taken yet goes there first
+    rig.fails.clear()
+    rig.refuses.add('keepSessionRecord')
+    const next = await runOne()
+    rig.refuses.clear()
+    expect([kept().length, await done(library.say([next], { note: 'y' }))]).toEqual([1, ''])
+    expect(kept()[0]).toMatchObject({ sessionId: next, added: { note: 'y' } })
+  })
+
+  it('of a rehearsal can be deleted: the one before it is the last one then, and it does not come back', async () => {
+    const { library, session } = await openWindow(), ids = []
+    for (let i = 0; i < 2; i++) {
+      await done(library.start(ENTRY, { rehearsal: true }))
+      ids.push(await runOne({ rehearsal: true, driver: 'walker' }))
+    }
+    const own = await runOne()
+    expect(library.entries[0]!.lastRehearsal).toMatchObject({ sessionId: ids[1] })
+    expect(await done(library.discard([ids[1]!, own]))).toEqual([{ sessionId: ids[1], isGone: true, files: 1, why: '' }, { sessionId: own, isGone: false, files: 0, why: 'Only a rehearsal can be deleted' }])
+    expect([library.records.map(({ sessionId }) => sessionId), library.entries[0]!.lastRehearsal]).toMatchObject([[own, ids[0]], { sessionId: ids[0] }])
+    await done(library.look())
+    expect(library.records).toHaveLength(2)
+
+    // The backend goes on to tell of the last one, whose file of steps comes only now
+    await done(library.start(ENTRY, { rehearsal: true }))
+    const last = await runOne({ rehearsal: true, driver: 'walker' })
+    await done(library.discard([last]))
+    backend.say({ operatorFile: 'D:\\three-maze-data\\rehearsals\\x.operator.jsonl' })
+    await backend.goOn(2)
+    expect([session.status!.sessionId, library.records.length, kept().length, library.warnings]).toEqual([last, 2, 2, []])
+    rig.fails.add('discardRehearsals')
+    expect(await done(library.discard([ids[0]!]))).toEqual([{ sessionId: ids[0], isGone: false, files: 0, why: 'EBUSY: resource busy or locked' }])
+    expect(library.records).toHaveLength(2)
+  })
+
+  it('of a rehearsal that is not on the disk yet goes there before it is deleted, or stays: else nobody knew of its files', async () => {
+    const { library } = await openWindow()
+    await done(library.start(ENTRY, { rehearsal: true }))
+    rig.refuses.add('keepSessionRecord')
+    const id = await runOne({ rehearsal: true, driver: 'walker' })
+    expect([await done(library.discard([id])), rig.discarded, library.records.length]).toEqual([[{ sessionId: id, isGone: false, files: 0, why: 'Its record is not on the disk yet' }], [], 1])
+    rig.refuses.clear()
+    expect([await done(library.discard([id])), rig.discarded, library.records.length]).toEqual([[{ sessionId: id, isGone: true, files: 1, why: '' }], [id], 0])
   })
 
   it('are on the disk when a mark has been given, also if there was nothing to say', async () => {

@@ -280,7 +280,7 @@ export function createLook(place: HTMLElement, options: LookOptions): Look {
   window.addEventListener('blur', () => held.clear(), { signal }) // from now on another window gets the keys
   document.addEventListener('visibilitychange', ask, { signal })
   const observer = new ResizeObserver(ask)
-  observer.observe(frame)
+  observer.observe(frame, { box: 'device-pixel-content-box' }) // also when the window comes to a screen with another scale
   if (options.maze) {
     const [x, y, z] = V0_PLAYER.position
     standsAt(options.maze).catch(() => ({ x, y, z })).then(({ x, y, z }) => { stands = { x, y, z, heading: 0 } }).then(ask)

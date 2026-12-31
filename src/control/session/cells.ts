@@ -84,7 +84,7 @@ const CHECKS_MS = 5000
  * The stimulus comes after them, and its frames are checked before anything moves
  */
 function startCellsOfV1(session: SeenSession, { screen, look, folder = null, reward: asked = null, connectedAt, now }: StartSeen): CellWords[] {
-  const { sessionId, isArmed = false, scene = 'absent', valve, dataFile, port, simulated = [] } = session.status, isUnreal = (role: string) => simulated.includes(role)
+  const { sessionId, isArmed = false, scene = 'absent', valve, dataFile, port, simulated = [], rehearsal, driver } = session.status, isUnreal = (role: string) => simulated.includes(role)
   const picture = (): Partial<CellWords> => {
     if (scene === 'gone') return { tone: 'bad', more: 'its window has gone' }
     if (!isArmed) return { tone: 'waits', more: 'once the rig is ready' }
@@ -97,21 +97,21 @@ function startCellsOfV1(session: SeenSession, { screen, look, folder = null, rew
   }
   return [
     { key: 'Stimulus', label: 'Stimulus', value: screen, ...picture() },
-    { key: 'Ball', label: 'Ball', ...isUnreal('motion') ? { value: 'Simulated', tone: 'warned', more: 'no ball is read' } : { value: port ?? look?.port ?? null, ...opened(true, 'it has answered', '') } },
-    { key: 'Water', label: 'Water', value: reward(session) ?? asked, ...isUnreal('reward') ? { tone: 'warned', more: 'simulated: counted, not given' } : opened(valve.available, 'the valve has answered', 'no valve answers') },
+    { key: 'Ball', label: 'Ball', ...rehearsal ? { value: driver === 'walker' ? 'Walker' : 'Keys', more: 'no port is opened' } : isUnreal('motion') ? { value: 'Simulated', tone: 'warned', more: 'no ball is read' } : { value: port ?? look?.port ?? null, ...opened(true, 'it has answered', '') } },
+    { key: 'Water', label: 'Water', value: reward(session) ?? asked, ...rehearsal ? { more: 'counted, not given' } : isUnreal('reward') ? { tone: 'warned', more: 'simulated: counted, not given' } : opened(valve.available, 'the valve has answered', 'no valve answers') },
     { key: 'Data', label: 'Data', value: folderOf(dataFile) || folder, ...dataFile ? { tone: 'good', more: fileOf(dataFile) } : { tone: 'waits', more: 'a new folder' } },
   ]
 }
 
-/** Which part is guilty of a start that came to nothing. The others were not opened; in v1 they can have been, and are closed again */
+/** Which part is guilty of a start that came to nothing. The others were not opened; in a session of v1 they can have been, and are closed again */
 export function failedCells(session: SeenSession, { screen, look, reward: asked = null }: Pick<StartSeen, 'screen' | 'look' | 'reward'>): CellWords[] {
-  const { status, error } = session, { isV1 = false, dataFile } = status, port = status.port ?? look?.port ?? null
+  const { status, error } = session, { isV1 = false, rehearsal, dataFile } = status, port = status.port ?? look?.port ?? null
   // With the one that is missing among them somebody has looked before its cable came out
   const ports = look?.ports?.every(({ name }) => name !== port) ? look.ports : null, { part, value: how, more: why } = failureOf(error ?? '', port, ports)
   const cell = (key: string, own: typeof part, value: string | null, more: string): CellWords =>
     ({ key, label: key, ...part === own ? { value: value === null ? how : `${value} ${how}`, more: why, tone: 'bad' } : { value, more, tone: 'waits' } })
   // Without a session of its own the window has not come so far
-  const window = isV1 ? 'closed' : status.sessionId ? 'its window shows the error; Close and Try again close it' : 'its window did not open', other = isV1 ? 'closed' : 'not opened'
+  const window = isV1 ? 'closed' : status.sessionId ? 'its window shows the error; Close and Try again close it' : 'its window did not open', other = isV1 && !rehearsal ? 'closed' : 'not opened'
   const data = isV1 && dataFile ? cell('Data', 'data', folderOf(dataFile), fileOf(dataFile)) : cell('Data', 'data', null, isV1 ? 'no folder was made' : 'no file was made')
   return [cell('Stimulus', 'stimulus', screen, window), cell('Ball', 'port', port, other), cell('Water', 'water', reward(session) ?? asked, other), data]
 }

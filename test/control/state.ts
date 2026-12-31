@@ -24,4 +24,7 @@ export interface State {
   world?(world: World): Promise<void> | void
   /** Once it is there */
   then?(hands: Hands): Promise<void> | void
+  /** `then` has pressed Look, or has ended a session, and it is the window of that which is to be seen: what a person does there */
+  look?(hands: Hands): Promise<void> | void
+  results?(hands: Hands): Promise<void> | void
 }

@@ -1,9 +1,9 @@
 // The files of a session: shown in their folder, or their path taken along.
 import { fileOf, lower } from '../../console/words.ts'
-import { useControl } from '../control.ts'
+import { useShown } from './shown.ts'
 
 export function useFiles() {
-  const { tell } = useControl()
+  const { tell } = useShown()
   return {
     async show(file: string): Promise<void> {
       if (!await window.electron?.showSessionFile?.(file)) tell(`${fileOf(file)} is not there now.`)

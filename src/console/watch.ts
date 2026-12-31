@@ -227,6 +227,7 @@ const begin = (first: SessionStatus, heardAt: number, asked: AskedStart | null) 
   id: first.sessionId,
   askedAt: asked && asked.at,
   isRehearsal: asked?.store.status.rehearsal === true, // as it was asked for
+  isV1: first.isV1 === true,
   seenSince: heardAt,
   status: null as SessionStatus | null, // the newest that was looked at, and when it came
   statusAt: heardAt,
@@ -339,7 +340,8 @@ export function createWatch() {
     if (action === 'freeze' && event.on && !pause) one.pauses.push({ from: t, to: null, blacked: false })
     else if (action === 'freeze' && !event.on && pause) pause.to = t
     else if (action === 'display' && event.blank && pause) pause.blacked = true
-    else if (action === 'set' && event.result?.fromTrial) one.changes.push({ name: event.name, value: event.value, fromTrial: event.result.fromTrial })
+    // In v1 one that counts at once is already that of the trial in which it was made
+    else if (action === 'set' && (event.result?.fromTrial || one.isV1) && typeof event.value === 'number') one.changes.push({ name: event.name, value: event.value, fromTrial: event.result?.fromTrial ?? trial })
   }
 
   // ---- what a status tells of a session that runs ----

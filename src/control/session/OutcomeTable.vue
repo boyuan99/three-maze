@@ -6,21 +6,21 @@ import { percent } from '../../console/outcomes.ts'
 import type { Row } from '../../console/outcomes.ts'
 import Words from '../../ui/parts/Words.vue'
 import { vWhole } from '../../ui/whole.ts'
-import { useControl } from '../control.ts'
 import OutcomeMark from '../parts/OutcomeMark.vue'
 import { useOutcomes } from './outcomes.ts'
+import { useShown } from './shown.ts'
 import { useSize } from './size.ts'
 
 /** Of a session that is over: across the window, with room for more */
 const props = defineProps<{ all?: boolean }>()
-const { session, isRunning, view } = useControl(), { kinds, table, by, ways } = useOutcomes()
+const { session, isRunning, view } = useShown(), { kinds, table, by, ways } = useOutcomes()
 const BY = [{ value: 'block', label: 'Block' }, { value: 'world', label: 'World' }] as const
 /** One row says the same as that of all */
 const rows = computed(() => ways.value.length ? table.value.rows : [])
 const now = computed(() => isRunning.value ? session.value?.status[by.value] : undefined)
 const root = ref<HTMLElement | null>(null), size = useSize(root), isNarrow = computed(() => size.value.width < 300)
 /** So many have a column of their own, by the room that there is; the others are in the bar */
-const most = computed(() => props.all ? 6 : isNarrow.value ? 2 : 3), shown = computed(() => kinds.value.slice(0, most.value))
+const most = computed(() => props.all ? Math.max(2, Math.min(6, Math.floor((size.value.width - 440) / 114))) : isNarrow.value ? 2 : 3), shown = computed(() => kinds.value.slice(0, most.value))
 const nameOf = ({ name }: Row) => name || (by.value === 'block' ? 'no block' : 'no world')
 const words = ({ counts, trials }: Row) => kinds.value.map(({ label }, i) => `${label} ${counts[i]} of ${trials}`).join(', ')
 
@@ -33,7 +33,7 @@ onMounted(() => { if (!props.all && list.value) list.value.scrollTop = list.valu
 </script>
 
 <template>
-  <div ref="root" class="table" :class="{ 'is-wide': all, 'is-narrow': !all && isNarrow }" role="table" :style="{ '--kinds': shown.length }" data-key="outcome table">
+  <div ref="root" class="table" :class="{ 'is-wide': all, 'is-tight': all && size.width < 760, 'is-narrow': !all && isNarrow }" role="table" :style="{ '--kinds': shown.length }" data-key="outcome table">
     <div class="line is-head" role="row">
       <Words v-if="ways.length > 1" :value="by" :options="BY" label="The trials by" class="by" data-key="outcomes-by" @change="view.outcomesBy = $event" />
       <span v-else role="columnheader">{{ by === 'block' ? 'Block' : 'World' }}</span>
@@ -79,6 +79,7 @@ onMounted(() => { if (!props.all && list.value) list.value.scrollTop = list.valu
 .table.is-wide { margin: 0 var(--edge); font-size: var(--text-body); }
 .table.is-wide .lines { margin-right: 0; padding-right: 0; }
 .table.is-wide .line { grid-template-columns: minmax(80px, 200px) 90px minmax(120px, 1fr) repeat(var(--kinds), minmax(90px, 130px)) 96px; column-gap: 24px; height: 30px; }
+.table.is-wide.is-tight .line { column-gap: 12px; }
 .table.is-wide .line.is-head { height: 28px; font-size: var(--text-label); }
 .table.is-wide .figure { font-size: var(--text-figure); }
 .table.is-wide .bar { height: 10px; }

@@ -6,9 +6,10 @@ import { REST_V1_STATES } from './states/restV1.ts'
 import { SERIAL_STATES } from './states/serial.ts'
 import { SESSION_STATES } from './states/session.ts'
 import { V1_STATES } from './states/v1.ts'
+import { VALVE_STATES } from './states/valve.ts'
 
 export { REST } from './states/play.ts'
-const all = [REST_STATES, REST_V1_STATES, SESSION_STATES, V1_STATES, SERIAL_STATES].flatMap(Object.entries<State>)
+const all = [REST_STATES, REST_V1_STATES, SESSION_STATES, V1_STATES, SERIAL_STATES, VALVE_STATES].flatMap(Object.entries<State>)
 export const STATES: Record<string, State> = Object.fromEntries(all)
 // The later one would stand in the place of the other, and nobody would miss that
 const twice = all.map(([name]) => name).filter((name, i, names) => names.indexOf(name) !== i)

@@ -55,6 +55,12 @@ export function useShelf() {
     }
   }
 
+  /** The other version of an experiment. A search that hides it is over */
+  const chooseVersion = (id: string): Promise<void> => keepKeyboard(() => {
+    view.query = ''
+    control.choose({ kind: 'experiment', id })
+  })
+
   // ---- changing the list ----
   /** Does one step, and says what came of it. `then` chooses what to show of it */
   const step = <T extends Done>(change: () => Promise<T>, then: (done: T) => void): Promise<void> => once('step', async () => {
@@ -67,7 +73,7 @@ export function useShelf() {
   function pair(maze: string, file: string, insteadOf = ''): Promise<void> {
     return step(() => library.pair(maze, file, insteadOf), ({ id }) => { if (id) control.choose({ kind: 'experiment', id }) })
   }
-  function remove(one: Exclude<What, { kind: 'example' }>): Promise<void> {
+  function remove(one: Exclude<What, { kind: 'example' | 'tool' }>): Promise<void> {
     if (one.kind === 'maze') return step(() => library.remove(one.maze.id), ({ isDone }) => { if (isDone) control.choose({ kind: 'experiment', id: '' }) })
     const { id, file, maze } = one.entry
     return step(() => library.remove(id), ({ isDone }) => {
@@ -150,7 +156,7 @@ export function useShelf() {
     if (!await show?.(last) && !await show?.(folder)) tell('The folder is not there.')
   }
   const showMaze = ({ name, path, isImported }: Maze): Promise<void> => isImported ? showFile(path) : openFolder('mazes', name)
-  /** Somebody walks through an experiment of v1 in the scene designer, without ball and valve */
+  /** Somebody walks through an experiment of v1 in the scene designer: at any speed, from any place, trial by trial, and nothing is recorded */
   function walk(file: string): void { if (!isBusy.value) void window.electron?.openDesigner?.({ file, walk: true }) }
   /** One that was imported by an older version may not say from where */
   const hasFile = (maze: Maze | null): maze is Maze => maze !== null && (!maze.isImported || maze.path !== '')
@@ -178,7 +184,7 @@ export function useShelf() {
   }
   /** What one can do with a line of the list, besides what stands beside its name */
   function itemsFor(one: What | null): MenuItem[] {
-    if (!one || one.kind === 'example') return []
+    if (!one || one.kind === 'example' || one.kind === 'tool') return []
     const entry = one.kind === 'experiment' ? one.entry : null, maze = one.kind === 'maze' ? one.maze : one.entry.maze
     const canPair = !entry || entry.isPair, canGo = entry ? entry.isPair : maze!.isImported
     const waits: MenuItem[] = isOn.value ? [{ label: 'Look', icon: 'cube', ...WAIT }, { label: 'Rehearse', icon: 'person-simple-walk', ...WAIT }, 'rule'] : []
@@ -187,6 +193,7 @@ export function useShelf() {
       return [
         ...waits,
         { label: 'Edit in the designer', icon: 'arrow-square-out', ...isShipped && { hint: 'saves a copy of your own' }, run: () => control.openDesigner(path), ...isBusy.value && WAIT },
+        { label: 'Walk through it in the designer', icon: 'person-simple-walk', disabled: entry.design.content === null || !!entry.problem, run: () => walk(path), ...isBusy.value && WAIT },
         { label: 'Show the experiment\u2019s file', icon: 'folder-open', run: () => { void showFile(path) } },
         ...isShipped ? [] : ['rule' as const, { label: 'Remove from the list', icon: 'trash', danger: true, run: () => { void remove(one) }, ...ifItRuns(entry) }]
       ]
@@ -210,5 +217,5 @@ export function useShelf() {
     { label: 'Open the folder of the experiments', icon: 'folder-open', run: () => { void openFolder('experiments') } },
     { label: 'Open the folder of the mazes', icon: 'folder-open', run: () => { void openFolder('mazes') } }
   ]
-  return { pair, remove, renew, undo, importMaze, addDesigns, chooseDesigns, importFiles, openFolder, showFile, showData, showMaze, walk, edit, hasFile, pairItems, itemsFor, addItems, keepKeyboard }
+  return { chooseVersion, pair, remove, renew, undo, importMaze, addDesigns, chooseDesigns, importFiles, openFolder, showFile, showData, showMaze, edit, hasFile, pairItems, itemsFor, addItems, keepKeyboard }
 }

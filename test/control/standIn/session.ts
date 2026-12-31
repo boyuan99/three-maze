@@ -53,6 +53,10 @@ export interface SessionOptions {
   keysFrom?: number
   /** Settings that begin otherwise than in the experiment's file */
   startWith?: Record<string, number>
+  /** Its port and its folder, if others are chosen for this PC than the file has */
+  rig?: { port: string, folder: string }
+  /** Which one somebody has said it is */
+  animal?: string | null
   /** The operator has ended it then, s after the start */
   endsAt?: number
 }
@@ -121,10 +125,10 @@ const isIn = ([cx, cz, w, d]: Box, x: number, z: number, more: number) => Math.a
 
 interface Setting { name: string, label: string, unit: string, min: number, max: number, value: number, waiting?: number }
 
-export function createSession({ experiment, maze, askedAt, seed = 4, faults, script = [], rehearsal = null, keysFrom = 0, startWith = {}, endsAt = Infinity }: SessionOptions) {
+export function createSession({ experiment, maze, askedAt, seed = 4, faults, script = [], rehearsal = null, keysFrom = 0, startWith = {}, rig = RIG, animal = null, endsAt = Infinity }: SessionOptions) {
   const task = taskOf(experiment.name), solids = solidsOf(maze), wrong: Faults = { ...WELL, ...faults }, isSparse = !!experiment.isSparse
   const todo = [...script].sort((a, b) => a[0] - b[0]), keys = createKeyRoller(), walker = createWalker(seed), mouse = createMouse(seed, task)
-  const id = experiment.file.replace('.py', ''), path = `${RIG.folder}\\${rehearsal ? 'rehearsals\\rehearsal_' : ''}${id}-${stamp(askedAt + START_MS)}`
+  const id = experiment.file.replace('.py', ''), path = `${rig.folder}\\${rehearsal ? 'rehearsals\\rehearsal_' : ''}${id}-${stamp(askedAt + START_MS)}`
   /** The time of the day at a second of the session, ms */
   const at = (t: number) => askedAt + 1000 * t
   /** Where the trials begin */
@@ -383,7 +387,7 @@ export function createSession({ experiment, maze, askedAt, seed = 4, faults, scr
       const early = !hasBegun && ms >= OPENS.sample && !isWaiting ? Math.floor((ms - OPENS.sample) / SAMPLE_MS) + 1 : 0
       const hasValve = hasBegun || (ms >= OPENS.valve && !isWaiting), hasFile = hasBegun || (ms >= OPENS.file && !isWaiting), counted = (value: number) => isSparse ? null : value
       return {
-        state, sessionId: `${id}-${askedAt}`, experiment: experiment.file, maze: isLoaded ? experiment.maze : null, startedAt: askedAt, ...endedAt && { endedAt }, ...endedBy && { endedBy }, ...error && { error },
+        state, sessionId: `${id}-${askedAt}`, experiment: experiment.file, ...animal && { animal }, maze: isLoaded ? experiment.maze : null, startedAt: askedAt, ...endedAt && { endedAt }, ...endedBy && { endedBy }, ...error && { error },
         trials: counted(trials), rewards: counted(counts.rewards), manualRewards: counts.manual, waterMs: counted(counts.waterMs), ...lastTrialAt && { lastTrialAt }, ...lastRewardAt && { lastRewardAt },
         ...experiment.canFall && { falls: counts.falls },
         start: isSparse || !isLoaded ? null : { x: start.x, z: start.z, heading: start.heading },
@@ -391,9 +395,9 @@ export function createSession({ experiment, maze, askedAt, seed = 4, faults, scr
           count: counts.samples, ageMs: sampledAt === null ? null : now - sampledAt + 20,
           perSecond: gap ? Math.max(0, Math.round(10 * RIG.samples * Math.max(0, 2 - (t - gap.from)) / 2) / 10) : hasBegun ? RIG.samples : 0,
         },
-        port: !isLoaded ? null : rehearsal ? `stand-in for ${RIG.port}` : RIG.port,
+        port: !isLoaded ? null : rehearsal ? `stand-in for ${rig.port}` : rig.port,
         valve: !hasValve ? { available: false } : wrong.valve ? { available: true, ...t >= wrong.openFrom && { mayBeOpen: true } } : { available: false, reason: NO_VALVE },
-        ...hasFile && { dataFile: `${path}.txt`, dataBytes: counts.written }, ...counts.steps && { operatorFile: `${path}.operator.jsonl` },
+        ...hasFile && { dataFile: `${path}.txt`, dataBytes: counts.written }, ...(counts.steps || (animal && hasBegun)) && { operatorFile: `${path}.operator.jsonl` },
         window: {
           picture: wrong.black && t >= wrong.black.from && t < wrong.black.to ? 'lost' : 'shown',
           connected: isConnected, ageMs: placedAt === null ? null : now - placedAt, ...ms >= COUNTED_MS && { fps: t >= wrong.slowFrom ? wrong.fps : RIG.frames },

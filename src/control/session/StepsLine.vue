@@ -56,7 +56,10 @@ const others = computed((): MenuItem[] => [
   }] : [],
 ])
 
-const DRIVERS = [{ value: 'keys', label: 'Keys', tip: 'The arrow keys, with Shift faster; after a press on the picture the mouse, too' }, { value: 'walker', label: 'Walker', tip: 'It runs on, and turns away from a wall' }] as const
+const DRIVERS = computed(() => [
+  { value: 'keys', label: 'Keys', tip: 'The arrow keys, with Shift faster; after a press on the picture the mouse, too' },
+  { value: 'walker', label: 'Walker', tip: isV1.value ? 'It goes for the reward, and now and then past it' : 'It runs on, and turns away from a wall' },
+] as const)
 </script>
 
 <template>

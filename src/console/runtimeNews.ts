@@ -26,7 +26,7 @@ import { BY_HAND } from './outcomes.ts'
 import { isJump } from './plan.ts'
 import type { PositionRow } from './plan.ts'
 import type { SessionEvent, SessionStatus } from './sessionLink.js'
-import { lower } from './words.ts'
+import { folderOf, lower } from './words.ts'
 
 /** Over so long the speed of the animal is taken, as in v0.3, ms */
 const SPEED_MS = 1000
@@ -118,6 +118,12 @@ const ENDS: Record<string, string> = {
   maxTrials: 'all its trials are done', whenBlocksDone: 'all its blocks are done', maxDuration: 'its time is over', endSession: 'the task has ended it'
 }
 
+/** What keeps the walker of a rehearsal from getting on (src/designer/walk/walker.ts) */
+const walkerWords = ({ trouble, zone }: Extract<EventData, { kind: 'walker' }>): string => {
+  const [on, to] = zone === undefined ? ['', ' there'] : [` on its way to ${zone}`, ` to ${zone}`]
+  return { stuck: `The walker is stuck${on}`, no_way: `The walker finds no way${to}`, nothing_to_do: 'The walker has nothing to do: the task waits for nothing that an animal could do', fell: `The walker fell off the floor${on}`, silent: 'The walker does not answer any more' }[trouble]
+}
+
 /** An action of an operator as the steps of v0.3 have it, without its result: one for each variable that it sets */
 function stepOf(action: ToldRequest['action']): Array<{ action: string, [more: string]: unknown }> {
   const { press, reward, teleport, freeze, display, set, trial, timer, switchWorld, endSession } = action
@@ -164,17 +170,24 @@ export function createReader({ folder, experiment: itsName, animal, sentAt = () 
       if (words.code === 'DATA_LOST') one.unwritten.unshift(words.text)
       return [{ t, kind: 'warning', trial, ...words }]
     }
+    if (warning?.code === 'data_elsewhere') return [{ t, kind: 'warning', trial, title: 'The data go elsewhere', text: `This computer has no place for the data of the rig, so no session could start on it. Those of this rehearsal go to ${folder ? folderOf(folder) : 'the folder of the program'}` }]
     if (warning) return [{ t, kind: 'warning', trial, text: warning.device ? `The ${warning.device} says: ${warning.message}` : inWords(warning.message) }]
     if (request) return request.outcome === 'done' ? doneBy(t, trial, request) : []
     return event ? happened(one, t, trial, event, lasted_us) : []
   }
+
+  /** A setting that applies from the next trial on: that is the one after the trial that is open, or ended last */
+  const isForNext = (name: string): boolean => offersNow()?.values.some(one => one.name === name && one.setting?.applies === 'nextTrial') ?? false
 
   function doneBy(t: number, trial: number, { client, id, action, waited_us = 0 }: ToldRequest): SessionEvent[] {
     const sent = sentAt(client, id) ?? t - ms(waited_us)
     // A mark is made when it is sent, and so was the note
     if (action.note) return [{ t: sent, kind: 'note', trial, text: action.note.text, sentAt: sent }]
     if (action.mark) return [{ t: sent, kind: 'mark', trial, ...action.mark, sentAt: sent }]
-    return stepOf(action).map(step => ({ t, kind: 'operator', trial, ...step, result: {}, sentAt: sent }))
+    if (action.walker) return [] // who moves the animal of a rehearsal the status has
+    return stepOf(action).map(step => ({
+      t, kind: 'operator', trial, ...step, result: step.action === 'set' && isForNext(String(step.name)) ? { fromTrial: trial + 1 } : {}, sentAt: sent
+    }))
   }
 
   function happened(one: Own, t: number, trial: number, event: EventData, lasted: number): SessionEvent[] {
@@ -206,6 +219,12 @@ export function createReader({ folder, experiment: itsName, animal, sentAt = () 
       // One comes with every switch, too
       case 'teleport_applied': return event.source === 'operator' && event.epoch !== one.switched ? [{ t, kind: 'reset', trial, cause: 'operator' }] : []
       case 'fall': return [{ t, kind: 'fall', trial }]
+      // As long as it tries something else nobody has to do anything
+      case 'walker': {
+        const text = walkerWords(event), what = 'Move the animal with the arrow keys, or'
+        if (!event.gave_up) return [{ t, kind: 'walker', trial, text }]
+        return [{ t, kind: 'warning', trial, text, rank: 1, ...event.trouble === 'silent' ? { title: 'The walker has stopped', todo: `${what} rehearse again` } : { title: 'The walker has given up', todo: `${what} put it back to the start` } }]
+      }
       default: return []
     }
   }
@@ -313,16 +332,16 @@ export function createReader({ folder, experiment: itsName, animal, sentAt = () 
   }
 
   /** What the experiment offers the operator, in the order of its file. Until somebody has read that nobody knows of any */
-  function settingsOf(variables: TaskValues = {}, offers?: Offers): SessionStatus['settings'] {
+  function settingsOf({ variables = {}, waits = {} }: Partial<NonNullable<Telemetry['task']>> = {}, offers?: Offers): SessionStatus['settings'] {
     return (offers?.values ?? []).flatMap(({ name, setting }) => {
-      const value = variables[name]
+      const value = variables[name], waiting = waits[name]
       if (!setting || typeof value !== 'number') return []
       const { initial: _, ...how } = setting
-      return [{ name, ...how, value }]
+      return [{ name, ...how, value, ...(typeof waiting === 'number' && { waiting }) }]
     })
   }
 
-  /** What one reward is now: by the setting that says it, since one that is changed counts at once, or as much as the task has given last */
+  /** What one reward is now: by the setting that says it, as it holds now, or as much as the task has given last */
   function rewardNow({ variables = {}, reward: given }: NonNullable<Telemetry['task']> | Record<string, never>, { reward, rewardSetting = '' }: Partial<Offers> = {}): SessionStatus['reward'] {
     const set = variables[rewardSetting]
     if (reward && typeof set === 'number') return reward.ul === undefined ? { ms: set } : { ul: set }
@@ -330,10 +349,10 @@ export function createReader({ folder, experiment: itsName, animal, sentAt = () 
   }
 
   function statusOf(one: Own, data: SessionStateData & { session: string }): SessionStatus {
-    const { state, session: sessionId, experiment, states = [], telemetry = {}, scene, port, simulated, device: ball } = data, { task, valve, water, water_limits: limits } = telemetry
+    const { state, session: sessionId, experiment, states = [], telemetry = {}, scene, port, simulated, device: ball, rehearsal, driver = null } = data, { task, valve, water, water_limits: limits } = telemetry
     const unread = (telemetry.crc_errors ?? 0) + (telemetry.parse_errors ?? 0)
     const ran = states.find(entry => entry.state === 'running'), end = states.find(entry => entry.state === 'complete' || entry.state === 'aborted')
-    const offers = offersNow(), settings = settingsOf(task?.variables, offers)
+    const offers = offersNow(), settings = settingsOf(task, offers)
     const held = task?.held_by ?? [], black = task?.black_by ?? [], isOver = state === 'complete' || state === 'aborted'
     const reward = rewardNow(task ?? {}, offers)
     return {
@@ -341,6 +360,7 @@ export function createReader({ folder, experiment: itsName, animal, sentAt = () 
       state: isOver ? state === 'complete' || ran ? 'ended' : 'failed' : ran ? 'running' : 'starting',
       sessionId,
       experiment: itsName || experiment ? `${itsName || experiment}.experiment.json` : '',
+      ...(rehearsal && { rehearsal, driver }),
       ...(animal && { animal }),
       maze: null,
       start: null,
@@ -370,7 +390,7 @@ export function createReader({ folder, experiment: itsName, animal, sentAt = () 
         ...(telemetry.samples_lost !== undefined && { lost: telemetry.samples_lost }), ...(unread > 0 && { unread })
       },
       ...(ball && { ball }),
-      ...(simulated && { simulated }),
+      ...(simulated && !rehearsal && { simulated }), // in a rehearsal everything is
       isArmed: states.some(entry => entry.state === 'armed'),
       port: port ?? null,
       valve: valve ? { available: valve.available, ...(valve.reason && { reason: valve.reason }), ...(valve.may_be_open && { mayBeOpen: true }) } : { available: false },

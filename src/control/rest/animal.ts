@@ -1,5 +1,5 @@
-// Which animal the next session of v1 will be with, as somebody says it before the start (AnimalLine.vue is the form). Those that have run are kept
-// by the main process (electron/animals.cjs), with what was said of each, so that one press is enough for all that stays the same.
+// Which animal the next session will be with, as somebody says it before the start (AnimalLine.vue is the form), of v0.3 or of v1. Those that have
+// run are kept by the main process (electron/animals.cjs), with what was said of each, so that one press is enough for all that stays the same.
 //
 // No animal shall get into the record of another one:
 // - It is asked for anew for every session. Once one has begun nothing is left of what was typed.
@@ -145,10 +145,10 @@ export function createAnimal(all: readonly Field[] = fieldsOf(schema as Schema))
       keep()
     },
     look,
-    /** A session has begun with it, and the main process has forgotten what was typed: the next one is with another animal, as far as anybody knows */
+    /** A session has begun with it, or without any: the next one is with another animal, as far as anybody knows, also for a window that is opened later */
     used(): void {
-      clearTimeout(next)
       begin()
+      keep()
     },
     /** Once it is over: its animal is the first of them then */
     read,

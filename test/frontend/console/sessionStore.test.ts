@@ -549,7 +549,7 @@ describe('the steps', () => {
 describe('what the main process does', () => {
   it('closes the window of a lost session, and shows a file that the session has', async () => {
     const session = await open()
-    const files = { dataFile: 'D:\\VirmenData\\hallway04_experiment-20261225-090000.txt', operatorFile: 'D:\\VirmenData\\hallway04_experiment-20261225-090000.operator.jsonl' }
+    const files = { dataFile: 'D:\\three-maze-data\\hallway04_experiment-20261225-090000.txt', operatorFile: 'D:\\three-maze-data\\hallway04_experiment-20261225-090000.operator.jsonl' }
     backend.begin(files)
     backend.breakOff({ stop: true })
     await vi.advanceTimersByTimeAsync(AGAIN_MS)

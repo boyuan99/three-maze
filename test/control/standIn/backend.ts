@@ -1,5 +1,6 @@
 // A stand-in for the backend as the pages meet it over its WebSocket (docs/operator-console.md): it lets a pretended session
 // (session.ts) run and tells of it, takes the steps of the operator, and has the port of the serial monitor.
+import type { RigChoice } from '../../../src/electron.d.ts'
 import { clock } from './clock.ts'
 import { createDevice } from './device.ts'
 import type { Experiment } from './experiments.ts'
@@ -17,8 +18,8 @@ export const TOKEN = 'the token of the control window'
 
 type Message = { type: string, data?: Record<string, any>, requestId?: number, timestamp?: number }
 
-/** `rig`: what a look at the ports and the folder says; `experiments`: the files of experiments/ */
-export function createBackend(rig: () => Look, experiments: () => readonly Experiment[]) {
+/** `rig`: what a look at the ports and the folder says; `experiments`: the files of experiments/; `onRuns`: a session has begun */
+export function createBackend(rig: () => Look, experiments: () => readonly Experiment[], onRuns: () => void = () => {}) {
   let session: Session | null = null, askedAt = 0, events: object[] = [], isEnding = false, toldAt = -Infinity, wasState = '', letGo: ReturnType<typeof setTimeout> | undefined
   const sockets = new Set<Socket>(), backend = {
     isUp: true, port: 8765,
@@ -88,6 +89,7 @@ export function createBackend(rig: () => Look, experiments: () => readonly Exper
     events = [...events, ...added].slice(-EVENTS_KEPT)
     for (const event of added) tellAll('session_event', event)
     if (rows.length) tellAll('session_positions', { rows })
+    if (session.state === 'running' && wasState !== 'running') onRuns()
     if (!isUrgent && !added.length && session.state === wasState && now - toldAt < STATUS_MS) return
     ;[toldAt, wasState] = [now, session.state]
     tellAll('session_status', statusNow()!)
@@ -111,7 +113,7 @@ export function createBackend(rig: () => Look, experiments: () => readonly Exper
         socket.isObserver = true
         return answer('observing', { session: statusNow(), events })
       case 'operator': return step(data, answer, message.timestamp)
-      case 'describe': return describe(data.filename, answer)
+      case 'describe': return describe(data.filename, answer, data.rig)
       case 'drive':
         if (!session?.driver) return answer('drive_error', { error: 'Only a rehearsal can be steered' })
         session.drive('keys')
@@ -145,16 +147,20 @@ export function createBackend(rig: () => Look, experiments: () => readonly Exper
   }
   type Answers = (type: string, what: object) => void
   /** Without a file it says what holds for the rig alone */
-  function describe(file: string | undefined, answer: Answers): void {
+  function describe(file: string | undefined, answer: Answers, chosen: RigChoice['constants'] = {}): void {
     const experiment = experiments().find(one => one.file === file), { ports, canWrite } = rig()
     if (session && ['starting', 'running'].includes(session.state)) return answer('describe_error', { error: 'A session is running, and that comes first' })
     if (file === undefined) return answer('description', { experiment: null, ports, warnings: [] })
     if (!experiment) return answer('describe_error', { error: `There is no file ${file} in the folder experiments` })
     const { maze, settings, actions, isSparse, mistake, told } = experiment, reward = settings.find(({ name }) => name === 'WATER_DURATION_MS')?.value ?? null
     if (mistake) return answer('describe_error', { error: mistake })
+    // One that brings its own code does not ask for what is chosen
+    const { PORT, DATA_DIR, DAQ_DEVICE, DAQ_CHANNEL } = isSparse ? {} : chosen, output = DAQ_DEVICE && `${DAQ_DEVICE}/${DAQ_CHANNEL}`, takesFiles = canWrite || (DATA_DIR !== undefined && DATA_DIR !== RIG.folder)
     answer('description', {
-      experiment: file, maze, start: isSparse ? null : { x: 0, z: 0, heading: 0 }, settings, actions, port: RIG.port, ports, output: 'Dev1/ao0', reward: { ms: reward, variable: isSparse === true },
-      folder: { path: RIG.folder, isThere: canWrite, canWrite, freeBytes: canWrite ? 512e9 : null },
+      experiment: file, maze, start: isSparse ? null : { x: 0, z: 0, heading: 0 }, settings, actions, port: PORT ?? RIG.port, ports, output: output ?? RIG.output, reward: { ms: reward, variable: isSparse === true },
+      folder: { path: DATA_DIR ?? RIG.folder, isThere: takesFiles, canWrite: takesFiles, freeBytes: takesFiles ? 512e9 : null },
+      canChoose: { ballPort: !isSparse, waterOutput: !isSparse, dataFolder: !isSparse },
+      inFile: { ...PORT && PORT !== RIG.port && { ballPort: RIG.port }, ...output && output !== RIG.output && { waterOutput: RIG.output }, ...DATA_DIR && DATA_DIR !== RIG.folder && { dataFolder: RIG.folder } },
       rehearsal: isSparse ? { available: false, reason: `${file} cannot be rehearsed: it does not build on backend/src/hallway_base.py but brings its own code for the ball and the valve` } : { available: true },
       warnings: isSparse ? [`${file} was only read for this and not run. What its text does not say is missing here`] : [], ...told,
     })
@@ -189,8 +195,8 @@ export function createBackend(rig: () => Look, experiments: () => readonly Exper
       tell()
       // It takes no other one as long as it has one, and says so to the new window only
       if (session && ['starting', 'running'].includes(session.state)) return
-      const isTaken = !options.rehearsal && [...sockets].some(({ serial }) => serial === RIG.port)
-      const error = `could not open port '${RIG.port}': PermissionError(13, 'Access is denied.', None, 5). A Serial Monitor window has this port open: close it there first`
+      const { port } = options.rig ?? RIG, isTaken = !options.rehearsal && [...sockets].some(({ serial }) => serial === port)
+      const error = `could not open port '${port}': PermissionError(13, 'Access is denied.', None, 5). A Serial Monitor window has this port open: close it there first`
       session = createSession(isTaken ? { ...options, faults: { fails: { after: 0.9, error } } } : options)
       askedAt = options.askedAt
       events = []

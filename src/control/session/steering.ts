@@ -1,18 +1,16 @@
-// The keys of a rehearsal in this window (src/console/drive.js): the arrows, or W, A and D, move the animal, with Shift faster, and after a press
-// on the live view the mouse turns it, until Escape. The window of the stimulus has the same, for whoever has gone there.
+// The keys of a rehearsal in this window (src/console/drive.js): the arrows, or W, A and D, move the animal, with Shift faster. The window of the
+// stimulus has the same, and the mouse, for whoever has gone there: a press on the live view leads to it (LivePicture.vue).
 //
 // The arrows steer from everywhere but a list and a field, also when a row of words has the focus, which would go along with them. As long as
 // the walker runs they do so only where nothing else wants them; then it gives way. S stays the key of the black stimulus.
 import { onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
-import type { Ref } from 'vue'
 import { attachDrive } from '../../console/drive.js'
 import { isPanelOpen } from '../../ui/focus.ts'
 import { useControl } from '../control.ts'
 
-/** `picture`: that of the live view, or null while there is none. Whether it holds the pointer is what this gives */
-export function useSteering(picture: Readonly<Ref<HTMLElement | null>>): Readonly<Ref<boolean>> {
+export function useSteering(): void {
   const { session, store, view, isRunning, isRehearsal } = useControl()
-  const holdsPointer = ref(false), isShown = ref(true)
+  const isShown = ref(true)
 
   /** What drive.js takes for the window: it hears the keys there that are meant for the animal */
   const keys = {
@@ -30,18 +28,11 @@ export function useSteering(picture: Readonly<Ref<HTMLElement | null>>): Readonl
   }
 
   let detach = () => {}
-  const hold = () => { holdsPointer.value = document.pointerLockElement !== null && document.pointerLockElement === picture.value }
-  document.addEventListener('pointerlockchange', hold)
-  watch(() => isShown.value && isRunning.value && isRehearsal.value ? { mouse: picture.value ?? undefined } : null, (steers, before) => {
-    if (steers && before && steers.mouse === before.mouse) return
+  watch(() => isShown.value && isRunning.value && isRehearsal.value, (steers) => {
     detach()
-    detach = steers ? attachDrive(keys as unknown as Window, store.drive, steers) : () => {}
-  }, { immediate: true, flush: 'post' })
+    detach = steers ? attachDrive(keys as unknown as Window, store.drive) : () => {}
+  }, { immediate: true })
   onActivated(() => { isShown.value = true })
   onDeactivated(() => { isShown.value = false })
-  onBeforeUnmount(() => {
-    detach()
-    document.removeEventListener('pointerlockchange', hold)
-  })
-  return holdsPointer
+  onBeforeUnmount(() => { detach() })
 }

@@ -1,6 +1,6 @@
 // With what the next session of an experiment of v1 starts (StartLine.vue is the form): the settings that it offers, each as its file says until
 // somebody types another value. What is typed is kept as a text as long as it cannot be taken; a value that can be holds at once (view.startWith)
-// and shows in the cell of the water, too. As with all settings of a start, it holds for one session, and for the same once more from its summary.
+// and shows in the cell of the water, too. As with all settings of a start, it holds for one session, and for the same start once more if it fails.
 import { computed, reactive } from 'vue'
 import { lower } from '../../console/words.ts'
 import { limitsOf } from '../../experiment/limits.ts'

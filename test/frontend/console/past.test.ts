@@ -9,7 +9,7 @@ import { START } from './windowRig.ts'
 const RECORD: PastRecord = {
   sessionId: 'one', experiment: 'hallway04_experiment.py', maze: 'Hallway04', isRehearsal: false, startedAt: START, endedAt: START + 2_400_000, sawEnd: true,
   trials: 128, rewards: 127, manualRewards: 3, waterMs: 9100, falls: 2, distance: 12_100, settings: [{ name: 'TRIAL_END_Y', label: 'Trial ends at', unit: 'cm', value: 70 }],
-  port: 'COM3', hadValve: true, lateFrames: 4, dataFile: 'D:\\VirmenData\\a.txt', dataBytes: 2_350_000, operatorFile: 'D:\\VirmenData\\a.operator.jsonl', mark: null
+  port: 'COM3', hadValve: true, lateFrames: 4, dataFile: 'D:\\three-maze-data\\a.txt', dataBytes: 2_350_000, operatorFile: 'D:\\three-maze-data\\a.operator.jsonl', mark: null
 }
 
 it('is one that has ended, with all that its record says', () => {
@@ -24,6 +24,8 @@ it('is one that has ended, with all that its record says', () => {
     samples: { count: 0, perSecond: 0, ageMs: null }, window: { connected: false, ageMs: null, lateFrames: 4, warnings: [], picture: 'shown' }, position: { x: 0, z: 0, y: 0, heading: 0, speed: 0 }
   })
   expect(session.settingsIn(5)).toMatchObject([{ name: 'TRIAL_END_Y', value: 70 }])
+  // Nobody has named one before some version, and nobody has to
+  expect([pastOf({ ...RECORD, animal: 'm12' }).status.animal, pastOf({ ...RECORD, animal: null }).status]).toEqual(['m12', status])
 })
 
 it('of v1 has the animal, how its trials ended and its water, and says why it has ended', () => {

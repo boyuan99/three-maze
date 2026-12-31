@@ -28,8 +28,8 @@ const SIGNS = { warned: 'warning', bad: 'warning-octagon' }
 
 <template>
   <div class="row is-experiment" :class="{ 'is-chosen': isChosen && !isRunning }" role="option" :aria-selected="isChosen" :data-key="`row ${line.kind} ${line.id}`">
-    <span class="row__plan"><SmallPlan v-if="plan" :plan="plan" /><Icon v-else :name="line.kind === 'example' ? 'cube' : line.entry?.design ? 'map-trifold' : 'question'" /></span>
-    <!-- Those of v0.3 stand beside others of nearly the same name, and ask for no animal: which of the two it is has to be seen before the press -->
+    <span class="row__plan"><SmallPlan v-if="plan" :plan="plan" /><Icon v-else :name="line.kind === 'example' ? 'cube' : line.kind === 'tool' ? 'drop' : line.entry?.design ? 'map-trifold' : 'question'" /></span>
+    <!-- Those of v0.3 stand beside others of the same name, their new versions: which of the two it is has to be seen before the press -->
     <span class="row__name"><Middle :text="line.name" /><i v-if="line.kind === 'experiment' && !line.entry?.design" class="quiet">Python</i></span>
     <span v-whole class="row__maze clip">{{ line.place }}</span>
     <span v-if="isRunning" class="row__words is-now"><Icon name="play-fill" :size="12" />runs now</span>

@@ -1,4 +1,4 @@
-// What the page of a session says of it (src/control/session/): the four cells from the press on Run to the summary, where the animal is, what
+// What the page of a session says of it (src/control/session/): the four cells from the press on Run to its results, where the animal is, what
 // stands over the live view when it is not what the animal sees, and what somebody types for a setting. The words of the voice line, the
 // charts and the map have tests of their own in test/frontend/console.
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -7,10 +7,11 @@ import type { CellWords } from '../../../src/control/session/cells.ts'
 import { healthOf } from '../../../src/control/session/health.ts'
 import { hiddenBy, overOf } from '../../../src/control/session/over.ts'
 import { placeOf, placeWords } from '../../../src/control/session/place.ts'
-import { readSetting, standing } from '../../../src/control/session/settings.ts'
+import { countsFrom, nextTrial, readSetting, standing } from '../../../src/control/session/settings.ts'
 import { isSparing } from '../../../src/control/session/sparing.ts'
 import type { LiveState } from '../../../src/console/liveView.ts'
 import type { SessionStatus } from '../../../src/console/sessionLink.js'
+import type { Trial } from '../../../src/console/watch.ts'
 import { timeOf } from '../../../src/console/words.ts'
 import { windowRig } from '../console/windowRig.ts'
 import type { WindowRig } from '../console/windowRig.ts'
@@ -42,7 +43,7 @@ describe('the cells of a start', () => {
   it('have a tick only at what the backend has told', () => {
     rig.begin({ window: { connected: false }, port: null, valve: { available: false } }, false)
     expect(told(start())).toEqual(['now Screen 2: its window opens', 'waits COM3: then the Teensy wakes up', 'waits 70 ms: a reward', 'waits -: a new file'])
-    expect(told(start(null, { folder: 'D:\\VirmenData' }))[3]).toBe('waits D:\\VirmenData: a new file')
+    expect(told(start(null, { folder: 'D:\\three-maze-data' }))[3]).toBe('waits D:\\three-maze-data: a new file')
     const at = rig.now
     rig.now += 500
     expect(told(start(at)).slice(0, 2)).toEqual(['good Screen 2: its window is connected', 'now COM3: the Teensy wakes up, about 2 s'])
@@ -54,8 +55,8 @@ describe('the cells of a start', () => {
     expect(told(start(at)).slice(1, 3)).toEqual(['good COM3: it sends its samples', 'waits 70 ms: a reward'])
     rig.say({ valve: { available: true } })
     expect(told(start(at))[2]).toBe('good 70 ms: a reward; the valve answers')
-    rig.say({ valve: NO_CARD, dataFile: 'D:\\VirmenData\\a-20261224-213015.txt' })
-    expect(told(start(at)).slice(2)).toEqual(['warned 70 ms: no valve answers', 'good D:\\VirmenData: a-20261224-213015.txt'])
+    rig.say({ valve: NO_CARD, dataFile: 'D:\\three-maze-data\\a-20261224-213015.txt' })
+    expect(told(start(at)).slice(2)).toEqual(['warned 70 ms: no valve answers', 'good D:\\three-maze-data: a-20261224-213015.txt'])
   })
 
   it('of a rehearsal claim no port and no water', () => {
@@ -264,6 +265,20 @@ describe('the cells of a session of v1', () => {
     expect(of(sumCells(rig.session), 'rewards')).toMatchObject({ value: 4, more: 'simulated: counted, not given', tone: 'warned' })
   })
 
+  it('of a rehearsal say who moves the animal, that no water is given, and that nothing of the rig is opened', () => {
+    const cells = () => told(startCells(rig.session, { screen: null, look: null, connectedAt: null, now: rig.now }))
+    rig.begin({ ...V1, rehearsal: true, driver: null, isArmed: false, dataFile: undefined }, false)
+    expect(cells().slice(1, 3)).toEqual(['Keys: no port is opened', '-: counted, not given'])
+    rig.say({ isArmed: true, driver: 'walker', valve: { available: true }, port: 'COM9' })
+    expect(cells().slice(1, 3)).toEqual(['Walker: no port is opened', '-: counted, not given'])
+    rig.say({ state: 'failed', error: 'The stimulus window was closed', endedAt: rig.now })
+    expect(told(failedCells(rig.session, { screen: 'Screen 2', look: null })).slice(1, 3)).toEqual(['waits COM9: not opened', 'waits -: not opened'])
+    rig.begin({ ...V1, rehearsal: true, driver: 'walker', rewards: 4, waterMs: 160, manualRewards: 1, waterLimits: { longestMs: 300, gapMs: 250, mostMs: 200, leftMs: 40 } })
+    expect(of(run(), 'rewards')).toMatchObject({ value: 4, aside: '', first: '', more: 'counted, not given; 1 more by hand' })
+    expect(of(run(), 'time')).toMatchObject({ tone: 'warned' })
+    expect(of(sumCells(rig.session), 'rewards')).toMatchObject({ value: 4, more: 'counted, not given' })
+  })
+
   it('that came to nothing do not say what was opened, which nobody knows', () => {
     rig.begin({ ...V1, port: 'COM5', dataFile: undefined }, false)
     rig.say({ state: 'failed', error: 'Arming failed: the ball did not answer', endedAt: rig.now })
@@ -466,8 +481,10 @@ describe('Health', () => {
     rig.begin()
     expect(health()).toEqual({ stimulus: 'not measured yet: its window counts for 6 s', ball: '20 samples/s: 0.03 s ago, COM3', water: 'ready', data: '0.00 MB: written 0 s ago', backend: 'connected' })
     rig.does('mark')
-    rig.pass(8, { ...well, operatorFile: 'D:\\VirmenData\\a-20261224-213015.operator.jsonl' })
+    rig.pass(8, { ...well, operatorFile: 'D:\\three-maze-data\\a-20261224-213015.operator.jsonl' })
     expect(health()).toMatchObject({ stimulus: '60 frames/s: 0 late, clock right', data: '1.42 MB: written 7 s ago', steps: '1 entry: what you did' })
+    rig.say({ animal: 'm12' })
+    expect(health().steps).toBe('1 entry: and the animal')
     expect(health(null, true).ball).toBe('20 samples/s: 0.03 s ago')
     rig.say({ samples: { ageMs: 3300, perSecond: 0 } })
     expect(health().ball).toBe('0 samples/s: 3.3 s ago, COM3')
@@ -548,5 +565,15 @@ describe('a setting', () => {
 
   it('shows what will count, not what counts now', () => {
     expect([standing(REWARD), standing({ ...REWARD, waiting: 50 })]).toEqual([70, 50])
+  })
+
+  it('counts from the next trial on where that is so, and says which one that is, also between two of them', () => {
+    const later = { ...REWARD, applies: 'nextTrial' as const }
+    expect([countsFrom([REWARD], false), countsFrom([later, later], true)]).toEqual(Array(2).fill('a change counts from the next trial'))
+    expect([countsFrom([REWARD], true), countsFrom([REWARD, later], true)]).toEqual(['a change counts at once', 'a change counts at once or from the next trial'])
+    const trial = (number: number) => ({ number }) as Trial
+    expect(nextTrial({ trial: trial(5), trials: [trial(4)] })).toBe(6)
+    expect(nextTrial({ trial: null, trials: [trial(4), trial(5)] })).toBe(6)
+    expect(nextTrial({ trial: null, trials: [] })).toBe(1)
   })
 })

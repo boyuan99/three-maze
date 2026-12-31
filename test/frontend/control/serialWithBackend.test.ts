@@ -14,7 +14,7 @@ import { USUAL, useSerialPort } from '../../../src/control/serial/port.ts'
 import { MinimalBackendClient } from '../../../src/services/MinimalBackendClient.js'
 import { REPO_ROOT } from '../repositoryFiles.ts'
 
-vi.mock('../../../src/control/rest/rest.ts', () => ({ createRest: () => ({ chosen: shallowRef(null), look: shallowRef(null), entryOf: () => null, file: async () => {} }) }))
+vi.mock('../../../src/control/rest/rest.ts', () => ({ createRest: () => ({ chosen: shallowRef(null), look: shallowRef(null), entryOf: () => null, file: async () => {}, animal: { typed: { isNobody: false, values: {} } }, sessions: { recordOf: () => null }, startOf: () => null, nameOf: () => '', mazeOf: () => null, drawingOf: () => null, worldOf: () => '', rig: { now: shallowRef(null) } }) }))
 
 // The simulated rig models a Windows PC, and the backend needs the Python environment that npm ci creates
 const PYTHON = path.join(REPO_ROOT, '.venv', 'Scripts', 'python.exe'), TOKEN = 'the token of this test'

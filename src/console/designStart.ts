@@ -74,7 +74,7 @@ export function describeDesign(experiment: string, { rig, content }: DesignFacts
       reward: { ms: ms ?? null, variable: ms === undefined },
       settings: [], actions: [],
       folder: { path: rig.dataRoot ?? null, isThere: null, canWrite: null, freeBytes: null },
-      rehearsal: { available: true }, // the scene designer walks through it
+      rehearsal: { available: true },
       warnings: [...(unreal ? [`${unreal.text}: ${lower(unreal.why)}`] : []), ...(valve ? [] : ['This rig has no valve: rewards are recorded, and none is given'])]
     }
   }

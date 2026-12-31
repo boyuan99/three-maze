@@ -19,4 +19,11 @@ export function createTheme() {
     },
   }
 }
+
+/** Light or dark as the control window, for the pages of the other windows: the main process says it to every window so. Ends with `signal` */
+export function followTheme(signal: AbortSignal): void {
+  const dark = matchMedia('(prefers-color-scheme: dark)'), look = () => { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light' }
+  dark.addEventListener('change', look, { signal })
+  look()
+}
 export type ThemeChoice = ReturnType<typeof createTheme>

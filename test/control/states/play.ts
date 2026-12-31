@@ -30,14 +30,14 @@ export interface Playing extends Partial<SessionOptions> {
   /** What a person does on the page on the way, s after the start */
   on?: ReadonlyArray<readonly [t: number, act: (hands: Hands) => unknown]>
 }
-/** A session that has been running for so many seconds now, with the page open all along */
+/** A session that has been running for so many seconds now, with the page open all along. A rehearsal has no animal */
 export async function run(hands: Hands, seconds: number, { id = 'hallway04', done = DONE, more = [], seed = 314, on = [], ...options }: Playing = {}): Promise<void> {
   const { world, settle } = hands
   clock.advanceTo(BEGINS)
   // At rest the page asks what a start would open, and knows it when somebody presses Run
   await settle()
   await settle()
-  world.begin(id, { script: [...done, ...more], seed, ...options })
+  world.begin(id, { script: [...done, ...more], seed, animal: options.rehearsal ? null : 'M0417', ...options })
   // The page is there from the press on. While it starts it asks what its window was given, and loads the maze: in real time, before that of
   // the day goes on
   for (const t of [0.01, STARTED]) {
@@ -103,8 +103,15 @@ export const runningV1 = (seconds: number, playing: PlayingV1 = {}, then?: State
 /** One that the operator has ended after so long, `later` s ago */
 export const ended = (seconds: number, { later = 41, ...playing }: Playing & { later?: number } = {}, then?: State['then']): Pick<State, 'then'> => running(seconds, { endsAt: seconds, ...playing }, async (hands) => {
   clock.advanceTo(BEGINS + 1000 * (seconds + later))
+  await hands.settle()
   await then?.(hands)
 })
+/** The states of the window of the results, and what a person does there: nothing, or another one of its lists */
+export const RESULTS = 'The window of the results'
+export const results = (state: Pick<State, 'then' | 'designs' | 'world'>, tab?: 'trials' | 'events'): Pick<State, 'then' | 'designs' | 'world' | 'results'> => ({ ...state, results: async ({ press }) => { if (tab) await press(`tab ${tab}`) } })
 /** What a person has chosen, opened or written on the page */
 export const at = (hands: Hands) => hands.control.view
 export const choose = (kind: 'experiment' | 'maze' | 'example', id: string): Pick<State, 'then'> => ({ then: ({ control: { view } }) => { view.chosen = { kind, id: kind === 'experiment' ? `${OWN}${id}_experiment.py` : id } } })
+/** The states of the window of Look, and what a person does there who wants to stand where the animal begins */
+export const LOOK = 'The window of Look'
+export const fromStart = (): void => { document.querySelector<HTMLElement>('.look .word:not(.is-on)')!.click() }

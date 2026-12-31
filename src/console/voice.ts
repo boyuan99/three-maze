@@ -17,7 +17,8 @@
 //   titleOf     the title of the window, which the task bar shows, too
 //   partsOf     the facts of a session that runs, { part, name, text, tone }: what is wrong comes first
 //   startFacts, sumFacts, restFacts   the line of facts while it starts, of a session that is over, and of a choice at
-//               rest: { text, tone, tip, gives }, where `gives` is one that may be cut short
+//               rest: { text, tone, tip, gives }, where `gives` is one that may be cut short. countFact is what came of
+//               one that is over
 //   verdictOf   (session, waterShutAt) the worst that happened in a session that is over, or null: { tone, text, why,
 //               mark }. The kept record and the list of sessions have it as { tone, text: mark }
 //   signOf      the icon of a voice line, '' for none; hasPort whether the port of a look is there; nextOf what was
@@ -86,7 +87,7 @@ export interface Verdict extends Voice { tone: 'warned' | 'bad', mark: string }
 
 /** What is chosen in the list: an entry of the library, a maze that none of them uses, or an example in code */
 export interface Chosen {
-  kind: 'experiment' | 'maze' | 'example'
+  kind: 'experiment' | 'tool' | 'maze' | 'example'
   id: string
   name: string
   about: string
@@ -110,8 +111,8 @@ export interface Look {
   /** Whether a file can be written into the folder of the data. Not without its disk, into a full one, or where Windows forbids it */
   canWrite: boolean | null
   // Of v1, by its rig file:
-  /** There is none, or it cannot be used: then nothing else is known of the rig */
-  trouble?: { tone: 'warned' | 'bad', text: string, why: string } | null
+  /** There is none, or it cannot be used: then nothing else is known of the rig. `isOfPort`: another port for the ball mends it, and no other file */
+  trouble?: { tone: 'warned' | 'bad', text: string, why: string, isOfPort?: boolean } | null
   /** The ball is only simulated, and needs no port */
   isPretended?: boolean
   /** The disk has less room than a session needs to begin */
@@ -123,8 +124,8 @@ export interface Look {
 /** What a page knows of itself. What it leaves out is not said */
 export interface WindowState extends Partial<Omit<Seen, 'session' | 'valveOpen'>> {
   session: SeenSession | null
-  /** The valve may be open. 'flush': since its line was flushed, and not since a session */
-  valveOpen?: Seen['valveOpen'] | 'flush'
+  /** The valve may be open. 'flush', 'test': since its line was flushed, or it was tested, and not since a session */
+  valveOpen?: Seen['valveOpen'] | 'flush' | 'test'
   /** The warnings that somebody has seen, by their ids: how bad each was then */
   known?: Readonly<Record<string, number>>
   /** It is asked whether to end the session, from a button or by the X of the window */
@@ -589,11 +590,11 @@ export function voiceOf(state: WindowState, alarms: readonly Alarm[], now: numbe
     const what = session.status.rehearsal ? 'The file is being closed.' : 'The valve, the port and the file are being closed.'
     return { tone: 'plain', sign: 'hourglass', text: 'Ending', why: session.state === 'lost' ? `The stimulus is being closed. The ${tellerOf(session)} does not answer.` : what }
   }
-  // The water may still run: that stands before a start and a summary, of whatever session, and at rest
+  // The water may still run: that stands before a start, of whatever session, and at rest
   if (state.valveOpen && !isRunning(state)) {
     return {
       tone: 'bad', id: 'valve-open', text: 'The valve may be open', act: { label: 'I have shut off the water', run: 'water-shut' },
-      why: `Shut off the water by hand now. ${state.valveOpen === 'flush' ? 'The flush of its line could not close it.' : session?.status.valve.mayBeOpen ? 'The session is over, but the valve could not be closed.' : 'The last session could not close the valve.'}`
+      why: `Shut off the water by hand now. ${state.valveOpen === 'flush' ? 'The flush of its line could not close it.' : state.valveOpen === 'test' ? 'The test of it could not close it.' : session?.status.valve.mayBeOpen ? 'The session is over, but the valve could not be closed.' : 'The last session could not close the valve.'}`
     }
   }
   if (session?.state === 'starting') return startVoice(state, session, now)
@@ -658,7 +659,7 @@ function restVoice({ backend, cancelledAt = null, chosen, look }: WindowState, n
   if (backend === false && !chosen?.design) return { tone: 'bad', text: 'The backend does not answer', why: 'Nothing can run until it does. Close three-maze and open it again.' }
   if (cancelledAt !== null && now - cancelledAt < CANCELLED_MS) return { tone: 'plain', text: 'Start cancelled' }
   if (!chosen) return { tone: 'plain', text: '' }
-  if (chosen.kind !== 'experiment') return { tone: 'plain', text: chosen.kind === 'maze' ? 'No experiment' : 'Example' }
+  if (chosen.kind !== 'experiment') return { tone: 'plain', text: chosen.kind === 'maze' ? 'No experiment' : chosen.kind === 'tool' ? chosen.name : 'Example' }
   if (chosen.problem || !(chosen.maze || chosen.design)) return { tone: 'bad', text: 'Cannot run' }
   // Ready is what somebody has looked at: the port is there, and the folder takes a file
   if (!look) return { tone: 'plain', text: 'Looking at the rig' }
@@ -723,12 +724,16 @@ const STEPS_OF_START: Record<NonNullable<Status['scene']>, string> = {
 export function startFacts({ askedAt, status }: SeenSession, now: number, place: string): Fact[] {
   const waits = now - (askedAt ?? status.startedAt)
   // Its runtime tells of itself as soon as it is there
-  if (status.isV1) return [{ text: place }, { text: status.isArmed ? STEPS_OF_START[status.scene ?? 'absent'] : status.sessionId ? 'the ball, the valve and the files are being opened' : 'its rig runtime starts' }]
+  if (status.isV1) return [{ text: place }, { text: status.isArmed ? STEPS_OF_START[status.scene ?? 'absent'] : !status.sessionId ? 'its rig runtime starts' : status.rehearsal ? 'its files are being opened' : 'the ball, the valve and the files are being opened' }]
   const what = waits <= LATE_START_MS ? 'the first sample comes about 2.5 s after the press'
     : !status.window.connected ? `waiting for the stimulus window for ${lasting(waits)}`
       : status.rehearsal ? `the backend was asked for it ${lasting(waits)} ago` : `the ball and the valve were asked for ${lasting(waits)} ago`
   return [...(status.maze ? [{ text: `in ${status.maze}` }] : []), { text: place }, { text: what }]
 }
+
+/** '112 trials, 112 rewards': what came of a session; '' if its experiment does not count them */
+export const countFact = ({ status: { trials, rewards } }: Pick<SeenSession, 'status'>): string =>
+  [trials !== null && plural(trials, 'trial'), rewards !== null && plural(rewards, 'reward')].filter(Boolean).join(', ')
 
 /** Of a session that is over. What went wrong has the tone of the voice line, and is told once: not again what the voice line says */
 export function sumFacts(session: SeenSession, voice: Voice, now: number): Fact[] {
@@ -751,6 +756,7 @@ export function sumFacts(session: SeenSession, voice: Voice, now: number): Fact[
 /** What one has to know of a choice before it runs. `last` and `rehearsed`: its last session and rehearsal, of the kept records */
 export function restFacts(chosen: Chosen, last: Ran | null, rehearsed: Ran | null, now: number): Fact[] {
   const { kind, about, maze, design, problem, changedSince = '', isImported } = chosen, story: Fact = { text: about, gives: 'way' }
+  if (kind === 'tool') return [story]
   if (kind === 'example') return [story, { text: 'a scene in code, from the beginnings of the program' }]
   if (kind === 'maze') return [story, { text: isImported ? 'imported by hand' : 'no experiment names it' }]
   const trials = ({ trials: count }: Ran, before: string) => count === null ? '' : `${before}${plural(count, 'trial')}`
@@ -766,7 +772,7 @@ export function restFacts(chosen: Chosen, last: Ran | null, rehearsed: Ran | nul
     ...(maze ? [{ text: `in ${maze.name}${maze.floor && `, ${maze.floor}`}` }] : []),
     ...(design && design.worlds.length > 1 ? [{ text: `${design.worlds.length} worlds` }] : []),
     { text: ran ?? 'never run here' },
-    ...(maze ? [checked()] : [])
+    ...(maze || design ? [checked()] : [])
   ]
 }
 /** What is read of a kept record */

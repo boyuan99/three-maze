@@ -2,7 +2,7 @@
 // whatever was kept, and compared with what would run now.
 import { describe, expect, it } from 'vitest'
 import type { PositionRow } from '../../../src/console/plan.ts'
-import { changedSince, readRecords, recordOf } from '../../../src/console/records.ts'
+import { changedSince, readAdded, readRecords, recordOf, withAdded } from '../../../src/console/records.ts'
 import type { SessionRecord } from '../../../src/console/records.ts'
 import type { SessionStatus } from '../../../src/console/sessionLink.js'
 
@@ -13,7 +13,7 @@ const status = (more: Partial<SessionStatus> = {}): SessionStatus => ({
   state: 'ended', sessionId: 's1', experiment: 'hallway04_experiment.py', maze: 'Hallway04', start: { x: 0, z: 0, heading: 0 }, startedAt: START, endedAt: START + 60_000,
   summary: { numTrials: 2 }, trials: 2, rewards: 2, manualRewards: 1, waterMs: 210, lastTrialAt: START + 50_000, lastRewardAt: START + 50_000,
   samples: { count: 1200, perSecond: 20, ageMs: 40 }, port: 'COM3', valve: { available: true },
-  dataFile: 'D:\\VirmenData\\hallway04_experiment-20261225-090000.txt', dataBytes: 58_000,
+  dataFile: 'D:\\three-maze-data\\hallway04_experiment-20261225-090000.txt', dataBytes: 58_000,
   window: { connected: true, ageMs: 30, fps: 60, lateFrames: 3, warnings: ['a warning'], picture: 'shown' },
   position: { x: 0, z: 0, y: 2, heading: 0, speed: 0 }, frozen: false, blank: false, steps: [],
   settings: [
@@ -38,7 +38,7 @@ describe('the record of a session', () => {
       sessionId: 's1', experiment: 'hallway04_experiment.py', ...ORIGIN, isRehearsal: false, animal: null,
       startedAt: START, endedAt: START + 60_000, sawEnd: true, endedBy: null, trials: 2, rewards: 2, manualRewards: 1, waterMs: 210, falls: null, distance: 120,
       settings: [{ name: 'WATER_DURATION_MS', label: 'Reward', unit: 'ms', value: 70 }, { name: 'TRIAL_END_Y', label: 'Trial ends at', unit: 'cm', value: 60 }],
-      port: 'COM3', hadValve: true, fps: 60, lateFrames: 3, dataFile: 'D:\\VirmenData\\hallway04_experiment-20261225-090000.txt',
+      port: 'COM3', hadValve: true, fps: 60, lateFrames: 3, dataFile: 'D:\\three-maze-data\\hallway04_experiment-20261225-090000.txt',
       dataBytes: 58_000, operatorFile: null, error: '', mark: null
     })
     const long = session({}, { trials: Array(2).fill(trial(...Array.from({ length: 100 }, (_, i) => row(i, -i)))) })
@@ -135,6 +135,19 @@ describe('records that were kept', () => {
     const [read] = readRecords([{ ...odd, sessionId: 's1', experiment: 'a.py', startedAt: START, settings: [null, { name: 'A' }, { value: 3 }, { name: 'B', value: 5 }] }])
     expect(read).toMatchObject({ trials: null, dataFile: null, isRehearsal: false, mark: null, error: '', endedAt: START, settings: [{ name: 'B', label: 'B', unit: '', value: 5 }] })
   })
+})
+
+it('what a person has said of a session stands with it: another name of its animal beside the first one, a note, and that it is put away', () => {
+  const record = recordOf(session({ animal: 'M0471' }), ORIGIN), nameless = recordOf(session(), ORIGIN)
+  const added = { note: 'Spout moved', animal: 'M0417', isArchived: true }
+  expect(withAdded(record, added)).toEqual({ ...record, animal: 'M0417', animalAtStart: 'M0471', note: 'Spout moved', isArchived: true })
+  expect(withAdded(nameless, { animal: 'M0417' })).toEqual({ ...nameless, animal: 'M0417', animalAtStart: null })
+  // Nothing, or the name that it had
+  for (const nothing of [undefined, {}, { note: '', animal: '', isArchived: false }, { animal: 'M0471' }]) expect(withAdded(record, nothing)).toEqual(record)
+  expect([...readAdded([{ ...record, added }, { ...nameless, sessionId: 's2' }, { sessionId: 's3', added: { note: 'x' } }])]).toEqual([['s1', added], ['s3', { note: 'x', animal: '', isArchived: false }]])
+  // Whatever stands there
+  for (const odd of [null, 7, {}, [null, 7, { added }, { sessionId: 's1' }, { sessionId: 's1', added: 'x' }, { sessionId: 's1', added: { note: 7, animal: {}, isArchived: 'yes' } }]]) expect(readAdded(odd).size).toBe(0)
+  expect(readRecords([{ ...record, added }])).toEqual([record])
 })
 
 it('what has changed since a rehearsal is said in words, also that nobody knows', () => {

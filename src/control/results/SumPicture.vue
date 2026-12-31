@@ -6,14 +6,14 @@ import { isLong, layOut } from '../../console/map.ts'
 import { plural } from '../../console/words.ts'
 import Icon from '../../ui/parts/Icon.vue'
 import MenuButton from '../../ui/parts/MenuButton.vue'
-import { useControl } from '../control.ts'
-import MapDrawing from './MapDrawing.vue'
-import { usePicking } from './picking.ts'
-import { usePlans } from './plans.ts'
-import { useSize } from './size.ts'
-import TimesChart from './TimesChart.vue'
+import MapDrawing from '../session/MapDrawing.vue'
+import { usePicking } from '../session/picking.ts'
+import { usePlans } from '../session/plans.ts'
+import { useShown } from '../session/shown.ts'
+import { useSize } from '../session/size.ts'
+import TimesChart from '../session/TimesChart.vue'
 
-const { session } = useControl(), { shown, trials } = usePicking(), { planOf, worlds, hasWorlds, isComing } = usePlans()
+const { session } = useShown(), { shown, trials } = usePicking(), { planOf, worlds, hasWorlds, isComing } = usePlans()
 const figure = ref<HTMLElement | null>(null), size = useSize(figure)
 /** So many trials there were in each, for the choice and for what stands there first */
 const counts = computed(() => new Map(worlds.value.map(world => [world, trials.value.reduce((sum, trial) => sum + (trial.world === world ? 1 : 0), 0)])))

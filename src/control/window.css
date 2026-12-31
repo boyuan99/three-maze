@@ -17,8 +17,9 @@
 @media (min-width: 1300px) { .control { --edge: 40px; --gap: 44px; } }
 @media (min-width: 1700px) { .control { --edge: 56px; --gap: 56px; } }
 
-/* So low a window that the lower part would vanish scrolls instead */
-.control .page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden auto; }
+/* So low a window that the lower part would vanish scrolls instead. What is to stay at its place in it then the list says (rest/Rows.vue), and
+   not the browser, which goes by what it finds first */
+.control .page { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden auto; overflow-anchor: none; }
 /* Pushes what follows it to the end of its line */
 .control .push { flex: 1; }
 .control :where(i) { font-style: normal; }

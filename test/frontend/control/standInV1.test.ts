@@ -72,6 +72,43 @@ describe('a pretended session of v1', () => {
     expect(last.telemetry!.water!.volume_ul).toBeCloseTo(10 * 4.7, 0) // 60 ms each
   })
 
+  it('has a line that waits for the next trial, as long as it is not taken back, and moves then', async () => {
+    const one = await session('hallway02', { script: [[20, { set: { trialEndCm: 40 } }], [20.2, { set: { trialEndCm: 70 } }], [20.4, { set: { trialEndCm: 30 } }]] })
+    const task = (t: number) => { const { trial, variables, waits } = play(one, t, 0.1).telemetry!.task!; return { trial, at: variables!.trialEndCm, waits } }
+    const { trial } = task(20.1)
+    expect([task(20.1), task(20.3), task(20.5)]).toEqual([{ trial, at: 70, waits: { trialEndCm: 40 } }, { trial, at: 70, waits: undefined }, { trial, at: 70, waits: { trialEndCm: 30 } }])
+    expect(task(60)).toEqual({ trial: expect.any(Number), at: 30, waits: undefined })
+    const ends = eventsOf(one, 'trial_end').map(({ values }) => (values as Record<string, number>).trialEndCm)
+    expect(ends).toEqual(ends.map((_, i) => i < trial! ? 70 : 30))
+  })
+
+  it('is rolled in a rehearsal by the walker, or by a person with the keys, and by nobody else', async () => {
+    const one = await session('t-maze-alternation', { rehearsal: true, faults: { noPlace: true } }), answers: unknown[] = []
+    const ask = (action: object) => { one.command('monitor-1', 'a', action as never, undefined, (type, data) => { answers.push({ type, ...data }) }) }
+    const pose = () => one.said(t).telemetry!.pose!
+    let t = 12
+    expect(play(one, t, 0.1)).toMatchObject({ state: 'running', rehearsal: true, simulated: ['motion', 'reward'], telemetry: { distance_cm: 0 } })
+    expect([one.said(t).driver, one.said(t).port, one.events.flatMap(({ warning }) => warning?.code ?? [])]).toEqual([undefined, undefined, ['data_elsewhere']])
+    ask({ walker: { on: true } })
+    for (; t < 60; t += 0.1) one.advanceTo(t)
+    expect(one.said(t)).toMatchObject({ driver: 'walker', telemetry: { water: { manual: 0 } } })
+    expect(one.said(t).telemetry!.water!.rewards).toBeGreaterThan(4)
+    // At half the full speed it turns by 60 degrees in a second. A key that is let go moves nothing half a second later
+    const { yaw } = pose()
+    for (const until = t + 1; t < until; t += 0.1) { ask({ drive: { forward: 0, left: 0, turn: 0.5 } }); one.advanceTo(t) }
+    expect(one.said(t).driver).toBe('keys')
+    expect(Math.abs(Math.cos(pose().yaw - yaw) - 0.5)).toBeLessThan(0.1)
+    one.advanceTo(t += 0.6)
+    expect(one.said(t).driver).toBeUndefined()
+    // How it rolled is in no record
+    expect(one.events.flatMap(({ request }) => request ? Object.keys(request.action) : [])).toEqual(['walker'])
+
+    const real = await session()
+    play(real, 12)
+    real.command('monitor-1', 'a', { walker: { on: true } } as never, undefined, (type, data) => { answers.push({ type, ...data }) })
+    expect(answers.at(-1)).toMatchObject({ type: 'error', message: 'No rehearsal is running, and in a session only the animal rolls the ball.' })
+  })
+
   it('does what an operator asks for, and answers', async () => {
     const one = await session('y-maze-gratings'), answers: unknown[] = [], ask = async (action: object, trial?: number) => {
       let answer: unknown

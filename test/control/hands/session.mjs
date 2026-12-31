@@ -1,5 +1,6 @@
-// The page of a session, from the press on Run to its summary: what is there before the animal runs, the live view, a trial that is picked, the
-// events, the settings, the files, and a rehearsal that is steered. What the window itself does with keys and presses is in frame.mjs.
+// The page of a session, from the press on Run to its end: what is there before the animal runs, the live view, a trial that is picked, the events, the
+// settings, the files, and a rehearsal that is steered. What the window itself does with keys and presses is in frame.mjs, and the results of a session
+// are in results.mjs.
 const BARE = { types: false }, CTRL = ['control']
 const STATE = '.voice__state', RUNS = 'Running', TIMES = '.trials .chart', LIVE = '.live canvas', OVER = '.picture__over', EVENTS = '[data-key="events"]'
 const REWARD = 'WATER_DURATION_MS', FIELD = `[data-key="field ${REWARD}"]`, ROW = `[data-key="setting ${REWARD}"]`
@@ -19,6 +20,7 @@ export default {
   async 'a start opens one thing after the other, and draws before the animal runs' (it) {
     const { open, press, run, wait, text, check } = it
     await open('')
+    await press('[data-key="animal none"]')
     // Pictures that the live view draws
     await run(`(() => {
       const { prototype: gl } = WebGL2RenderingContext, { clear } = gl
@@ -224,6 +226,7 @@ export default {
     await state('(world.experiments.find(({ name }) => name === "zigzag").settings = world.experiments.find(({ name }) => name === "two_rewards").settings, 0)')
     await run('hands.control.choose({ kind: "experiment", id: "serial_custom_experiment_zigzag_experiment.py" })')
     await wait(500)
+    await press('[data-key="animal none"]')
     await press('[data-key="run"]')
     await wait(4000)
     const high = () => run('document.querySelector(".map").offsetHeight'), before = await high()
@@ -468,25 +471,8 @@ export default {
     check('and stays small', await text(STATE), RUNS)
   },
   async 'the files of a session' (it) {
-    const { open, press, key, wait, state, check, run, text } = it
-    await open('ended')
-    const file = await state('session.status.dataFile'), asked = () => state('world.asked.filter(([what]) => what === "showSessionFile").map(([, file]) => file).join()')
-    await press('[data-key="show-file"]')
-    check('the data in their folder', await asked(), file)
-    await press('[data-key="steps-file"]')
-    check('and what the operator did', await asked(), `${file},${file.replace('.txt', '.operator.jsonl')}`)
-    await press('[data-key="copy-path"]')
-    check('the path, taken along', [await run('window.copied'), await state('control.message.value')].join(), `${file},Path copied`)
-    await run('void (hands.world.electron.showSessionFile = async () => false)')
-    await press('[data-key="show-file"]')
-    check('one that is not there', await state('control.message.value'), `${file.split('\\').at(-1)} is not there now.`)
-    await open('running')
-    await run('(() => { hands.world.backend.garble = status => ({ ...status, dataFile: undefined }) })()')
-    await key('e', CTRL)
-    await wait(500)
-    await key('E', ['control', 'shift'])
-    await wait(1700)
-    check('none is made up where nobody has told of one', await text('.line.is-file .nothing'), 'Nobody has told of one')
+    const { open, press, state, check } = it
+    const asked = () => state('world.asked.filter(([what]) => what === "showSessionFile").map(([, file]) => file).join()')
     await open('running-all')
     const data = await state('session.status.dataFile')
     await press('[data-key="health data"]')
@@ -495,32 +481,19 @@ export default {
     await press('[data-key="failed file"]')
     check('the file with the mistake', await state('world.asked.filter(([what]) => what === "openFolder").join(" ")'), 'openFolder,experiments,hallway04_experiment.py')
   },
-  async 'the summary' (it) {
-    const { open, key, press, count, has, state, check, text, run, wait, later } = it
-    await open('running')
-    await key('e', CTRL)
-    await wait(500)
-    await key('E', ['control', 'shift'])
-    await later(3)
-    await wait(200)
-    check('ended', await text(STATE), 'Ended')
-    check('every trial has its small plan', await count('[data-key="sheet"] .frame'), n => n > 60)
-    check('the animal is gone from the map, and its ways are there', [await has('.sum .map__animal'), await count('.sum .map__past')].join(), 'false,50')
-    await press('[data-key="sheet"] .frame[data-trial="3"]')
-    check('one is picked here, too', [await state('view.picked'), await hasWay(it)].join(), '3,true')
-    await key('End', [], BARE)
-    await wait(100)
-    check('End goes to the last', await state('view.picked'), await state('session.trials.at(-1).number'))
-    check('and brings it into view', await run('document.querySelector(".frame.is-picked").getBoundingClientRect().bottom <= innerHeight'), true)
-    await key('Escape', [], BARE)
-    check('Escape lets go, and the summary stays', [await state('view.picked'), await text(STATE)].join(), ',Ended')
-    await open('ended-water-shut')
-    check('after somebody has shut off the water no trial counts as rewarded', await run('[...document.querySelectorAll(".frame")].slice(-5).map(one => one.classList.contains("is-dry")).join()'), 'false,true,true,true,true')
-  },
-  async 'what an end offers to run' ({ open, text, key, state, check, wait, run }) {
+  async 'what an end offers to run' ({ open, text, key, press, has, state, check, wait, run }) {
     for (const lost of ['ended-lost', 'backend-again']) {
       await open(lost)
-      check(`${lost}: nothing, as nobody knows whether the last one has let go of the ball`, await text('.voice__act'), 'Close')
+      check(`${lost}: it says so, as large as a session that runs`, await text('[data-key="ended"]'), /^Ended, backend lost at .* See that the water is shut off\. Open the results Close /)
+      await press('[data-key="animal none"]')
+      await wait(500)
+      await press('[data-key="run"]')
+      check('and nothing begins, as nobody knows whether the last one has let go of the ball', [await state('world.count("openScene")'), await text('.message')].join(), /^0,First see to the session that was lost/)
+      await press('[data-key="close-ended"]')
+      check('until somebody has closed it', await has('[data-key="ended"]'), false)
+      await wait(500)
+      await press('[data-key="run"]')
+      check('then the next one does', await state('session?.state'), 'starting')
     }
     await open('rehearsal')
     await run('hands.control.choose({ kind: "experiment", id: "serial_custom_experiment_hallway01_experiment.py" })')
@@ -528,9 +501,12 @@ export default {
     await wait(500)
     await key('E', ['control', 'shift'])
     await wait(1700)
-    check('after a rehearsal also the one that was prepared', await text('.voice__act'), /^Close Rehearse again .*Run hallway01$/)
+    check('after a rehearsal the one that was prepared, and the same once more', [await text('h1.name'), await text('.heads .voice__act'), await text('[data-key="run-again"]')].join('|'), /^hallway01\|Look Rehearse Ctrl Enter Run on screen 2\|Rehearse it again$/)
     await key('Enter', CTRL, BARE)
-    check('but the key rehearses again: it opens no valve by habit', await state('[session.state, session.status.rehearsal].join()'), 'starting,true')
+    check('and the key rehearses: it opens no valve by habit', await state('[session.state, session.status.rehearsal, session.status.experiment].join()'), 'starting,true,hallway01_experiment.py')
+    await open('rehearsal-ended')
+    await press('[data-key="run-again"]')
+    check('the button rehearses what has ended', await state('[session.state, session.status.rehearsal, session.status.experiment].join()'), 'starting,true,l_corridor_experiment.py')
   },
   async 'while nothing is heard of a session nothing on its page goes on' ({ open, state, check, run, wait, later, text, has }) {
     await open('paused')
@@ -550,18 +526,21 @@ export default {
     check('no note can be begun any more', await run('document.querySelector("[data-key=note]").disabled'), true)
     const speed = () => run('document.querySelector(".speed")?.getAttribute("d")'), ends = await speed()
     await wait(400)
-    check('nor while it is being closed', [await speed() === ends, await state('session.state')].join(), /^true,running$|,ended$/)
+    check('nor while it is being closed', [await speed() === ends, await state('session?.state')].join(), /^true,running$|,$/)
   },
   async 'a session ends while the serial monitor is shown' (it) {
     const { open, state, check, count, text, wait } = it
     await open('serial-running')
     await state('(world.closeStimulus(), 0)')
     await wait(400)
-    check('its summary comes', [await state('view.page'), await text(STATE)].join(), /^experiments,Ended by itself at/)
-    check('with its ways, its times and its trials', [await count('.sum .map__past'), await count('.sum .dots'), await count('[data-key="sheet"] .frame') > 60].join(), '50,1,true')
+    check('the page comes that says so', [await state('view.page'), await text(`[data-key="ended"] ${STATE}`)].join(), /^experiments,Ended by itself at/)
+    await it.results()
+    check('and its results, with its ways, its times and its trials', [await text(STATE), await count('.sum .map__past'), await count('.sum .dots'), await count('[data-key="sheet"] .frame') > 60].join(), /^Ended by itself at .*,50,1,true$/)
   },
-  async 'a session whose maze nobody knows' ({ open, run, press, wait, later, key, text, check }) {
+  async 'a session whose maze nobody knows' (it) {
+    const { open, run, press, wait, later, key, text, check } = it
     await open('')
+    await press('[data-key="animal none"]')
     await run('hands.world.electron.shownScene = async () => null, 0')
     await press('[data-key="run"]')
     await wait(4000)
@@ -571,12 +550,8 @@ export default {
     await wait(500)
     await key('E', ['control', 'shift'])
     await wait(1700)
-    check('and at its end where one finds its trials', await text('.none'), /The data file has all of them\.$/)
-  },
-  async 'an earlier session' ({ open, text, check }) {
-    await open('past-elsewhere')
-    check('has run in the maze that it had then', await text('.facts'), /in Hallway01/)
-    check('and nobody says that it had no trials', await text('.none'), /^The paths and times of the trials are kept as long as this window is open/)
+    await it.results()
+    check('and in its results where one finds its trials', await text('.none'), /The data file has all of them\.$/)
   },
   async 'a rehearsal is steered' (it) {
     const { open, key, hold, press, state, check, wait, focused, text, run } = it
@@ -652,28 +627,20 @@ export default {
     check('and goes on', [await state('session.status.frozen'), await state('session.status.blank')].join(), 'false,false')
     check('nobody can take it for a session', await text('[data-key="cell time"] .cell__label'), 'Rehearsal')
   },
-  async 'after a press on the live view the mouse turns the animal' (it) {
-    const { open, press, check, run, text, wait, state } = it
+  async 'from the live view to the window in which the mouse turns the animal' (it) {
+    const { open, press, check, text, state, wait } = it
     await open('rehearsal-keys')
-    // No window that nobody sees gets hold of the pointer: here the page is told that it has it
-    await run(`(() => {
-      let holder = null
-      const tell = () => document.dispatchEvent(new Event('pointerlockchange'))
-      Object.defineProperty(document, 'pointerLockElement', { get: () => holder, configurable: true })
-      Element.prototype.requestPointerLock = async function () { holder = this; tell() }
-      document.exitPointerLock = () => { holder = null; tell() }
-    })()`)
-    const caption = () => text('.picture figcaption .clip'), usual = 'Drawn again from the animal\u2019s place, not a copy'
-    check('at first it says what it is', await caption(), usual)
+    const link = '[data-key="to-the-animal"]', shown = () => state('world.count("showStimulus")')
+    check('it says where the mouse turns the animal', await text(link), 'Turn with the mouse in the animal\u2019s own window')
     await press('.live')
-    check('then how one gets the pointer back', await caption(), 'The mouse turns the animal. Escape gives it back')
-    const turn = () => state('session.track.position[4].toFixed(2)'), before = await turn()
-    await run(`(async () => { for (let i = 0; i < 12; i++) { document.dispatchEvent(new MouseEvent('mousemove', { movementX: -40 })); await new Promise(next => requestAnimationFrame(next)) } })()`)
-    await wait(600)
-    check('the mouse turns it', await turn() !== before, true)
-    await run('document.exitPointerLock()')
-    await wait(60)
-    check('and it is given back', await caption(), usual)
+    await wait(100)
+    check('a press on the picture leads there', await shown(), 1)
+    await press(link)
+    await wait(100)
+    check('and so do the words', await shown(), 2)
+    await open('running')
+    await press('.live')
+    check('but not in a session', [await shown(), await it.has(link)].join(), '0,false')
   },
   async 'a long session, and one of which little is told' (it) {
     const { open, key, check, count, has, text, state, later, wait, run } = it

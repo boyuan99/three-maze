@@ -262,7 +262,7 @@ describe('the menu of a line', () => {
     expect(item('Edit in the designer')!.hint).toBe('then import it again') // the list has a copy of it
     for (const label of ['Edit in the designer', 'Show the maze\u2019s file']) item(label)!.run!()
     await rig.settle()
-    expect(rig.opened).toEqual([
+    expect(rig.opened.filter(([what]) => what !== 'getRig')).toEqual([
       ['openDesigner', { maze: 'S' }], ['openFolder', 'experiments', 'a_experiment.py'], ['openFolder', 'mazes', 'S'], ['openDesigner', { file: 'D:\\mazes\\T.json' }], ['showSessionFile', 'D:\\mazes\\T.json']
     ])
     window.electron!.showSessionFile = async () => false
@@ -333,18 +333,17 @@ describe('experiments of the scene designer', () => {
     await act(rig.shelf.undo())
     expect([list(), rig.rest.chosen.value!.name]).toEqual([['Three rooms', 'one'], 'one'])
     rig.view.chosen = { kind: 'experiment', id: SHIPPED }
-    expect(items().map(({ label }) => label)).toEqual(['Edit in the designer', 'Show the experiment\u2019s file'])
+    expect(items().map(({ label }) => label)).toEqual(['Edit in the designer', 'Walk through it in the designer', 'Show the experiment\u2019s file'])
   })
 
   it('open in the designer, to be edited or to be walked through, and in their folder', async () => {
     await open((pc) => { lay(pc); pc.added = [at('one')] })
     rig.view.chosen = { kind: 'experiment', id: `design:${at('one')}` }
-    expect(items().map(({ label, hint }) => [label, hint])).toEqual([['Edit in the designer', undefined], ['Show the experiment\u2019s file', undefined], ['Remove from the list', undefined]])
+    expect(items().map(({ label, hint }) => [label, hint])).toEqual([['Edit in the designer', undefined], ['Walk through it in the designer', undefined], ['Show the experiment\u2019s file', undefined], ['Remove from the list', undefined]])
     rig.opened.length = 0
-    for (const label of ['Edit in the designer', 'Show the experiment\u2019s file']) item(label)!.run!()
-    rig.shelf.walk(at('one'))
+    for (const label of ['Edit in the designer', 'Walk through it in the designer', 'Show the experiment\u2019s file']) item(label)!.run!()
     await rig.settle()
-    expect(rig.opened.filter(([what]) => what !== 'getRig')).toEqual([['openDesigner', { file: at('one') }], ['showSessionFile', at('one')], ['openDesigner', { file: at('one'), walk: true }]])
+    expect(rig.opened.filter(([what]) => what !== 'getRig')).toEqual([['openDesigner', { file: at('one') }], ['openDesigner', { file: at('one'), walk: true }], ['showSessionFile', at('one')]])
   })
 
   it('that the designer has saved are there in their new version, or can be put on the list', async () => {
@@ -366,10 +365,10 @@ describe('experiments of the scene designer', () => {
     await rig.runsV1(id)
     rig.view.chosen = { kind: 'experiment', id }
     expect(items().filter(({ disabled }) => disabled).map(({ label, hint }) => [label, hint])).toEqual([
-      ['Look', 'the stimulus comes first'], ['Rehearse', 'the stimulus comes first'], ['Edit in the designer', 'the stimulus comes first'], ['Remove from the list', 'it runs now']
+      ['Look', 'the stimulus comes first'], ['Rehearse', 'the stimulus comes first'], ['Edit in the designer', 'the stimulus comes first'], ['Walk through it in the designer', 'the stimulus comes first'], ['Remove from the list', 'it runs now']
     ])
     rig.opened.length = 0
-    rig.shelf.walk(at('one'))
+    item('Walk through it in the designer')!.run!()
     expect(rig.opened).toEqual([])
   })
 })
@@ -387,14 +386,14 @@ describe('while a session runs', () => {
     expect(off(rig.shelf.addItems())).toEqual([['New experiment in the designer', 'the stimulus comes first'], ['Add experiments of the designer', 'the stimulus comes first'], ['Import a maze', 'the stimulus comes first']])
     rig.shelf.edit(rig.rest.maze.value!)
     await rig.settle()
-    expect(rig.opened).toEqual([])
+    expect(rig.opened.filter(([what]) => what !== 'getRig')).toEqual([])
     // Another pair can be prepared for the next animal
     await act(rig.shelf.pair('Z', 'b_experiment.py'))
     expect([chosen(), rig.control.next.value?.name]).toEqual(['b in Z', 'b'])
     expect(off(rig.shelf.itemsFor(rig.rest.what.value)).map(([label]) => label)).toEqual(['Look', 'Rehearse', 'Edit in the designer'])
     await rig.ends()
     rig.view.chosen = { kind: 'experiment', id }
-    expect(off(rig.shelf.itemsFor(rig.rest.what.value))).toEqual([]) // its summary may still be on the page
+    expect(off(rig.shelf.itemsFor(rig.rest.what.value))).toEqual([]) // the page may still tell of it
   })
 
   it('the last change waits: only after it can be taken back what may be nowhere else', async () => {

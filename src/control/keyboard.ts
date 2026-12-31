@@ -5,14 +5,15 @@
 // The names are those of KEYS there; `action` is one that the experiment offers, by its place. If several have said it, the one that came
 // last does it. `escape` and `arrow` answer whether there was something to do: first the window is asked (attach.ts), whose question and
 // whose start that can be cancelled come before everything on a page, and then the parts, the last one first. What a key does in a field, a
-// list or a chart is the matter of that part: it hears its keys first, and says preventDefault() to those that it has used.
+// list or a chart is the matter of that part: it hears its keys first, and says preventDefault() to those that it has used. Only `halt` comes before
+// all of that, also from a field and over an open menu: Escape closes a valve that somebody has opened by hand. It answers as `escape` does.
 import { getCurrentInstance, inject, onBeforeMount, onBeforeUnmount } from 'vue'
 import type { InjectionKey } from 'vue'
 import { createKeys } from '../console/keys.ts'
 import type { KeyAct, KeyName, Where } from '../console/keys.ts'
 import { isPanelOpen } from '../ui/focus.ts'
 
-export type KeyActs = Partial<Record<KeyName, (event: KeyboardEvent) => unknown>> & { action?(index: number): unknown, escape?(): boolean, arrow?(event: KeyboardEvent): boolean }
+export type KeyActs = Partial<Record<KeyName, (event: KeyboardEvent) => unknown>> & { action?(index: number): unknown, halt?(): boolean, escape?(): boolean, arrow?(event: KeyboardEvent): boolean }
 
 /** What takes text: there a letter is a letter */
 export const isField = (target: EventTarget | null): boolean => (target instanceof HTMLInputElement && target.type !== 'button') || target instanceof HTMLTextAreaElement
@@ -35,6 +36,11 @@ export function createKeyboard(isRehearsal: () => boolean) {
     return last !== undefined
   }
   function first(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && all.some(({ acts, isShown }) => acts.halt && isShown() && acts.halt())) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
     const what = keys.first(event, whereOf(event))
     if (!what || !act(what, event)) return
     event.preventDefault()

@@ -89,6 +89,7 @@ function told(event: SessionEvent, at: number, session: SeenSession, now: number
       while (back >= 0 && session.events[back]!.kind !== 'reset') back--
       return { sign: 'fall', text: `Fell off in trial ${trial}`, more: back >= 0 ? lasting(session.events[back]!.t - t) : '' }
     }
+    case 'walker': return { sign: 'warning', text: event.text }
     case 'note': return { sign: 'note', text: event.text, byHand: true }
     case 'mark': return { sign: 'mark', text: `Mark ${session.markOf(event) ?? ''}`.trim(), byHand: true }
     case 'warning': {
@@ -110,8 +111,8 @@ function told(event: SessionEvent, at: number, session: SeenSession, now: number
   // Not to be taken for water that was given: it says that something was set, and from when on
   if (action === 'set') {
     const { label = event.name, unit = '' } = status.settings.find(({ name }) => name === event.name) ?? {}
-    // The task of v1 sets its variables, too
-    const isBack = !isV1 && session.knowsAll && session.settingsIn(trial).some(({ name, value }) => name === event.name && value === event.value)
+    // The task of v1 sets its variables, too, but none that waits for the next trial
+    const isBack = (!isV1 || event.result?.fromTrial) && session.knowsAll && session.settingsIn(trial).some(({ name, value }) => name === event.name && value === event.value)
     return { sign: 'set', text: `Set: ${label} ${isV1 ? valueWords(event.value) : event.value} ${unit}`.trim(), more: isBack ? 'as it was' : event.result?.fromTrial ? `from trial ${event.result.fromTrial}` : '', byHand: true }
   }
   if (action === 'run') return { sign: 'run', text: status.actions.find(({ name }) => name === event.name)?.label ?? event.name, byHand: true }

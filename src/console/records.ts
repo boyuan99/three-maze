@@ -1,7 +1,8 @@
-// What the control window keeps of a session or a rehearsal: one small record of each, of which Electron's main
-// process holds the last 200 (sessions.json). recordOf() makes it of the state of the session's store, readRecords()
-// takes what was kept, whatever it is, and changedSince() compares a rehearsal with what would run now. Plain
-// functions without a framework.
+// What the control window keeps of a session or a rehearsal: one small record of each, which Electron's main process
+// holds (electron/records.cjs). recordOf() makes it of the state of the session's store, readRecords() takes what was
+// kept, whatever it is, and changedSince() compares a rehearsal with what would run now. What a person has said of a
+// session since is kept apart from it, so that neither overwrites the other: readAdded() takes that, and withAdded()
+// puts the two together for the pages. Plain functions without a framework.
 import { shortTally } from './outcomes.ts'
 import type { Tally } from './outcomes.ts'
 import { isJump } from './plan.ts'
@@ -21,8 +22,13 @@ export interface SessionRecord {
   experimentHash: string | null
   mazeHash: string | null
   isRehearsal: boolean
-  /** Which animal it was, by its name; null if nobody has said it, as in v0.3 */
+  /** Which animal it was, by its name: as somebody has corrected it, or else as it was said at the start; null if nobody has said it */
   animal: string | null
+  /** Only where somebody has corrected it: what was said at the start, or null if that was nothing */
+  animalAtStart?: string | null
+  /** What somebody has written of it since, if anything; and whether it is put away from the list of the sessions */
+  note?: string
+  isArchived?: boolean
   /** ms since 1970, as endedAt */
   startedAt: number
   /** When it ended, or, if nobody knows that, when it was last heard of: all numbers are those of this moment. Never
@@ -64,7 +70,9 @@ export interface SessionRecord {
   /** What only a session of v1 has */
   v1?: RecordOfV1
 }
-/** `why`: of a session of v1 the sentences that go with it, for its summary */
+/** What a person has said of a session since: '' or false, or nothing at all, where that is nothing */
+export type Added = Partial<Record<'note' | 'animal', string>> & { isArchived?: boolean }
+/** `why`: of a session of v1 the sentences that go with it, for its results */
 export interface Mark { tone: 'warned' | 'bad', text: string, why?: string }
 export interface RecordOfV1 {
   /** How much water it was, \u00b5l; null for a valve that nobody has calibrated */
@@ -173,6 +181,19 @@ const ENDS: readonly unknown[] = ['operator', 'window', 'task', 'program', null]
 export const readRecords = (kept: unknown): SessionRecord[] => (Array.isArray(kept) ? kept : [])
   .flatMap(one => readRecord(blockOf(one)) ?? []).sort((a, b) => b.startedAt - a.startedAt)
 
+/** What a person has said of them, by their sessions */
+export const readAdded = (kept: unknown): Map<string, Added> => new Map(listOf(kept).map(blockOf).flatMap(({ sessionId, added }): Array<[string, Added]> => {
+  const { note, animal, isArchived } = blockOf(added), its: Added = { note: textOf(note) ?? '', animal: textOf(animal) ?? '', isArchived: isArchived === true }
+  return textOf(sessionId) && Object.values(its).some(Boolean) ? [[textOf(sessionId)!, its]] : []
+}))
+
+/** A record as the pages have it. `added`: undefined if nobody has said anything */
+export function withAdded(record: SessionRecord, added?: Added): SessionRecord {
+  if (!added) return record
+  const { note, animal, isArchived } = added
+  return { ...record, ...animal && animal !== record.animal && { animal, animalAtStart: record.animal }, ...note && { note }, ...isArchived && { isArchived } }
+}
+
 function readRecord(one: Record<string, unknown>): SessionRecord | null {
   const sessionId = textOf(one.sessionId), experiment = textOf(one.experiment), startedAt = numberOf(one.startedAt)
   if (!sessionId || !experiment || startedAt === null) return null
@@ -239,3 +260,7 @@ export function changedSince({ experimentHash, mazeHash }: SessionRecord, experi
   if (!changed.length) return ''
   return changed.length === 2 ? 'The experiment and the maze have changed' : `The ${changed[0]} has changed`
 }
+
+/** The same for an experiment of v1, whose worlds are in its file */
+export const changedDesign = ({ experimentHash }: SessionRecord, experiment: string): string =>
+  !experimentHash || !experiment ? 'Nobody knows whether the experiment has changed' : experimentHash === experiment ? '' : 'The experiment has changed'

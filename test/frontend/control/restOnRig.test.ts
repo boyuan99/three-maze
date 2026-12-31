@@ -122,8 +122,8 @@ describe('the data', () => {
 
   it('that would not be taken are told of before the start', () => {
     expect(data({ canWrite: false })).toMatchObject({ tone: 'warned', more: expect.stringMatching(/^It cannot be written to/) })
-    expect(data({ freeBytes: 800e6 })).toMatchObject({ tone: 'warned', more: 'Only 800 MB are free on its disk, and a session begins with 1.3 GB or more' })
-    expect(data({ freeBytes: 1.12e9 }).more).toBe('Only 1.1 GB are free on its disk, and a session begins with 1.3 GB or more')
+    expect(data({ freeBytes: 800e6 })).toMatchObject({ tone: 'warned', more: 'Only 800 MB are free on its disk, and a session begins with 1.3 GB or more.', act: { run: 'choose-folder' } })
+    expect(data({ freeBytes: 1.12e9 }).more).toBe('Only 1.1 GB are free on its disk, and a session begins with 1.3 GB or more.')
     expect(data({ freeBytes: 800e6 }, {}, null)).not.toHaveProperty('tone') // nobody looks at that
     for (const rig of [undefined, null, broken]) expect(dataOn(before(rig))).toEqual({ value: null, tone: 'waits', more: '' })
   })

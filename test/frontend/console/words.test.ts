@@ -77,8 +77,8 @@ describe('moments', () => {
 
 describe('names', () => {
   it('of files are told without their folders, and those of experiments without what all have', () => {
-    const file = 'D:\\VirmenData\\hallway04_experiment-20261224-213015.txt'
-    expect([fileOf(file), folderOf(file), shortFile(file)]).toEqual(['hallway04_experiment-20261224-213015.txt', 'D:\\VirmenData', '20261224-213015.txt'])
+    const file = 'D:\\three-maze-data\\hallway04_experiment-20261224-213015.txt'
+    expect([fileOf(file), folderOf(file), shortFile(file)]).toEqual(['hallway04_experiment-20261224-213015.txt', 'D:\\three-maze-data', '20261224-213015.txt'])
     expect(shortFile(file.replace('.txt', '.operator.jsonl'))).toBe('\u2026213015.operator.jsonl')
     expect([fileOf('public/mazes/T.json'), folderOf('public/mazes/T.json')]).toEqual(['T.json', 'public/mazes'])
     expect([fileOf(undefined), folderOf(null), shortFile(undefined)]).toEqual(['', '', '']) // no file yet

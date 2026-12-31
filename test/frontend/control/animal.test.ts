@@ -121,14 +121,16 @@ describe('no animal gets what was said of another one', () => {
 
   it('and nothing is left of one that has run, on the page or on the disk', async () => {
     const animal = await form()
-    animal.choose(M11)
-    kept.typed = null // by the main process, once the session runs
-    animal.used()
-    await pass(1000)
-    expect([animal.said(), animal.asks.value, kept.typed]).toEqual([{}, 'Which animal?', null])
-    animal.goWithout()
-    animal.used()
-    expect([animal.typed.isNobody, animal.asks.value]).toEqual([false, 'Which animal?'])
+    // Also if nobody was named, of which the main process hears nothing: the next one that opens the window is to be asked
+    for (const says of [() => animal.choose(M11), animal.goWithout]) {
+      says()
+      await pass(1000)
+      animal.used()
+      expect([animal.said(), animal.typed.isNobody, animal.asks.value]).toEqual([{}, false, 'Which animal?'])
+      await pass(1000)
+      const next = await form()
+      expect([next.said(), next.typed.isNobody, next.asks.value]).toEqual([{}, false, 'Which animal?'])
+    }
   })
 })
 

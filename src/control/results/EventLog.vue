@@ -2,11 +2,11 @@
 // What happened in a session that is over.
 import { EVENT_WORDS } from '../../console/events.ts'
 import Words from '../../ui/parts/Words.vue'
-import { useControl } from '../control.ts'
 import TabTools from '../parts/TabTools.vue'
-import EventList from './EventList.vue'
+import EventList from '../session/EventList.vue'
+import { useShown } from '../session/shown.ts'
 
-const { view } = useControl()
+const { view } = useShown()
 </script>
 
 <template>

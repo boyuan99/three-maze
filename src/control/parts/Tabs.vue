@@ -28,7 +28,7 @@ async function go(event: KeyboardEvent, at: number): Promise<void> {
 
 <template>
   <header class="tabs">
-    <h2 v-if="fixed" class="tab is-on">{{ tabs[0]?.label }}</h2>
+    <h2 v-if="fixed" class="tab is-on">{{ tabs[0]?.label }}<i v-if="tabs[0]?.count !== undefined" class="count">{{ tabs[0].count }}</i></h2>
     <div v-else ref="names" class="tabs__names" role="tablist">
       <button
         v-for="({ id, label, count }, at) in tabs" :key="id" type="button" role="tab" class="tab" :class="{ 'is-on': id === modelValue }" :aria-selected="id === modelValue"

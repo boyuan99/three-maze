@@ -25,7 +25,8 @@ const onKey = ({ key }: KeyboardEvent) => { if (key === KEYS.help) emit('close')
 </template>
 
 <style scoped>
-.groups { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; outline: none; }
+.groups { columns: 2; column-gap: 40px; outline: none; }
+.group { padding-bottom: 14px; break-inside: avoid; }
 .group h3 { border-bottom: 1px solid var(--rule-firm); font-weight: var(--semibold); line-height: 28px; color: var(--ink); }
 .group p { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 28px; border-bottom: 1px solid var(--rule); font-size: var(--text-label); line-height: 18px; }
 </style>

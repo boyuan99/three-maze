@@ -3,6 +3,8 @@
 // outcomes, worlds and values are those that a session would have. Ball, valve, files and stimulus are pretended, with all that can go wrong
 // with them. It goes sample by sample to the time that is asked for, always the same way for one seed. runtime.ts makes messages of it.
 //
+// In a rehearsal the walker of the real one rolls the ball, or a person with the keys (src/rehearsal, threemaze/runtime/rehearsal.py).
+//
 // Its times are s after Run was pressed.
 import RAPIER from '@dimforge/rapier3d-compat'
 import { compileExperiment } from '../../../src/compiler/compileExperiment.ts'
@@ -20,6 +22,10 @@ import type { MotionEvent } from '../../../src/motion/core.ts'
 import { experimentId, linkEvent, linkTaskEvent } from '../../../src/motion/link.ts'
 import type { Arrival } from '../../../src/motion/link.ts'
 import type { EventData, OperatorAction, Position, SessionStateData, TaskValues, Telemetry, ToldEvent, ToldRequest } from '../../../src/protocol/linkTypes.ts'
+import { createAtTheBall } from '../../../src/rehearsal/atTheBall.ts'
+import { FULL_SPEED, FULL_TURN } from '../../../src/rehearsal/port.ts'
+import type { Parts, ToWalker } from '../../../src/rehearsal/port.ts'
+import { createWalkerSide } from '../../../src/rehearsal/walkerSide.ts'
 import { createCoreTask } from '../../../src/task/coreTask.ts'
 import type { TaskRecord } from '../../../src/task/engine.ts'
 
@@ -55,6 +61,8 @@ export interface FaultsV1 {
   breaks: { at: number, reason: string, by: SessionStateData['ended_by'] } | null
   /** A mistake in the experiment stops its task */
   taskFails: { at: number, message: string } | null
+  /** The data of a rehearsal cannot go where the rig file says */
+  noPlace: boolean
   /** Steps that nobody answers, and those that are refused, with the words of the runtime */
   silent: string[]
   refused: Record<string, string>
@@ -68,6 +76,8 @@ export interface OptionsV1 {
   settings?: Readonly<Record<string, number>>
   seed?: number
   faults?: Partial<FaultsV1>
+  /** Without the rig: whoever takes it moves the animal */
+  rehearsal?: boolean
   /** What of the rig is only simulated */
   simulated?: NonNullable<SessionStateData['simulated']>
   /** cm/s, and the share of its choices that are wrong */
@@ -87,11 +97,13 @@ const GAP_MS = 250
 const ML = [[20, 1.2], [70, 5.575], [150, 12.6], [300, 26.1]] as const
 const WELL: FaultsV1 = {
   gaps: [], streamFails: Infinity, lost: [], late: [], clockFails: Infinity, worker: Infinity, openFrom: Infinity, valve: true, isCalibrated: false, mostMs: 60_000, longestMs: 300, voids: [], cuts: [],
-  full: Infinity, goneFrom: Infinity, crashes: Infinity, hold: '', fails: null, breaks: null, taskFails: null, silent: [], refused: {},
+  full: Infinity, goneFrom: Infinity, crashes: Infinity, hold: '', fails: null, breaks: null, taskFails: null, noPlace: false, silent: [], refused: {},
 }
 const DISK = "can no longer be written, its lines from now on are lost: OSError: [Errno 28] No space left on device"
 /** How long it drinks, grooms itself, and stops on its way, s; and how often it does that, in a second */
 const DRINKS = [1.2, 2.8] as const, GROOMS = [4, 14] as const, STOPS = [0.3, 2.6] as const, OFTEN = 0.13
+/** So long a word on how the ball is to roll counts, s */
+const HOLDS = 0.5
 
 const volumeOf = (ms: number): number => {
   const i = Math.max(1, ML.findIndex(([at]) => at >= ms)), [a, b] = [ML[i - 1]!, ML[i] ?? ML.at(-1)!]
@@ -121,7 +133,7 @@ export function prepare(content: string, settings?: OptionsV1['settings']): Prom
 interface Pulse { n: number, source: 'task' | 'operator', button?: string, from: number, to: number, ms: number, ul: number | undefined, trial: number | undefined, over(outcome: 'done' | 'truncated'): void }
 
 /** `result`: of prepare() */
-export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5, faults, simulated, pace = 26, mistakes = 0.2, script = [], endsAt = Infinity }: OptionsV1) {
+export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5, faults, rehearsal = false, simulated = rehearsal ? ['motion', 'reward'] : undefined, pace = 26, mistakes = 0.2, script = [], endsAt = Infinity }: OptionsV1) {
   const wrong: FaultsV1 = { ...WELL, ...faults }, ir = result.ir!, rig = rigFacts({ samplePeriodS: PERIOD }), { fraction: random } = createSplitMix64(seed), todo = [...script].sort((a, b) => a[0] - b[0])
   const session = `ses-${new Date(askedAt).toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1T')}_${simulated ? 'rig-sim' : 'rig-2'}`
   /** Of the runtime, whose clock counts from no particular moment */
@@ -149,10 +161,29 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
     if (record.type === 'end') ended = { reason: record.reason }
   }
   const { initialWorld } = ir, startYaw = ir.worlds[initialWorld]!.spawns.start!.yaw, first = bodies[initialWorld]!
-  const core = ir.task ? createCoreTask({
+  const createCore = (_: number, onEvent: (event: MotionEvent) => void, { log }: { log(record: TaskRecord): void }) => ir.task ? createCoreTask({
     task: ir.task, worlds: bodies, initialWorld, yaw: startYaw, epoch: 0, onEvent, log,
     reward: (amount, _, trial) => ask(button === undefined ? 'task' : 'operator', 'durationMs' in amount ? { ms: amount.durationMs } : { ul: amount.volumeUl }, trial ?? undefined, undefined, button),
-  }) : { ...createMotionCore({ mover: first.mover, zones: first.zones, yaw: startYaw, epoch: 0, onEvent }), engine: null, world: initialWorld, perform: null }
+  }) : { ...createMotionCore({ mover: first.mover, zones: first.zones, yaw: startYaw, epoch: 0, onEvent }), engine: null, world: initialWorld, perform: undefined }
+
+  // ---- who rolls the ball of a rehearsal ----
+  const port: Pick<MessagePort, 'postMessage' | 'onmessage'> = { postMessage: (message: ToWalker) => toWalker(structuredClone(message)), onmessage: null }
+  const toWalker = rehearsal ? createWalkerSide({ experiment: ir, eyeHeight: rig.eyeHeight, seed }, data => port.onmessage!.call(port as MessagePort, { data } as MessageEvent)) : () => {}
+  const ball = createAtTheBall(port, () => ({ tellTrouble(what) { pending.push({ kind: 'walker', seq: k, epoch: plain.epoch, t_dev_us: Math.round(1e6 * PERIOD * k), world: plain.world, ...what }) } }), () => 1000 * sampleT)
+  let walks = false, rolls: { parts: Parts, until: number } | null = null
+  const driver = (t: number) => walks ? 'walker' as const : rolls && rolls.until > t ? 'keys' as const : undefined
+  function roll(parts: Parts, t: number): void { rolls = parts.forward || parts.left || parts.turn ? { parts, until: t + HOLDS } : null }
+  /** What it has rolled since the last sample */
+  function rolled(t: number): [forward: number, left: number, turn: number] {
+    ball.rehearsal.driver(driver(t))
+    const wanted = walks && ball.rehearsal.drive()
+    if (wanted) roll(wanted, t)
+    if (!driver(t) || !rolls) return [0, 0, 0]
+    const { forward, left, turn } = rolls.parts, way = PERIOD * FULL_SPEED / Math.max(1, Math.hypot(forward, left))
+    return [way * forward, way * left, PERIOD * FULL_TURN * turn]
+  }
+
+  const core = (rehearsal ? ball.witnessed(createCore, initialWorld) as typeof createCore : createCore)(0, onEvent, { log })
   const plain = core as Pick<typeof core, 'apply'> & { readonly world: string, readonly yaw: number, readonly epoch: number, readonly freeze: { fwd: boolean } }
   const body = () => bodies[plain.world]!
 
@@ -179,6 +210,7 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
   }
   const walker = createWalker(walk, waysOf, PERIOD, { pace, mistakes, seed })
   walker.send({ kind: 'task' })
+  ball.heard({ state: 'running', device: { period_us: 1e6 * PERIOD } } as Parameters<typeof ball.heard>[0])
   /** It stands until then: it drinks, or grooms itself */
   let standsUntil = 0, groomsAt = 40 + 60 * random()
   const between = ([from, to]: readonly [number, number]) => from + (to - from) * random()
@@ -187,6 +219,8 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
   const events: ToldEvent[] = [], states: NonNullable<SessionStateData['states']> = [], unwritten: string[] = []
   let positions: Position[] = [], state: SessionStateData['state'] = 'idle', reason = '', endedBy: SessionStateData['ended_by'], openTrial: number | undefined, trialFrom = 0, last: { epoch: number, x: number, z: number } | null = null
   const counts = { samples: 0, lost: 0, gaps: 0, trials: 0, falls: 0, distance: 0, asked: 0, given: 0, licks: 0, bytes: 0, late: 0, frames: 0 }
+  /** The event of a fall, as long as the animal has not sunk by 0.3 cm, and from where */
+  let overEdge: EventData | null = null, stoodAt = Infinity
   let sampledAt: number | null = null, posedAt: number | null = null, hasFailed = false
   const tell = (t: number, what: Omit<ToldEvent, 'n' | 't_us' | 'trial'>, trial = task.trial) => { events.push({ n: events.length + 1, t_us: usAt(t), ...trial !== undefined && { trial }, ...what }) }
   const alarm = (t: number, source: string, code: string, words: string, about?: string) => tell(t, { alarm: { source, code, reason: words, ...about && { about } } })
@@ -212,9 +246,16 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
     else if (data.kind === 'world_switch') asks('held_by', 'transition', 'motion' in data.transition && data.transition.motion === 'freeze')
     else if (data.kind === 'task_end' || (data.kind === 'task_event' && data.event === 'world:switched')) asks('held_by', 'transition', false)
     else if (data.kind === 'task_state') task.state = data.state
-    else if (data.kind === 'variables') task.variables = { ...task.variables, ...data.values }
+    else if (data.kind === 'variables' && 'waits' in data) {
+      const waits = Object.entries({ ...task.waits, ...data.values }).filter(([name, value]) => value !== task.variables?.[name])
+      delete task.waits
+      if (waits.length) task.waits = Object.fromEntries(waits)
+    } else if (data.kind === 'variables') task.variables = { ...task.variables, ...data.values }
     else if (data.kind === 'reward' && !data.source) task.reward = 'duration_ms' in data ? { duration_ms: data.duration_ms! } : { volume_ul: data.volume_ul! }
-    else if (data.kind === 'fall') counts.falls++
+    else if (data.kind === 'fall') {
+      overEdge = data
+      return
+    }
     if (data.kind === 'trial_start' || data.kind === 'trial_end') {
       const { block } = data
       task.trial = data.trial
@@ -223,6 +264,7 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
       if (block !== null) task.block = block
       if (data.kind === 'trial_start') {
         Object.assign(task, { trial_since_us: usAt(t), variables: { ...data.variables as TaskValues } })
+        delete task.waits
         openTrial = data.trial
         trialFrom = k
       } else {
@@ -230,7 +272,7 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
         counts.trials++
       }
     }
-    if (!['trial_start', 'trial_end', 'reward', 'task_state', 'world_switch', 'teleport_applied', 'display', 'freeze', 'fall', 'task_fault', 'task_end'].includes(data.kind)) return
+    if (!['trial_start', 'trial_end', 'reward', 'task_state', 'world_switch', 'teleport_applied', 'display', 'freeze', 'walker', 'task_fault', 'task_end'].includes(data.kind)) return
     tell(t, { event: data, ...data.kind === 'trial_end' && { lasted_us: Math.round(1e6 * PERIOD * (k - trialFrom)) } })
   }
 
@@ -283,7 +325,8 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
     outcome(t, pulse, { outcome: isCut ? 'truncated' : 'done', width_us: Math.round(1000 * ms), commanded_us: Math.round(1000 * pulse.ms), ...ul !== undefined && { volume_ul: ul }, ...isCut && { reason } })
     given = ms
     pulse.over(isCut ? 'truncated' : 'done')
-    // It comes to drink, and licks
+    if (rehearsal) return
+    // The animal comes to drink, and licks
     standsUntil = t + between(DRINKS)
     licks.push(...Array.from({ length: 5 + Math.floor(6 * random()) }, (_, i) => t + 0.12 + 0.13 * i))
   }
@@ -321,11 +364,11 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
     counts.frames += 60 * PERIOD
     if (t < wrong.full) counts.bytes += 1900 * PERIOD * 25
     if (hasFailed || wrong.gaps.some(({ from, to }) => t >= from && t < to)) return
-    if (t >= groomsAt) {
+    if (!rehearsal && t >= groomsAt) {
       standsUntil = t + between(GROOMS)
       groomsAt = standsUntil + 60 + 120 * random()
-    } else if (t > standsUntil && random() < OFTEN * PERIOD) standsUntil = t + between(STOPS)
-    const world = plain.world, move = k === 0 || t < standsUntil || ended ? [0, 0, 0] as const : walker.sample()
+    } else if (!rehearsal && t > standsUntil && random() < OFTEN * PERIOD) standsUntil = t + between(STOPS)
+    const world = plain.world, move = k === 0 || t < standsUntil || ended ? [0, 0, 0] as const : rehearsal ? rolled(t) : walker.sample()
     const pose = plain.apply({ seq: k, seq_source: 'device', t_dev_us: Math.round(1e6 * PERIOD * k), dt_us: Math.round(1e6 * PERIOD), d: [...move] })!, trial = openTrial
     k++
     counts.samples += SAMPLES * PERIOD
@@ -334,6 +377,12 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
     last = { epoch: pose.epoch, x: pose.x, z: pose.z }
     positions.push({ t_us: usAt(t), world, ...trial !== undefined && { trial }, x: pose.x, feet_y: pose.feetY, z: pose.z, yaw: pose.yaw })
     for (const data of pending.splice(0)) takeEvent(data, t)
+    if (overEdge && pose.airborne && stoodAt - pose.feetY >= 0.3) {
+      counts.falls++
+      tell(t, { event: overEdge })
+      overEdge = null
+    }
+    if (!pose.airborne) [stoodAt, overEdge] = [pose.feetY, null]
   }
 
   // ---- what an operator asks for ----
@@ -368,6 +417,7 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
       }
       if (state === 'armed' && t >= STARTS.running && !isHeld('running')) {
         enter('running', STARTS.running)
+        if (wrong.noPlace) tell(STARTS.running, { warning: { code: 'data_elsewhere', message: 'This computer has no place for E: data rehearsals, so no session could start on it. The data of this rehearsal go to C: three-maze data rehearsals' } })
         nowT = STARTS.running
         sample(STARTS.running)
       }
@@ -398,7 +448,7 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
       const news = positions
       positions = []
       const told: SessionStateData = {
-        state, session, experiment: experimentId(name), scene, states: [...states], ...reason && ['stopping', 'aborted'].includes(state) && { reason }, ...!simulated?.includes('motion') && { port: 'COM3' },
+        state, session, experiment: experimentId(name), ...rehearsal && { rehearsal, ...state === 'running' && driver(t) && { driver: driver(t) } }, scene, states: [...states], ...reason && ['stopping', 'aborted'].includes(state) && { reason }, ...!simulated?.includes('motion') && { port: 'COM3' },
         ...simulated && { simulated }, ...endedBy && its.isOver && { ended_by: endedBy }, ...news.length && { positions: news },
         ...isArmed && { device: { profile: 'v1', completeness: 'counted', integrity: 'crc8', seq_source: 'device', time_source: 'device', period_us: 4000, n_axes: 3 } as NonNullable<SessionStateData['device']> },
       }
@@ -410,7 +460,7 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
         device_state: hasFailed ? 'fault' : runs ? 'streaming' : 'idle', trials: counts.trials, rewards_commanded: counts.asked, rewards_acknowledged: counts.given, bytes_on_disk: Math.floor(counts.bytes),
         frames: Math.floor(counts.frames), late_frames: counts.late, clock_check: t >= wrong.clockFails ? 'fail' : t >= STARTS.running ? 'pass' : 'pending', ...t >= STARTS.ready + 2 && { frame_rate_hz: t >= wrong.clockFails ? 47.2 : 60 },
         falls: counts.falls, distance_cm: Math.round(10 * counts.distance) / 10,
-        ...runs && { licks: { count: counts.licks, level: licks.some(at => at - t < 0.1) ? 1 as const : 0 as const }, pose: { seq: Math.max(0, k - 1), world: plain.world, x: mover.x, feet_y: mover.feetY, z: mover.z, yaw: plain.yaw } },
+        ...runs && !rehearsal && { licks: { count: counts.licks, level: licks.some(at => at - t < 0.1) ? 1 as const : 0 as const } }, ...runs && { pose: { seq: Math.max(0, k - 1), world: plain.world, x: mover.x, feet_y: mover.feetY, z: mover.z, yaw: plain.yaw } },
         ...task.world !== undefined && { task: { ...task, world: task.world } },
         valve: wrong.valve ? { available: true, open: pulses.some(({ from }) => from <= t), ...t >= wrong.openFrom && { may_be_open: true } } : { available: false, reason: 'This rig has no valve: its rig file binds no device to the role reward.' },
       }
@@ -428,6 +478,7 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
       const [what] = Object.keys(action) as [string], refuse = (why: string) => { did(client, id, action, 'refused', why); answer('error', { code: 'refused', message: why }) }
       if (wrong.silent.includes(what)) return
       if (state !== 'running') return refuse(its.isOver ? 'The session has ended.' : 'The session has not started yet.')
+      if (!rehearsal && ('drive' in action || 'walker' in action)) return refuse('No rehearsal is running, and in a session only the animal rolls the ball.')
       if (wrong.refused[what]) return refuse(wrong.refused[what])
       act(action, { client, id, trial, refuse, done: (more = {}) => { did(client, id, action, 'done'); answer('ack', { applied_seq: Math.max(0, k - 1), ...more }) } })
     },
@@ -440,6 +491,17 @@ export function createSessionV1(result: CompileResult, { name, askedAt, seed = 5
   function act(action: OperatorAction, asker?: Asker): void {
     const id = `s${++steps}`, { trial, refuse, done } = asker ?? { trial: undefined, refuse: (why: string) => did('monitor-1', id, action, 'refused', why), done: () => did('monitor-1', id, action, 'done') }
     if ('note' in action || 'mark' in action) return done()
+    if (action.drive) {
+      // It gives way to whoever wants to move, and is in no record
+      if (walks && !action.drive.forward && !action.drive.left && !action.drive.turn) return
+      walks = false
+      return roll(action.drive, nowT)
+    }
+    if (action.walker) {
+      walks = action.walker.on
+      rolls = null
+      return done()
+    }
     if (action.reward) {
       sampleT = nowT
       const n = asked + 1, size = action.reward as { durationMs?: number, volumeUl?: number }

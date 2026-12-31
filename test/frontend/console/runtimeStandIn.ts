@@ -92,13 +92,13 @@ export function runtimeStandIn({ url = 'ws://127.0.0.1:8765', token = TOKEN as s
       } else arrives()
     }
     state(positions: Position[] = []): void {
-      const { state, session, experiment, reason, numbers, states, events, scene, port, simulated, endedBy, device } = runtime
+      const { state, session, experiment, reason, numbers, states, events, scene, port, simulated, endedBy, device, rehearsal, driver } = runtime
       if (state === 'idle') return this.push('session.state', { state })
       const news = events.slice(this.told ? events.findIndex(({ n }) => n > this.told) >>> 0 : 0)
       this.told = events.at(-1)?.n ?? 0
       this.push('session.state', {
         state, session, experiment, ...(reason && ['stopping', 'aborted'].includes(state) && { reason }), telemetry: state === 'configured' ? {} : { ...numbers },
-        states, scene, ...(port && { port }), ...(simulated && { simulated }), ...(device && state !== 'configured' && { device }), ...(endedBy && { ended_by: endedBy }), ...(positions.length && { positions }), ...(news.length && { events: news })
+        ...(rehearsal && { rehearsal: true, ...(driver && { driver }) }), states, scene, ...(port && { port }), ...(simulated && { simulated }), ...(device && state !== 'configured' && { device }), ...(endedBy && { ended_by: endedBy }), ...(positions.length && { positions }), ...(news.length && { events: news })
       })
     }
   }
@@ -133,6 +133,14 @@ export function runtimeStandIn({ url = 'ws://127.0.0.1:8765', token = TOKEN as s
     if (runtime.state !== 'running') return refuse(runtime.state === 'stopping' ? 'The session is ending.' : 'The session has ended.')
     if (waited > 3000 && !['note', 'mark', 'endSession'].some(action => action in data.action))
       return refuse(`This was sent ${(waited / 1000).toFixed(1)} s ago. After 3 s a step is not done any more.`)
+    if ('drive' in data.action || 'walker' in data.action) {
+      const { drive, walker } = data.action
+      if (!runtime.rehearsal) return refuse('No rehearsal is running, and in a session only the animal rolls the ball.')
+      if (drive) runtime.drives.push(drive)
+      runtime.driver = walker ? walker.on ? 'walker' : undefined : 'keys'
+      if (walker) record('done') // how the ball rolls is in no record
+      return socket.push('ack', {}, id)
+    }
     const asked: AskedCommand = {
       client, id, ...data, refuse, record,
       done(more = {}) {
@@ -176,6 +184,10 @@ export function runtimeStandIn({ url = 'ws://127.0.0.1:8765', token = TOKEN as s
     /** The roles of the rig whose device is not a real one */
     simulated: undefined as SessionStateData['simulated'],
     device: undefined as SessionStateData['device'],
+    /** It is a rehearsal, and who rolls the ball; what a person has wanted of it */
+    rehearsal: false,
+    driver: undefined as SessionStateData['driver'],
+    drives: [] as Array<NonNullable<OperatorAction['drive']>>,
     states: [] as NonNullable<SessionStateData['states']>,
     numbers: {} as Telemetry,
     events: [] as ToldEvent[],

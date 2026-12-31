@@ -9,19 +9,19 @@ import type { Stage, TrialFrame } from '../../console/trialFrames.ts'
 import { plural } from '../../console/words.ts'
 import type { Trial } from '../../console/watch.ts'
 import LineList from '../../ui/parts/LineList.vue'
-import { useControl } from '../control.ts'
 import { useDrawing } from './drawing.ts'
 import { useOutcomes } from './outcomes.ts'
 import { usePicking } from './picking.ts'
 import { usePlans } from './plans.ts'
 import PointTip from './PointTip.vue'
+import { useShown } from './shown.ts'
 import { useSize } from './size.ts'
 import { isSparing } from './sparing.ts'
 import TrialPlan from './TrialPlan.vue'
 
 /** The page shows it only if the maze is known */
 const props = defineProps<{ all?: boolean }>()
-const { session, store, now, view } = useControl(), { trials, number, picked, toggle, point, along } = usePicking(), { plainOf, placesIn, hasWorlds } = usePlans(), { shapeOf } = useOutcomes()
+const { session, trackChanges, now, view } = useShown(), { trials, number, picked, toggle, point, along } = usePicking(), { plainOf, placesIn, hasWorlds } = usePlans(), { shapeOf } = useOutcomes()
 /** The worlds that a trial has taken place in, and all of them as long as there is none; a maze of v0.3 has no name */
 const worlds = computed(() => [...new Set([...trials.value, ...session.value?.trial ? [session.value.trial] : []].map(({ world }) => world))].sort().join(' '))
 const plans = computed(() => (worlds.value ? worlds.value.split(' ') : [undefined]).flatMap(world => plainOf(world) ?? []))
@@ -37,14 +37,14 @@ const sheet = computed(() => plans.value.length && size.value.width ? sheetOf(ro
 const highOf = (_: unknown, i: number) => Math.ceil(sheet.value!.laid.height) + (sheet.value!.isBare ? UNDER_BARE : UNDER) + (i ? 0 : top)
 
 /** Each is worked out once: how a world lies in its frames, and a frame, for what stands in it is over and done with */
-let made = new WeakMap<Trial, TrialFrame>(), stages = new Map<string, Stage & { plan: MapPlan }>(), madeFor: unknown = null
+let made = new WeakMap<Trial, TrialFrame>(), stages = new Map<string, Omit<Stage, 'places'> & { plan: MapPlan }>(), madeFor: unknown = null
 function stageFor(trial: Trial): Stage & { plan: MapPlan } {
   if (madeFor !== sheet.value) [made, stages, madeFor] = [new WeakMap(), new Map(), sheet.value]
   const { world } = trial, plan = plainOf(world) ?? plans.value[0]!, places = placesIn(trial)
-  // In v0.3 the places are those of the settings of each trial
+  // The places are those of the settings of each trial
   if (world === undefined) return { plan, places, laid: sheet.value!.laid }
-  if (!stages.has(world)) stages.set(world, { plan, places, laid: laidIn(sheet.value!, plan), world: hasWorlds.value ? world : undefined })
-  return stages.get(world)!
+  if (!stages.has(world)) stages.set(world, { plan, laid: laidIn(sheet.value!, plan), world: hasWorlds.value ? world : undefined })
+  return { ...stages.get(world)!, places }
 }
 function frameFor(trial: Trial): TrialFrame {
   const stage = stageFor(trial), frame = made.get(trial) ?? frameOf(session.value!, trial, stage, sheet.value!)
@@ -61,7 +61,7 @@ function draw(): void {
   drawnAt = turn
   running.value = runs.value ? runningFrameOf(its, stageFor(its.trial!), sheet.value, at) : null
 }
-useDrawing(draw, () => store.trackChanges, sheet, now)
+useDrawing(draw, trackChanges, sheet, now)
 
 /** null in the place of the one that runs */
 interface Row { first: number, trials: Array<Trial | null> }

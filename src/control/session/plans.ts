@@ -5,9 +5,7 @@ import { placesOf, planWith } from '../../console/map.ts'
 import type { MapPlan } from '../../console/map.ts'
 import type { PositionRow } from '../../console/plan.ts'
 import type { Trial } from '../../console/watch.ts'
-import { useControl } from '../control.ts'
-import { useMaze } from './maze.ts'
-import { designOf } from './scene.ts'
+import { designOf, useShown } from './shown.ts'
 
 type DesignMap = typeof import('../../console/designMap.ts')
 /** Once for the window; null until it is there */
@@ -19,16 +17,16 @@ const load = () => loading ??= import('../../console/designMap.ts').then((loaded
 })
 
 export function usePlans() {
-  const { session } = useControl(), { scene } = useMaze()
+  const { session, scene } = useShown()
   const design = computed(() => designOf(scene.value))
   watch(design, (its) => { if (its) void load() }, { immediate: true })
   /** What went wrong with one is told once, and it has no map then */
   const broken = new WeakSet<object>()
-  function designPlan(world?: string): ReturnType<DesignMap['planOf']> | null {
+  function designPlan(world?: string, settings: ReadonlyArray<{ name: string, value: number }> = []): ReturnType<DesignMap['planOf']> | null {
     const its = design.value
     if (!its || !designMap.value || broken.has(its) || (world !== undefined && !its.worlds.includes(world))) return null
     try {
-      return designMap.value.planOf(its, world)
+      return designMap.value.planWith(its, world, settings)
     } catch (error) {
       console.error('The map of the experiment cannot be drawn:', error)
       broken.add(its)
@@ -46,7 +44,15 @@ export function usePlans() {
      *  The same object as long as it is the same */
     planOf(world?: string): MapPlan | null {
       if (!scene.value) return null
-      return scene.value.config ? planWith(scene.value.config, session.value?.status.settings) : designPlan(world)
+      return scene.value.config ? planWith(scene.value.config, session.value?.status.settings) : designPlan(world, session.value?.status.settings)
+    },
+    /** The lines at which trials will end once a change that waits counts; '' if nothing waits that moves one */
+    nextEnds(world?: string): string {
+      const waiting = session.value?.status.settings.flatMap(({ name, waiting }) => waiting === undefined ? [] : [{ name, value: waiting }]) ?? []
+      if (!scene.value || !waiting.length) return ''
+      if (scene.value.config) return planWith(scene.value.config, waiting).ends
+      const { ends = '' } = designPlan(world, waiting) ?? {}
+      return ends === designPlan(world, session.value!.status.settings)?.ends ? '' : ends
     },
     /** The same for what does not hang on the settings, and so not on each status */
     plainOf: (world?: string): MapPlan | null => scene.value?.config ? planWith(scene.value.config) : designPlan(world),
@@ -57,7 +63,8 @@ export function usePlans() {
     /** Where water was given in a trial, each place by itself: with the settings that it ran with, or in its world */
     placesIn(trial: Pick<Trial, 'number' | 'world'>): ReadonlyArray<{ d: string, holds(row: PositionRow): boolean }> {
       if (!session.value || !scene.value) return []
-      return scene.value.config ? placesOf(scene.value.config, session.value.settingsIn(trial.number)) : designPlan(trial.world)?.places.filter(({ isRewarded }) => isRewarded) ?? []
+      const settings = session.value.settingsIn(trial.number)
+      return scene.value.config ? placesOf(scene.value.config, settings) : designPlan(trial.world, settings)?.places.filter(({ isRewarded }) => isRewarded) ?? []
     },
   }
 }

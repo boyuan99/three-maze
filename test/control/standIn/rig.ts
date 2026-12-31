@@ -1,7 +1,7 @@
 // The pretended rig: the port of the ball and the folder of the data that the experiments name, the serial ports that
 // Windows has, and the screens.
 export const RIG = {
-  folder: 'D:\\VirmenData', port: 'COM3', baud: 115200, startLine: '10000,50,10,1',
+  folder: 'D:\\three-maze-data', port: 'COM3', output: 'Dev1/ao0', baud: 115200, startLine: '10000,50,10,1',
   /** Samples and frames a second as they should be */
   samples: 20, frames: 60,
 }

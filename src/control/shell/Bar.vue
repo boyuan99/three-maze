@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The bar at the top, which is also the title bar of the window: the two pages, the way to the scene designer, the list of keys, and how
+// The bar at the top, which is also the title bar of the window: the pages, the way to the scene designer, the list of keys, and how
 // the window looks. It moves the window; the system draws its own three buttons over the right end.
 import { computed } from 'vue'
 import { KEYS } from '../../console/keys.ts'
@@ -22,7 +22,7 @@ const themes = computed(() => THEMES.map(({ value, label }) => ({ label, on: pro
 
 <template>
   <header class="bar">
-    <span class="bar__name">three-maze</span>
+    <span class="bar__name"><img src="../../ui/three-maze.svg" alt="" width="20" height="20" draggable="false">three-maze</span>
     <nav class="pages" aria-label="Pages">
       <button
         v-for="{ id, label } in PAGES" :key="id" v-tip="{ text: label, keys: KEYS[id] }" type="button" class="pages__one" :class="{ 'is-current': view.page === id }"
@@ -46,7 +46,7 @@ const themes = computed(() => THEMES.map(({ value, label }) => ({ label, on: pro
 <style scoped>
 .bar { display: flex; align-items: center; flex: none; height: var(--bar); padding: 0 calc(var(--window-buttons) + 8px) 0 var(--edge); border-bottom: 1px solid var(--rule); -webkit-app-region: drag; }
 .bar :deep(button) { -webkit-app-region: no-drag; }
-.bar__name { margin-right: 16px; font-size: var(--text-lead); font-weight: var(--semibold); letter-spacing: -0.01em; color: var(--ink); }
+.bar__name { display: flex; align-items: center; gap: 8px; margin-right: 16px; font-size: var(--text-lead); font-weight: var(--semibold); letter-spacing: -0.01em; color: var(--ink); }
 .pages { display: flex; align-self: stretch; }
 .pages__one { position: relative; display: flex; align-items: center; gap: 7px; padding: 0 12px; color: var(--ink-3); white-space: nowrap; }
 .pages__one:hover { color: var(--ink); }

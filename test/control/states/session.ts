@@ -1,11 +1,10 @@
-// A session or a rehearsal, from the press on Run to its summary.
+// A session or a rehearsal, from the press on Run to its results.
 import type { State } from '../state.ts'
 import { clock } from '../standIn/clock.ts'
 import { FIVE_ACTIONS, sparse } from '../standIn/experiments.ts'
-import type { SessionRecord } from '../standIn/records.ts'
 import { LOOKS, RIG, SCREENS } from '../standIn/rig.ts'
 import type { World } from '../standIn/world.ts'
-import { at, BEGINS, choose, END, ended, LONG, note, REWARD, run, running, set, setBack } from './play.ts'
+import { at, BEGINS, choose, END, ended, LONG, note, results, RESULTS, REWARD, run, running, set, setBack } from './play.ts'
 import type { Playing, Step } from './play.ts'
 
 /** What can go wrong at a start, in the backend's own words */
@@ -20,16 +19,23 @@ export const ERRORS = {
 const starting = (ms: number, options: Playing = {}): Pick<State, 'then'> => ({ then: async (hands) => { await run(hands, ms / 1000, { done: [], seed: 5, ...options }) } })
 const failed = (error: keyof typeof ERRORS, before = 0): Pick<State, 'then'> => ({
   async then(hands) {
+    const { rest: { animal } } = hands.control
+    animal.choose(animal.known.value[0]!) // as somebody has said it before the press on Run
     if (before) hands.control.view.tries = { error: ERRORS[error], at: BEGINS - 41_000, count: before }
     await run(hands, 0.9, { done: [], seed: 5, faults: { fails: { after: 0.9, error: ERRORS[error] } } })
   },
 })
-const past: Pick<State, 'then'> = { then: ({ world, control }) => control.openPast(world.records.find(({ sessionId }) => sessionId.startsWith('hallway01')) as SessionRecord) }
+/** Somebody has corrected its animal and written a note */
+const written: Pick<State, 'world'> = { world: (w) => { w.records = w.records.map(one => one.sessionId.startsWith('hallway01') ? { ...one, animal: 'M0471', added: { animal: 'M0417', note: 'Did not want to run after trial 60. Weighed again at the end: 23.1 g, and the spout was dry on the left side. The box was open for a moment at trial 71, when the light went on in the corridor' } } : one) } }
+const past = results({ then: ({ world, control }) => control.results.open(world.records.find(({ sessionId }) => sessionId.startsWith('hallway01'))!.sessionId) })
+const GAP: Playing = { faults: { gaps: [{ from: 1652, to: 1656.2 }] } }, CLOSED: Playing & { later: number } = { endsAt: undefined, faults: { closedAt: LONG - 1 }, later: 604 }
 const offerFive = (world: World) => { world.experiments[0]!.actions = FIVE_ACTIONS }
 const startElsewhere = (world: World) => { world.experiments.find(({ name }) => name === 'hallway01')!.start = { x: 3, z: 52, heading: Math.PI / 5 } }
 const PAUSE: Step = [LONG - 42, 'freeze', { on: true }]
 export const GONE = { gaps: [{ from: LONG - 3.2, to: Infinity }] }, clockOf = (hz: number) => `Frames run at ${hz.toFixed(1)} Hz, not 60 Hz: VR gain is ${(hz / 60).toFixed(3)}x`, SLOW = { slowFrom: LONG - 22, clock: clockOf(56.5) }
 const COMES_AND_GOES = { gaps: [LONG - 26, LONG - 20, LONG - 14, LONG - 8].map(from => ({ from, to: from + 2.5 })) }
+const SPARSE: Pick<State, 'world' | 'then'> = { world: (w) => { w.experiments.push(sparse()) }, ...ended(743, { id: 'open_field_video', done: [note(402, 'Sits in the corner')], seed: 29 }) }
+const LOST = running(LONG, { faults: { goneFrom: LONG - 9 } }, async ({ control, settle }) => { control.askEnd(); void control.end(); await settle(); clock.advanceTo(BEGINS + 1000 * (LONG + 41)); await settle() })
 export const REHEARSAL: Playing = { id: 'l_corridor', done: [[2.6, 'run', { name: 'open_gate' }]], rehearsal: 'walker', seed: 11 }
 
 export const SESSION_STATES: Record<string, State> = {
@@ -99,23 +105,31 @@ export const SESSION_STATES: Record<string, State> = {
   'stop-no-samples': { group: 'Wrong', words: 'Asked to end it while no samples come', ...running(LONG, { faults: { gaps: [{ from: LONG - 21, to: Infinity }] } }, ({ control }) => control.askEnd()) },
   'told-warning': { group: 'Wrong', words: 'A warning of the experiment\u2019s own', ...running(LONG, { more: [[LONG - 6, 'warn', { text: 'The water bottle is nearly empty: about 3 ml are left' }]] }) },
   'ending': { group: 'The end', words: 'Everything is being closed', ...running(2480, {}, ({ control }) => { control.askEnd(); void control.end() }) },
-  'ended': { group: 'The end', words: 'Ended, with the summary', ...ended(2480, { faults: { gaps: [{ from: 1652, to: 1656.2 }] } }) },
-  'ended-events': { group: 'The end', words: 'Ended: what happened in it', ...ended(2480, { faults: { gaps: [{ from: 1652, to: 1656.2 }] } }, (hands) => { at(hands).lower = 'events' }) },
-  'ended-180': { group: 'The end', words: 'A session of 180 trials on one sheet', ...ended(2618) },
-  'ended-next': { group: 'The end', words: 'Ended, and another experiment was prepared: it is the black button', ...ended(2480, {}, choose('experiment', 'l_corridor').then) },
-  'ended-by-itself': { group: 'The end', words: 'Somebody closed the stimulus window ten minutes ago', ...ended(LONG, { endsAt: undefined, faults: { closedAt: LONG - 1 }, later: 604 }) },
+  'ended': { group: 'The end', words: 'Ended: a line tells of it, and the page is ready for the next animal', ...ended(2480, GAP) },
+  'ended-next': { group: 'The end', words: 'Ended, and another experiment was prepared: it is the one that is chosen', ...ended(2480, {}, choose('experiment', 'l_corridor').then) },
+  'ended-by-itself': { group: 'The end', words: 'Somebody closed the stimulus window ten minutes ago', ...ended(LONG, CLOSED) },
   'ended-valve-open': { group: 'The end', words: 'Ended, and the valve may still be open: nothing else is offered', ...ended(LONG, { faults: { openFrom: LONG - 6 } }) },
   'ended-water-shut': { group: 'The end', words: 'Ended, and somebody had shut off the water by hand before: the last rewards were only counted', ...ended(LONG, { faults: { openFrom: LONG - 95 }, on: [[LONG - 61, ({ control }) => control.answer('water-shut')]] }) },
   'ended-black': { group: 'The end', words: 'Ended, with a stimulus that was black for half a minute', ...ended(LONG, { faults: { black: { from: LONG - 610, to: LONG - 580 } } }) },
-  'ended-sparse': { group: 'The end', words: 'An experiment that does not say what it counts, ended', world: (w) => { w.experiments.push(sparse()) }, ...ended(743, { id: 'open_field_video', done: [note(402, 'Sits in the corner')], seed: 29 }) },
+  'ended-sparse': { group: 'The end', words: 'An experiment that does not say what it counts, ended', ...SPARSE },
   'ended-early': { group: 'The end', words: 'Ended after some seconds, before the first trial had', ...ended(5, { done: [] }) },
-  'ended-lost': { group: 'The end', words: 'Ended after the backend was lost', ...running(LONG, { faults: { goneFrom: LONG - 9 } }, async ({ control, settle }) => { control.askEnd(); void control.end(); await settle(); clock.advanceTo(BEGINS + 1000 * (LONG + 41)) }) },
+  'ended-lost': { group: 'The end', words: 'Ended after the backend was lost', ...LOST },
   'ended-slow': { group: 'The end', words: 'Ended, with a stimulus that was too slow', ...ended(LONG, { faults: { ...SLOW, slowFrom: LONG - 310 } }) },
-  'past-session': { group: 'The end', words: 'An earlier session, opened again from the list of sessions', ...past },
-  'past-elsewhere': { group: 'The end', words: 'The same, when its experiment has another maze by now', world: (w) => { w.experiments.find(({ name }) => name === 'hallway01')!.maze = 'Zigzag' }, ...past },
+  'results': { group: RESULTS, words: 'Those of a session that has just ended', ...results(ended(2480, GAP)) },
+  'results-events': { group: RESULTS, words: 'What happened in it', ...results(ended(2480, GAP), 'events') },
+  'results-180': { group: RESULTS, words: 'A session of 180 trials on one sheet', ...results(ended(2618)) },
+  'results-thousand': { group: RESULTS, words: 'Three hours and more than a thousand trials', ...results(ended(10_871, { done: [set(4, END, 20)] })) },
+  'results-by-itself': { group: RESULTS, words: 'One that has ended by itself', ...results(ended(LONG, CLOSED)) },
+  'results-lost': { group: RESULTS, words: 'One of which the backend was lost', ...results(LOST) },
+  'results-sparse': { group: RESULTS, words: 'An experiment that does not say what it counts', ...results(SPARSE) },
+  'results-early': { group: RESULTS, words: 'It ended before the first trial had', ...results(ended(5, { done: [] })) },
+  'results-rehearsal': { group: RESULTS, words: 'Those of a rehearsal', ...results(ended(316, REHEARSAL)) },
+  'past-session': { group: RESULTS, words: 'An earlier session, opened from the list of sessions: what its record has', ...past },
+  'past-written': { group: RESULTS, words: 'The same, with a note, and with another name of its animal than at the start', ...past, ...written },
+  'past-elsewhere': { group: RESULTS, words: 'The same, when its experiment has another maze by now', ...past, world: (w) => { w.experiments.find(({ name }) => name === 'hallway01')!.maze = 'Zigzag' } },
   'rehearsal': { group: 'Rehearsal', words: 'A rehearsal by the walker, never to be taken for a session', ...running(316, REHEARSAL) },
   'rehearsal-keys': { group: 'Rehearsal', words: 'The same, steered with the arrow keys', ...running(96, { done: [note(41, 'The second lamp is too dim')], rehearsal: 'keys', keysFrom: 96, seed: 12, on: [[2.7, ({ control }) => control.store.walk(false)]] }) },
   'rehearsal-slow': { group: 'Rehearsal', words: 'The stimulus is too slow: finding that out is what a rehearsal is for', ...running(316, { ...REHEARSAL, faults: { slowFrom: 250, clock: clockOf(56.5) } }) },
-  'rehearsal-ended': { group: 'Rehearsal', words: 'Its summary', ...ended(316, REHEARSAL) },
+  'rehearsal-ended': { group: 'Rehearsal', words: 'Ended: the key of Run rehearses it again', ...ended(316, REHEARSAL) },
   'rehearsal-serial': { group: 'Rehearsal', words: 'The same on the other page', ...running(316, REHEARSAL, (hands) => { at(hands).page = 'serial' }) },
 }

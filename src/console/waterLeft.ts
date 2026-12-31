@@ -48,9 +48,9 @@ export interface WaterLeft {
   /** 0 for a tenth of all, 1 for ten rewards, 2 for three, 3 for none: then the rig refuses the next one */
   level: 0 | 1 | 2 | 3
 }
-/** null as long as there is plenty of it, and without a rig that has a limit */
-export function waterLeft({ events, status: { waterLimits, reward, valve } }: Pick<SeenSession, 'events' | 'status'>): WaterLeft | null {
-  if (!waterLimits || !valve.available) return null
+/** null as long as there is plenty of it, without a rig that has a limit, and in a rehearsal, where nobody drinks it */
+export function waterLeft({ events, status: { waterLimits, reward, valve, rehearsal } }: Pick<SeenSession, 'events' | 'status'>): WaterLeft | null {
+  if (!waterLimits || !valve.available || rehearsal) return null
   const { leftMs: ms, mostMs } = waterLimits, last = events.find(({ kind, manual, isCut }) => kind === 'reward' && !manual && !isCut) as { ms: number } | undefined
   // A reward in microlitres opens the valve for as long as the last whole one did
   const size = reward?.ms ?? last?.ms, rewards = size ? Math.floor(ms / size + 1e-6) : null, share = mostMs ? ms / mostMs : 0

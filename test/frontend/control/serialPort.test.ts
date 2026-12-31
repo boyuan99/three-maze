@@ -69,6 +69,15 @@ describe('a port', () => {
     port.choose('COM7')
     port.suggest('COM3')
     expect([port.name, port.trouble]).toEqual(['COM7', null])
+    // Somebody chooses another port for the ball on the page of an experiment: that is the newer word
+    port.follow()
+    port.suggest('COM3')
+    expect(port.name).toBe('COM3')
+  })
+
+  it.each([[' com12 ', 'COM12'], ['\\\\.\\com4', 'COM4'], ['\\\\.\\CNCA0', '\\\\.\\CNCA0'], ['/dev/ttyUSB0', '/dev/ttyUSB0']])('typed as %j stands there as %j, as in the list of Windows', (text, as) => {
+    port.choose(text)
+    expect(port.name).toBe(as)
   })
 
   it('that does not open says why, and leaves no connection behind', async () => {

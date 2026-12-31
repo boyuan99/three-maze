@@ -32,38 +32,37 @@ const M12: Subject = { id: 'm12', sex: 'female', weight_g: 24.1 }
 const today = (subject: Subject) => ({ subject, ranAt: Date.now() - 3_600_000 })
 
 describe('what is known before a start', () => {
-  it('says the rig file, which is looked at when an experiment of v1 is chosen, and not for the others', async () => {
+  it('says the rig file, which is looked at once for the list, and again when an experiment of v1 is chosen', async () => {
     await open(A)
-    expect([asked('getRig'), says(), rig.rest.rig.now.value]).toEqual([0, 'plain: Ready', undefined])
+    expect([asked('getRig'), says(), rig.rest.rig.now.value?.name]).toEqual([1, 'plain: Which animal?', 'rig-a'])
     rig.view.chosen = { kind: 'experiment', id: ROOMS }
-    expect(says()).toBe('plain: Looking at the rig')
     await rig.settle()
-    expect([asked('getRig'), says(), rig.rest.rewards.value]).toEqual([1, 'warned: COM5 is not there', { sizes: [{ ms: 70 }], isOpen: false }])
+    expect([asked('getRig'), says(), rig.rest.rewards.value]).toEqual([2, 'warned: COM5 is not there', { sizes: [{ ms: 70 }], isOpen: false }])
     rig.ports = [{ name: 'COM5', description: 'USB Serial Device (COM5)' }]
     await vi.advanceTimersByTimeAsync(3100) // the cable is in
     expect(says()).toBe('plain: Which animal?')
     // The rig is the same for all of them: nothing is asked again on the way along the list
     rig.view.chosen = { kind: 'experiment', id: MINE }
     await rig.settle()
-    expect([asked('getRig'), says(), rig.rest.rewards.value!.sizes]).toEqual([1, 'plain: Which animal?', [{ ms: 400 }]])
+    expect([asked('getRig'), says(), rig.rest.rewards.value!.sizes]).toEqual([2, 'plain: Which animal?', [{ ms: 400 }]])
     // The backend, which knows nothing of these files, is asked for the ports alone
     expect(rig.describes().filter(file => file)).toEqual(['a_experiment.py'])
   })
 
   it('is looked at again when somebody comes back to the window, after a session, and never while one is on', async () => {
     await open(ROOMS, (rig) => { rig.rigFile = null })
-    expect([says(), asked('getRig')]).toEqual(['warned: No rig file is chosen', 1])
+    expect([says(), asked('getRig')]).toEqual(['warned: No rig file is chosen', 2])
     rig.rigFile = { ...rigSaid(), problems: ['/safety/reward: missing'] }
     await rig.focus()
-    expect([says(), asked('getRig')]).toEqual(['bad: The rig file is wrong', 2])
+    expect([says(), asked('getRig')]).toEqual(['bad: The rig file is wrong', 3])
     rig.tellRig(rigSaid({ ball: 'simulated' })) // it was looked at for a start
     expect(says()).toBe('plain: Which animal?')
     await rig.runsV1(ROOMS)
     await rig.focus()
-    expect(asked('getRig')).toBe(2)
+    expect(asked('getRig')).toBe(3)
     // When it is over, and once more when its window has gone: before that the main process does not look
     await rig.endsV1()
-    expect(asked('getRig')).toBe(4)
+    expect(asked('getRig')).toBe(5)
   })
 
   it('is told by the checker for each file, and what it says of one keeps none of the others from running', async () => {
@@ -89,7 +88,7 @@ describe('what is known before a start', () => {
     expect(rig.rest.known.value).toEqual({ folder: 'D:\\data', reward: '70 ms' })
     rig.view.chosen = { kind: 'experiment', id: A }
     await rig.settle()
-    expect(rig.rest.known.value).toEqual({ folder: 'D:\\VirmenData', reward: null })
+    expect(rig.rest.known.value).toEqual({ folder: 'D:\\three-maze-data', reward: null })
   })
 
   it('has the screen that is black since the last session', async () => {
@@ -110,7 +109,7 @@ describe('a press on Run', () => {
     expect(await press()).toEqual(['First choose the rig file.', null, 0])
     rig.rigFile = { ...rigSaid(), problems: ['/safety/reward: missing.'] }
     await rig.focus()
-    expect(await press()).toEqual(['The rig file is wrong. What it is stands in the list below.', null, 0])
+    expect(await press()).toEqual(['The rig file is wrong. What it is stands beside it.', null, 0])
     simulated(rig)
     await rig.focus()
     expect(await press()).toEqual(['First say which animal it is, or that it is to run without one.', null, 0])
@@ -227,7 +226,7 @@ describe('a press on Run', () => {
     await rig.runsV1(MINE)
     await rig.endsV1()
     await rig.control.run() // the next animal is asked for, and gets nothing that nobody has asked for
-    rig.rest.atRest() // as the page does when it comes in the place of the summary
+    rig.rest.atRest() // as the page does when it comes in the place of the session
     expect(shown()).toEqual([['70', '20 to 300', false, ''], ['2', '', false, '']])
     goWithout()
     void rig.control.run()
@@ -255,6 +254,64 @@ describe('a press on Run', () => {
   })
 })
 
+describe('a press on Rehearse', () => {
+  const setting = { label: 'Reward', unit: 'ms', min: 20, max: 300 }
+  const content = JSON.stringify({ worlds: { grey: {} }, task: { variables: { ms: { initial: 70, setting } }, stateMachine: { initial: 'run', states: { run: { entry: [{ reward: { durationMs: { var: 'ms' } } }] } } } } })
+  const scenes = () => rig.library.asked.filter(([what]) => what === 'openScene').map(([, , scene]) => scene)
+
+  it('needs neither a rig file nor an animal, and leaves what was typed for the next session as it is', async () => {
+    await open(MINE, (rig) => { rig.rigFile = null; rig.library.disk['D:\\lab\\7 arms (new).experiment.json'] = { name: 'Seven arms', content } })
+    type('id', 'm12')
+    type('weight_g', '24')
+    rig.rest.start.type('ms', '50')
+    const { path: design, hash } = rig.rest.entry.value!.design!
+    void rig.control.run(true)
+    await rig.settle()
+    // The settings hold for it as for a session. Whose they are the main process does not hear
+    expect(scenes()).toEqual([{ design, hash, rehearsal: true, settings: { ms: 50 } }])
+    expect(rig.control.session.value!.status).toMatchObject({ state: 'starting', rehearsal: true, settings: [{ name: 'ms', value: 50 }] })
+    expect(rig.control.session.value!.status).not.toHaveProperty('animal')
+    await rig.runsV1(MINE, null, { rehearsal: true })
+    // The walker goes at once, as in v0.3
+    expect(rig.control.session.value!.status).toMatchObject({ state: 'running', rehearsal: true, driver: 'walker' })
+    await rig.endsV1()
+    expect(rig.store.records[0]).toMatchObject({ entry: MINE, isRehearsal: true, animal: null })
+    expect(rig.rest.entry.value).toMatchObject({ lastRun: null, lastRehearsal: { sessionId: rig.store.records[0]!.sessionId }, changedSince: '' })
+    rig.rest.atRest()
+    expect([rig.rest.animal.typed.values, rig.rest.start.fields.value[0]!.text, rig.rest.animal.known.value]).toEqual([{ id: 'm12', weight_g: '24' }, '50', []])
+  })
+
+  it('still explains a setting that cannot be, and an experiment with a mistake', async () => {
+    await open(MINE, (rig) => { rig.library.disk['D:\\lab\\7 arms (new).experiment.json'] = { name: 'Seven arms', content } })
+    rig.rest.start.type('ms', '5')
+    await rig.control.run(true)
+    expect(rig.control.message.value).toBe('Reward: it can be 20 to 300 ms.')
+    rig.view.chosen = { kind: 'experiment', id: BROKEN }
+    await rig.control.run(true)
+    expect([rig.control.message.value, scenes()]).toEqual(['There is no world "rom".', []])
+  })
+
+  it('can be done again after its end, and then the session is run, which asks for what a session needs', async () => {
+    await open(ROOMS, simulated)
+    void rig.control.run(true)
+    await rig.settle()
+    await rig.runsV1(ROOMS, null, { rehearsal: true })
+    await rig.endsV1()
+    void rig.control.again()
+    await rig.settle()
+    expect(scenes().map(({ rehearsal }) => rehearsal)).toEqual([true, true])
+    await rig.runsV1(ROOMS, null, { rehearsal: true })
+    await rig.endsV1()
+    await rig.control.run()
+    expect([rig.control.message.value, scenes().length]).toEqual(['First say which animal it is, or that it is to run without one.', 2])
+    goWithout()
+    void rig.control.run()
+    await rig.settle()
+    expect(scenes().at(-1)).toMatchObject({ subject: null, allowFailedClock: false })
+    expect(scenes().at(-1)).not.toHaveProperty('rehearsal')
+  })
+})
+
 it('nothing is left for the next animal of a session so short that a window that hung has heard only of its end', async () => {
   const content = JSON.stringify({ worlds: { grey: {} }, task: { variables: { ms: { initial: 70, setting: { label: 'Reward', unit: 'ms', min: 20, max: 300 } } }, stateMachine: { initial: 'run', states: { run: {} } } } })
   await open(MINE, (rig) => { simulated(rig); rig.library.disk['D:\\lab\\7 arms (new).experiment.json'] = { name: 'Seven arms', content } })
@@ -269,15 +326,15 @@ it('nothing is left for the next animal of a session so short that a window that
   rig.runtime.enter('complete', '', 'task')
   await rig.settle()
   rig.rest.atRest()
-  expect([rig.control.session.value!.state, rig.rest.animal.typed.values, rig.rest.start.fields.value[0]!.text]).toEqual(['ended', {}, '70'])
+  expect([rig.control.last.value!.state, rig.rest.animal.typed.values, rig.rest.start.fields.value[0]!.text]).toEqual(['ended', {}, '70'])
 })
 
 describe('six animals one after the other', () => {
-  it('each get into their own record, and the next one is asked for anew, also from the summary', async () => {
+  it('each get into their own record, and the next one is asked for anew', async () => {
     await open(MINE, simulated)
     for (const [i, id] of ['m1', 'M/2', 'O\u2019Hara', '\u5c0f\u9f20', 'm1', '7 "b"'].entries()) {
-      expect([i, says()]).toEqual([i, i ? 'plain: Ended' : 'plain: Which animal?'])
-      await rig.control.run() // the page goes from the summary to where the animal is asked for
+      expect([i, says(), rig.control.lastVoice.value?.text]).toEqual([i, 'plain: Which animal?', i ? 'Ended' : undefined])
+      await rig.control.run()
       expect([rig.control.session.value, rig.control.message.value]).toEqual([null, 'First say which animal it is, or that it is to run without one.'])
       type('id', id)
       type('weight_g', String(20 + i))

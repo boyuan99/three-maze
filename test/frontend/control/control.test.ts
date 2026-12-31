@@ -2,7 +2,7 @@
 // and what the backend tells, or does not tell any more.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DESIGN } from '../console/bothStandIns.ts'
-import type { Flushed } from '../../../src/electron.d.ts'
+import type { Flushed, ValveTested } from '../../../src/electron.d.ts'
 import { START } from '../console/sessionBackend.ts'
 import { controlRig, runtimeRig } from './controlRig.ts'
 
@@ -275,14 +275,14 @@ describe('a start', () => {
     expect(control.session.value!.state).toBe('running')
   })
 
-  it('that fails does not bring back the summary that stood there before', async () => {
+  it('that fails does not bring back the line about the one before', async () => {
     const control = await running()
-    rig.backend.say({ state: 'ended', endedAt: Date.now(), steps: [] })
+    endsIt()
     await pass(3000)
     await control.start(rig.start({ open: async () => ({ isOpen: false, why: 'Not now' }) }))
-    expect(control.session.value!.state).toBe('failed')
+    expect([control.session.value!.state, control.last.value]).toEqual(['failed', null])
     await control.close()
-    expect(control.session.value).toBe(null)
+    expect([control.session.value, control.last.value]).toEqual([null, null])
   })
 
   describe('is found by a page that was loaded again in the middle of it', () => {
@@ -310,10 +310,13 @@ describe('a start', () => {
 
     it.each([
       ['it runs', () => { rig.backend.begin({ experiment: 'hallway01_experiment.py' }) }, 'running', 'console'],
-      ['it is over, and its window is still there', () => { rig.backend.begin(); rig.backend.say({ ...over, ...isOpen(true) }) }, 'ended', 'outcomes'],
+      ['it is over, and its window is still there', () => { rig.backend.begin(); rig.backend.say({ ...over, ...isOpen(true) }) }, 'ended', 'experiments'],
     ])('but not when the backend tells of it already: %s', async (_, before, state, list) => {
-      const { session, view } = await loadedAgain(before)
-      expect([session.value!.state, session.value!.askedAt, view.lower]).toEqual([state, null, list])
+      const { session, last, view } = await loadedAgain(before), its = session.value ?? last.value!
+      expect([its.state, its.askedAt, view.lower]).toEqual([state, null, list])
+      // That of one that is over goes: no other could open. Its end is no news, and no window comes for it by itself
+      await pass(5)
+      expect([rig.closeStimulusWindow.mock.calls.length, rig.results]).toEqual([state === 'ended' ? 1 : 0, []])
     })
 
     it('also when it has failed since: a rehearsal is tried again as one', async () => {
@@ -328,15 +331,12 @@ describe('a start', () => {
     })
   })
 
-  it('is not made while the backend is away, or while a maze is looked at', async () => {
+  it('is not made while the backend is away', async () => {
     rig = controlRig()
     const { control } = rig, start = rig.start()
     await control.start(start)
     expect([control.session.value, control.message.value]).toEqual([null, 'The backend does not answer yet.'])
-    await rig.connect()
-    control.view.look = { maze: 'Hallway04', from: 'outside' }
-    await control.start(start)
-    expect([control.session.value, start.open]).toEqual([null, expect.not.objectContaining({ mock: { calls: [[]] } })])
+    expect(start.open).not.toHaveBeenCalled()
   })
 
   it('of a session of v1 needs no backend: that has a runtime of its own', async () => {
@@ -408,7 +408,7 @@ describe('the end', () => {
     await pass(500)
     expect(control.voice.value.text).toBe('Ending')
     await pass(300)
-    expect([control.voice.value.text, control.message.value]).toEqual(['Ended', ''])
+    expect([control.lastVoice.value!.text, control.message.value]).toEqual(['Ended', ''])
   })
 
   it('is over on the page as soon as the backend says so, but nothing begins before everything is closed', async () => {
@@ -417,7 +417,7 @@ describe('the end', () => {
     void control.end()
     await pass(300)
     void control.start(start)
-    expect([control.isOn.value, control.voice.value.text]).toEqual([false, 'Ended'])
+    expect([control.isOn.value, control.lastVoice.value!.text]).toEqual([false, 'Ended'])
     await pass(300)
     void control.start(start)
     expect(control.session.value!.state).toBe('starting')
@@ -436,7 +436,7 @@ describe('the end', () => {
     control.view.note = 'Stopped licking'
     void control.end()
     await pass(ms)
-    expect([control.session.value!.state, control.message.value]).toEqual(['ended', 'The last note was not kept: Stopped licking'])
+    expect([control.last.value!.state, control.message.value]).toEqual(['ended', 'The last note was not kept: Stopped licking'])
   })
 
   it('keeps what stood in the field of the note, then ends it and closes its window', async () => {
@@ -454,7 +454,7 @@ describe('the end', () => {
     await pass(100)
     expect(rig.backend.steps()).toEqual([{ action: 'note', text: 'Stopped licking' }, { action: 'endSession' }])
     expect(rig.closeStimulusWindow).toHaveBeenCalledWith('hallway04_experiment.py')
-    expect([control.session.value!.state, control.view.closing, control.view.lower, control.view.note]).toEqual(['ended', null, 'outcomes', null])
+    expect([control.session.value, control.last.value!.state, control.view.closing, control.view.lower, control.view.note]).toEqual([null, 'ended', null, 'experiments', null])
     expect(rig.closeWindow).not.toHaveBeenCalled()
     expect(rig.askAttention).not.toHaveBeenCalled()
   })
@@ -492,7 +492,14 @@ describe('the end', () => {
     await control.end()
     expect(rig.backend.steps()).toEqual([])
     expect(rig.closeStimulusWindow).toHaveBeenCalled()
-    expect([control.session.value!.state, control.session.value!.endedBy]).toEqual(['ended', 'unknown'])
+    expect([control.session.value, control.last.value!.endedBy, control.title.value]).toEqual([null, 'unknown', expect.stringMatching(/^Ended, backend lost at .* - three-maze$/)])
+    // Nobody knows whether it has let go of the ball and the valve: first somebody has to see to that, and say so
+    const start = rig.start()
+    await control.start(start)
+    expect([vi.mocked(start.open).mock.calls.length, control.message.value]).toEqual([0, 'First see to the session that was lost, and close what stands of it above.'])
+    control.closeLast()
+    void control.start(start)
+    expect([control.view.lower, control.last.value]).toEqual(['console', null])
   })
 
   it('by the X asks the same, and closes the window afterwards', async () => {
@@ -530,24 +537,33 @@ describe('the end', () => {
     rig.backend.say({ state: 'ended', endedAt: Date.now(), endedBy: 'window', steps: [] } as object)
     await pass(5)
     expect(rig.askAttention).toHaveBeenCalledWith(true)
-    expect([control.session.value!.endedBy, control.view.page]).toEqual(['window', 'experiments'])
+    expect([control.last.value!.endedBy, control.view.page]).toEqual(['window', 'experiments'])
     // Whoever was writing a note just then has not written it in vain without a word
     expect([control.message.value, control.view.note]).toEqual(['The last note was not kept: Licks at the', null])
   })
 
-  it('leaves a summary, which goes with Close and does not come back', async () => {
+  it('leaves the page at rest with one line, which goes with Close and does not come back', async () => {
     const control = await running()
-    rig.backend.say({ state: 'ended', endedAt: Date.now(), steps: [] })
+    endsIt()
     await pass(5)
-    expect(control.view.lower).toBe('outcomes')
-    await control.close()
+    expect([control.session.value, control.isOn.value, control.last.value!.state, control.view.lower, control.title.value]).toEqual([null, false, 'ended', 'experiments', 'Ended - three-maze'])
+    control.closeLast()
     rig.backend.say()
     await pass(5)
-    expect([control.session.value, control.view.lower]).toEqual([null, 'experiments'])
+    expect([control.last.value, control.title.value]).toEqual([null, 'three-maze'])
     // Also not after a start that fails
     await control.start(rig.start({ open: async () => ({ isOpen: false, why: 'Not now' }) }))
     await control.close()
-    expect(control.session.value).toBe(null)
+    expect([control.session.value, control.last.value]).toEqual([null, null])
+  })
+
+  it('has a valve that may be open: for that somebody is called, whoever has ended it', async () => {
+    const control = await running()
+    rig.backend.happens('operator', 1, { action: 'endSession', result: {} })
+    rig.backend.say({ state: 'ended', endedAt: Date.now(), steps: [], valve: { available: true, mayBeOpen: true } } as object)
+    await pass(5)
+    expect([control.last.value!.endedBy, control.voice.value.text, control.voice.value.act!.run, control.title.value]).toEqual(['operator', 'The valve may be open', 'water-shut', 'The valve may be open - three-maze'])
+    expect(rig.askAttention).toHaveBeenCalledWith(true)
   })
 })
 
@@ -570,10 +586,20 @@ describe('what runs next', () => {
     control.choose({ kind: 'experiment', id: 'pair' })
     expect([control.session.value!.state, control.next.value!.id, control.view.lower]).toEqual(['running', 'pair', 'experiments'])
     await end()
-    // It is still chosen, and the one on the page can be done again, as it was
-    expect([control.next.value!.id, control.view.lower]).toEqual(['pair', 'outcomes'])
+    // It is still chosen, and the one that has ended can be done again, as it was
+    expect([control.view.chosen.id, control.lastEntry.value, control.view.lower]).toEqual(['pair', 'hallway01', 'experiments'])
     void control.again()
     expect([asked(), control.view.chosen.id, control.next.value]).toEqual([['hallway01', true], 'hallway01', null])
+  })
+
+  it('begins once a port that somebody was still typing is taken, and not at all if it is none', async () => {
+    const control = await open(), { choice } = control.rest
+    Object.assign(choice.typing, { size: 1 })
+    vi.mocked(choice.isTyped).mockResolvedValueOnce(false)
+    await control.run()
+    expect([control.session.value, asked()]).toEqual([null, undefined])
+    await Promise.all([control.run(), control.run()]) // an impatient hand
+    expect([control.session.value!.state, vi.mocked(control.rest.startOf).mock.calls.length]).toEqual(['starting', 2])
   })
 
   it('is again the one that ran if nothing that can run was chosen meanwhile', async () => {
@@ -615,82 +641,70 @@ describe('what runs next', () => {
     expect(again.next.value!.id).toBe('hallway01')
   })
 
-  it('puts away the summary that stood there when something is chosen', async () => {
+  it('leaves the line about the last one when something is chosen', async () => {
     const control = await running()
     await end()
     control.choose({ kind: 'experiment', id: 'hallway01' })
-    expect([control.session.value, control.view.lower]).toEqual([null, 'experiments'])
+    expect([control.last.value!.state, control.view.chosen.id]).toEqual(['ended', 'hallway01'])
+  })
+
+  it('is a rehearsal again after a rehearsal, by the key, until somebody does something for a session', async () => {
+    const control = await running({ rehearsal: true }), { keyRehearses, rest } = control
+    const ends = [
+      () => { rest.animal.typed.values.id = `M${Math.random()}` }, () => { rest.animal.typed.isNobody = !rest.animal.typed.isNobody }, () => control.choose({ kind: 'experiment', id: `another ${Math.random()}` }), () => control.closeLast()
+    ]
+    for (const [i, act] of ends.entries()) {
+      expect(keyRehearses.value).toBe(false)
+      await end()
+      expect(keyRehearses.value).toBe(true)
+      act()
+      await pass(5)
+      expect(keyRehearses.value).toBe(false)
+      rig.backend.begin({ sessionId: `the next ${i}`, rehearsal: true })
+      await pass(5)
+    }
+    rig.backend.begin({ sessionId: 'a session' })
+    await pass(5)
+    await end()
+    expect([keyRehearses.value, control.last.value!.state]).toEqual([false, 'ended'])
   })
 
   it('that is on the list no longer is said to be so', async () => {
     const control = await running({ experiment: 'gone_experiment.py' })
     await end()
     await control.again()
-    expect([control.entry.value, control.message.value, control.isOn.value]).toEqual([null, 'This is no longer on the list.', false])
+    expect([control.lastEntry.value, control.message.value, control.isOn.value]).toEqual([null, 'This is no longer on the list.', false])
   })
 })
 
-describe('an earlier session', () => {
-  const record = {
-    sessionId: 'of yesterday', entry: 'twin', experiment: 'hallway04_experiment.py', maze: 'Hallway04', isRehearsal: false, startedAt: START - 9e7, endedAt: START - 8e7, sawEnd: true, trials: 90, rewards: 88, manualRewards: 2, waterMs: 6300,
-    falls: null, distance: 7000, settings: [], port: 'COM3', hadValve: true, lateFrames: 0, dataFile: 'D:\\one.txt', dataBytes: 1e6, operatorFile: null, mark: null,
-  }
+describe('the results of a session', () => {
+  const end = async () => { endsIt(); await pass(5) }
 
-  it('shows its summary again, which goes with Close back to the list and touches no window', async () => {
-    const control = await open()
-    control.openPast(record)
-    await pass(5)
-    expect([control.session.value!.status.sessionId, control.session.value!.state, control.view.lower]).toEqual(['of yesterday', 'ended', 'outcomes'])
-    await control.close()
-    expect([control.session.value, control.view.lower, rig.closeStimulusWindow.mock.calls.length]).toEqual([null, 'sessions', 0])
-  })
-
-  it('takes the place of the summary that stood there, which does not come back', async () => {
+  it('open by themselves when one has ended, once its stimulus has gone, with all that this window has seen of it', async () => {
     const control = await running()
-    endsIt()
+    rig.backend.happens('trial_end', 1, { durationS: 4, rewarded: true })
+    let hasGone = (_: boolean): void => {}
+    rig.closeStimulusWindow.mockImplementation(() => new Promise((resolve) => { hasGone = resolve }))
+    await end()
+    expect([rig.closeStimulusWindow.mock.calls, rig.results]).toEqual([[['hallway04_experiment.py']], []])
+    hasGone(true)
     await pass(5)
-    control.openPast(record)
-    expect(control.session.value!.status.sessionId).toBe('of yesterday')
-    await control.close()
-    expect(control.session.value).toBe(null)
+    const { sessionId } = rig.backend.status!, [{ given, isAsked }] = rig.results as [typeof rig.results[0]]
+    expect([given.name, given.maze, given.seen!.status.sessionId, given.seen!.trials.length, isAsked, control.results.shownId.value]).toEqual(['hallway04', 'Hallway04', sessionId, 1, false, sessionId])
   })
 
-  it('takes the place of a start that failed, whose window goes', async () => {
-    const control = await open()
-    for (const begin of [
-      () => control.start(rig.start({ open: async () => ({ isOpen: false, why: 'Not now' }) })),
-      async () => {
-        void control.start(rig.start())
-        await pass(5)
-        fails('the second')
-      },
-    ]) {
-      await begin()
-      await pass(5)
-      expect(control.session.value!.state).toBe('failed')
-      rig.closeStimulusWindow.mockClear()
-      control.openPast(record)
-      expect([control.session.value!.status.sessionId, rig.closeStimulusWindow.mock.calls.length]).toEqual(['of yesterday', 1])
-      await control.close()
-      expect(control.session.value).toBe(null)
-    }
+  it('come no more when somebody has begun the next one meanwhile', async () => {
+    const control = await running()
+    let hasGone = (_: boolean): void => {}
+    rig.closeStimulusWindow.mockImplementationOnce(() => new Promise((resolve) => { hasGone = resolve }))
+    await end()
+    void control.start(rig.start())
+    hasGone(true)
+    await pass(5)
+    expect(rig.results).toEqual([])
   })
 
-  it('is what Run again starts, and not the one that was started last', async () => {
-    const control = await open()
-    void control.run()
-    await pass(5)
-    rig.backend.begin()
-    await pass(5)
-    endsIt()
-    await pass(5)
-    control.openPast(record)
-    expect([control.entry.value, control.view.chosen.id]).toEqual(['twin', 'twin'])
-    void control.again()
-    expect(control.rest.startOf).toHaveBeenLastCalledWith('twin', false)
-  })
-
-  it('has its trials and events as long as the window is open in which it has run, and calls nobody', async () => {
+  it('open again with a press, also when others have run since: with trials and events as long as this window is open, and calls nobody', async () => {
     const control = await running()
     rig.backend.happens('trial_end', 1, { durationS: 4, rewarded: true })
     rig.backend.say({ state: 'ended', endedAt: Date.now(), endedBy: 'window', steps: [] } as object)
@@ -698,42 +712,40 @@ describe('an earlier session', () => {
     const { sessionId } = rig.backend.status!, { calls } = rig.askAttention.mock, before = calls.length
     rig.backend.begin({ sessionId: 'the next' })
     await pass(5)
-    endsIt()
-    await pass(5)
-    control.openPast({ ...record, sessionId })
-    await pass(5)
-    const { trials, events, track, isRecord, status } = control.session.value!
-    expect([status.sessionId, isRecord, trials.length, events.some(({ kind }) => kind === 'trial_end')]).toEqual([sessionId, undefined, 1, true])
-    expect(track).not.toBe(control.store.track) // which is that of the last one
+    expect(control.results.shownId.value).toBe('') // the main process has closed it
+    await end()
+    await control.results.open(sessionId)
+    const { given: { seen }, isAsked } = rig.results.at(-1)!
+    expect([seen!.status.sessionId, seen!.trials.length, seen!.events.some(({ kind }) => kind === 'trial_end'), isAsked]).toEqual([sessionId, 1, true, true])
     expect([before, calls.length, vi.mocked(control.rest.file).mock.calls.length]).toEqual([1, 1, 2])
+    rig.heard.resultsClosed()
+    expect(control.results.shownId.value).toBe('')
   })
 
-  it('has only its record once twenty others have run', async () => {
-    const control = await open()
+  it('has a note written there kept with the record, and says so here if that has failed and nobody sees it there any more', async () => {
+    const control = await running(), { say } = control.rest.sessions
+    await end()
+    const { sessionId } = rig.backend.status!
+    expect(await rig.heard.said(sessionId, 'Ran well')).toBe('')
+    expect(say).toHaveBeenCalledWith(sessionId, 'note', 'Ran well')
+    vi.mocked(say).mockResolvedValue('It is not kept')
+    expect([await rig.heard.said(sessionId, 'Ran well'), control.message.value]).toEqual(['It is not kept', ''])
+    rig.heard.resultsClosed()
+    expect([await rig.heard.said(sessionId, 'Ran well'), control.message.value]).toEqual(['It is not kept', 'It is not kept'])
+  })
+
+  it('are only those of its record once twenty others have run, and none of a session that nobody has kept', async () => {
+    const control = await open(), record = { sessionId: 'the 1', entry: 'twin', experiment: 'hallway04_experiment.py', maze: 'Hallway04' }
     for (let i = 1; i <= 21; i++) {
       rig.backend.begin({ sessionId: `the ${i}` })
       await pass(5)
-      endsIt()
-      await pass(5)
+      await end()
     }
-    const isWhole = [1, 2, 21].map((i) => {
-      control.openPast({ ...record, sessionId: `the ${i}` })
-      return !control.session.value!.isRecord
-    })
-    expect(isWhole).toEqual([false, true, true])
-  })
-
-  it('never lies over one that is going on', async () => {
-    const control = await open()
-    control.openPast(record)
-    rig.backend.begin()
-    await pass(5)
-    expect(control.session.value!.state).toBe('running')
-    control.openPast(record)
-    expect([control.session.value!.state, control.message.value]).toEqual(['running', 'It opens when the session has ended.'])
-    rig.backend.say({ state: 'ended', endedAt: Date.now(), steps: [] })
-    await pass(5)
-    expect(control.session.value!.status.sessionId).toBe(rig.backend.status!.sessionId)
+    rig.results.length = 0
+    await control.results.open('the 1')
+    vi.mocked(control.rest.sessions.recordOf).mockImplementation(id => (id === 'the 1' ? record : null) as never)
+    for (const i of [1, 2, 21]) await control.results.open(`the ${i}`)
+    expect(rig.results.map(({ given, told }) => [given.name, given.seen?.status.sessionId, told.record?.sessionId])).toEqual([['twin', undefined, 'the 1'], ['hallway04_experiment.py', 'the 2', undefined], ['hallway04', 'the 21', undefined]])
   })
 })
 
@@ -753,8 +765,8 @@ describe('the record of a session', () => {
     rig = controlRig()
     rig.backend.begin()
     rig.backend.say({ state: 'ended', endedAt: Date.now(), endedBy: 'window', steps: [] } as object)
-    const { session, rest } = await rig.connect()
-    expect([session.value!.state, vi.mocked(rest.file).mock.calls.length]).toEqual(['ended', 0])
+    const { last, rest } = await rig.connect()
+    expect([last.value!.state, vi.mocked(rest.file).mock.calls.length]).toEqual(['ended', 0])
   })
 
   it('is on the disk before the window goes, or it takes too long', async () => {
@@ -765,10 +777,11 @@ describe('the record of a session', () => {
     rig.heard.closeAsked()
     void control.end()
     await pass(1000)
-    expect([control.session.value!.state, rig.closeWindow.mock.calls.length]).toEqual(['ended', 0])
+    expect([control.last.value!.state, rig.closeWindow.mock.calls.length]).toEqual(['ended', 0])
     isOnDisk()
     await pass(0)
-    expect(rig.closeWindow).toHaveBeenCalledTimes(1)
+    // Nor does another one open for a moment, that of the results
+    expect([rig.closeWindow.mock.calls.length, rig.results]).toEqual([1, []])
     rig.backend.begin({ sessionId: 'the next' })
     await pass(5)
     rig.heard.closeAsked()
@@ -786,7 +799,7 @@ describe('the water', () => {
     expect(control.voice.value.text).toBe('The valve may be open')
     rig.backend.say({ state: 'ended', endedAt: Date.now(), steps: [] })
     await pass(5)
-    await control.close()
+    control.closeLast()
     expect([control.view.valveOpen, control.voice.value.text]).toEqual([true, 'The valve may be open'])
     for (const rehearsal of [false, true]) {
       const start = rig.start({ rehearsal })
@@ -849,6 +862,30 @@ describe('the water', () => {
     expect(start.open).not.toHaveBeenCalled()
     again.answer('water-shut')
     expect(again.view.valveOpen).toBe(false)
+  })
+
+  it('runs in a test of the valve only while nothing else is on, and nothing starts until the valve is closed again', async () => {
+    const control = await open(), start = rig.start(), { valve } = control
+    let close = (_: Partial<ValveTested>): void => {}
+    Object.assign(window.electron!, { testValve: () => new Promise(resolve => { close = resolve as typeof close }), stopValveTest: async () => {} })
+    valve.chosen.value = 'simulated'
+    valve.isClear.value = true
+    void valve.start(false)
+    await control.start(start)
+    expect([control.message.value, control.title.value]).toEqual(['The valve is being tested. Start when that is over.', 'Testing the valve - three-maze'])
+    expect(start.open).not.toHaveBeenCalled()
+    close({ outcome: 'failed', given: 0, why: 'The card has gone.', mayBeOpen: true })
+    await pass(5)
+    const said = { text: 'The valve may be open', why: 'Shut off the water by hand now. The test of it could not close it.' }
+    expect([control.view.valveOpen, control.voice.value, valve.state.value.isInTheWay]).toEqual(['test', expect.objectContaining(said), 'It may be open. First shut off the water by hand, and say so above.'])
+    const text = rig.storage.get('three-maze-control')!
+    rig.end()
+    const again = await open(JSON.parse(text))
+    expect(again.voice.value).toMatchObject(said)
+    again.answer('water-shut')
+    expect(again.valve.state.value.isInTheWay).toBe('')
+    void again.start(rig.start())
+    expect(again.valve.state.value.isInTheWay).toBe('It belongs to the session that is on. Test it when that is over.')
   })
 
   it('that was shut off by hand is written into the record, and stays shut off for a page that is loaded again', async () => {

@@ -8,7 +8,7 @@ import type { Before } from '../../../src/control/rest/cells.ts'
 import { box, maze as sampleMaze } from '../console/sampleMazes.ts'
 import { described, END, REWARD, screen } from './restSamples.ts'
 
-const NOW = new Date(2026, 11, 24, 21, 30).getTime(), FILE = 'D:\\VirmenData\\a-1.txt'
+const NOW = new Date(2026, 11, 24, 21, 30).getTime(), FILE = 'D:\\three-maze-data\\a-1.txt'
 const record = (more: Partial<SessionRecord> = {}) => ({ sessionId: 's1', isRehearsal: false, startedAt: NOW - 3_600_000, hadValve: true, port: 'COM7', settings: [{ ...REWARD }, { ...END }], dataFile: FILE, ...more }) as SessionRecord
 const said = (more: object = {}) => ({ description: described('a_experiment.py', more), why: '' })
 const before = (more: Partial<Before> = {}): Before => ({
@@ -104,20 +104,20 @@ describe('the water', () => {
 })
 
 describe('the data', () => {
-  const data = (folder: object = {}, more: Partial<Before> = {}) => dataCell(before({ described: said({ folder: { path: 'D:\\VirmenData', isThere: true, freeBytes: 512e9, ...folder } }), ...more }))
+  const data = (folder: object = {}, more: Partial<Before> = {}) => dataCell(before({ described: said({ folder: { path: 'D:\\three-maze-data', isThere: true, freeBytes: 512e9, ...folder } }), ...more }))
 
   it('have their folder, how much room there is, and the last file', () => {
-    expect(data()).toEqual({ value: 'D:\\VirmenData', aside: '512 GB free', more: 'the last file is ', file: 'a-1.txt' })
+    expect(data()).toEqual({ value: 'D:\\three-maze-data', aside: '512 GB free', more: 'the last file is ', file: 'a-1.txt' })
     expect([data({ freeBytes: 2.44e12 }), data({ freeBytes: 300e6 })].map(({ aside }) => aside)).toEqual(['2.4 TB free', '300 MB free'])
     expect(data({}, { records: [] }).more).toBe('there is no file of a session in it yet')
     expect(data({ isThere: false }, { records: [] }).more).toBe('it is not there yet: the start makes it')
     // Windows may not say anything of it
-    expect(data({ isThere: null, freeBytes: null })).toEqual({ value: 'D:\\VirmenData', aside: '', more: 'the last file is ', file: 'a-1.txt' })
+    expect(data({ isThere: null, freeBytes: null })).toEqual({ value: 'D:\\three-maze-data', aside: '', more: 'the last file is ', file: 'a-1.txt' })
   })
 
   it('warn of a folder that takes no file, and of a disk that is nearly full', () => {
-    for (const folder of [{ canWrite: false }, { isThere: false, freeBytes: null }]) expect(data(folder)).toEqual({ value: 'D:\\VirmenData', tone: 'warned', more: 'It cannot be written to. Is the disk there, and not full?' })
-    expect(data({ freeBytes: 20e6 })).toEqual({ value: 'D:\\VirmenData', tone: 'warned', more: 'Only 20 MB are free on its disk' })
+    for (const folder of [{ canWrite: false }, { isThere: false, freeBytes: null }]) expect(data(folder)).toEqual({ value: 'D:\\three-maze-data', tone: 'warned', more: 'It cannot be written to. Is the disk there, and not full?' })
+    expect(data({ freeBytes: 20e6 })).toEqual({ value: 'D:\\three-maze-data', tone: 'warned', more: 'Only 20 MB are free on its disk.' })
     // A rig is not simply ready then, nor with a reward with which the valve stays closed
     const short = (more: object) => isShort(described('a_experiment.py', more)), folder = (freeBytes: number | null) => ({ folder: { path: 'D:\\V', isThere: true, freeBytes } })
     expect([folder(20e6), folder(60e6), folder(null), { warnings: ['Above MAX_REWARD_MS, 300 ms, the valve stays closed'] }, { warnings: ['Something else'] }].map(short)).toEqual([true, false, false, true, false])
@@ -125,14 +125,14 @@ describe('the data', () => {
   })
 
   it('are known without the backend by the last session only', () => {
-    expect(dataCell(before({ described: null, isAway: true }))).toEqual({ value: 'D:\\VirmenData', more: 'the last file is ', file: 'a-1.txt' })
+    expect(dataCell(before({ described: null, isAway: true }))).toEqual({ value: 'D:\\three-maze-data', more: 'the last file is ', file: 'a-1.txt' })
     expect(dataCell(before({ described: null, isAway: true, records: [] })).value).toBeNull()
     expect(data({ path: null, isThere: null, freeBytes: null })).toEqual({ value: null, tone: 'waits', more: 'the experiment\u2019s file does not say which folder: it shows at the start' })
   })
 
   it('of a rehearsal, or of another folder, are not the last ones', () => {
-    const all = [record({ dataFile: 'D:\\VirmenData\\rehearsals\\r.txt', isRehearsal: true }), record({ dataFile: 'E:\\Other\\b.txt' }), record({ dataFile: null }), record()]
-    expect([lastFileIn(all), lastFileIn(all, 'd:\\virmendata\\'), lastFileIn(all, 'F:\\')]).toEqual(['E:\\Other\\b.txt', FILE, ''])
+    const all = [record({ dataFile: 'D:\\three-maze-data\\rehearsals\\r.txt', isRehearsal: true }), record({ dataFile: 'E:\\Other\\b.txt' }), record({ dataFile: null }), record()]
+    expect([lastFileIn(all), lastFileIn(all, 'd:\\three-maze-data\\'), lastFileIn(all, 'F:\\')]).toEqual(['E:\\Other\\b.txt', FILE, ''])
   })
 })
 

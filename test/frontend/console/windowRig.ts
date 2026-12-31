@@ -89,7 +89,7 @@ export function windowRig(): WindowRig {
       if (!isRunning) return
       rig.now += 2500
       rig.say({
-        state: 'running', steps: STEPS, valve: { available: true }, dataFile: 'D:\\VirmenData\\hallway04_experiment-20261224-213014.txt', dataBytes: 0,
+        state: 'running', steps: STEPS, valve: { available: true }, dataFile: 'D:\\three-maze-data\\hallway04_experiment-20261224-213014.txt', dataBytes: 0,
         ...change, samples: { count: 10, perSecond: 20, ageMs: 30, ...change.samples }, window: { ageMs: 40, ...change.window }
       })
       rig.happens('start', {}, 1)

@@ -112,6 +112,11 @@ module.exports = async function hands ({ task: { file, parts, size }, createPage
       await run(`clock.advanceTo(clock.now() + ${1000 * seconds})`)
       await wait(150)
     },
+    /** From here on the window of the results is worked, which the control window has opened, in its place */
+    async results () {
+      await run('showResults()')
+      await wait(500) // what has just come takes no press yet
+    },
     /** Of the errors of the page since the last part those that were meant to be */
     forgive (words) { for (let i = errors.length - 1; i >= 0; i--) if (words.test(errors[i])) errors.splice(i, 1) },
     check (what, got, wanted) {

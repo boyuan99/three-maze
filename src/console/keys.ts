@@ -56,7 +56,15 @@ export const keyList = (actions: ReadonlyArray<{ label: string }> = [], isRehear
     lines: [
       ['Experiments; once more: the running session', KEYS.experiments], ['Serial monitor', KEYS.serial],
       ['Find in the list', KEYS.find], ['The first of the settings', KEYS.settings], ['The animal\u2019s view on or off', KEYS.view],
-      ['Along a list, a row of words, the trials', 'ArrowUp+ArrowDown'], ['Close a menu, leave a field, no to a question', 'Escape'], ['This list', KEYS.help]
+      ['Along a list, a row of words, the trials', 'ArrowUp+ArrowDown'], ['Close a menu, leave a field, no to a question', 'Escape'],
+      ['In a test of the valve: close it at once', 'Escape'], ['This list', KEYS.help]
+    ]
+  },
+  // The list hears them itself (src/control/rest/SessionList.vue)
+  {
+    title: 'A line of the list of sessions',
+    lines: [
+      ['Its results', 'Enter'], ['Choose it, to do the same to several', 'Space'], ['All of them', 'Ctrl+A'], ['Write a note', 'F2'], ['What else can be done with it', 'Shift+F10'], ['Delete a rehearsal: asks first', 'Delete']
     ]
   }
 ]

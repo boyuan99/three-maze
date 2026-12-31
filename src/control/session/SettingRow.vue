@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import Icon from '../../ui/parts/Icon.vue'
 import Keys from '../../ui/parts/Keys.vue'
 import { useControl } from '../control.ts'
-import { readSetting, standing } from './settings.ts'
+import { nextTrial, readSetting, standing } from './settings.ts'
 import type { Setting } from './settings.ts'
 
 /** How long the row says that something was not taken */
@@ -69,7 +69,7 @@ function onPress(): void {
       <button v-if="!left.reason" type="button" class="link" data-key="take-left" data-keeps-focus @click="take(left.text)">Take {{ left.text }}</button>
     </p>
     <p v-else-if="setting.waiting !== undefined" class="setting__below" data-passing>
-      <span class="waits"><Icon name="hourglass" :size="14" />from trial {{ (session!.trial?.number ?? 0) + 1 }}, now {{ setting.value }}</span>
+      <span class="waits"><Icon name="hourglass" :size="14" />from trial {{ nextTrial(session!) }}, now {{ setting.value }}</span>
       <button type="button" class="link" :data-key="`take-back ${setting.name}`" data-keeps-focus @click="takeBack">Take back</button>
     </p>
   </div>

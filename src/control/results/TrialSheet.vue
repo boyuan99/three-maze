@@ -3,17 +3,17 @@
 import { computed } from 'vue'
 import { isLong } from '../../console/map.ts'
 import { vWhole } from '../../ui/whole.ts'
-import { useControl } from '../control.ts'
 import TabTools from '../parts/TabTools.vue'
-import { usePlans } from './plans.ts'
-import TrialFrames from './TrialFrames.vue'
+import { usePlans } from '../session/plans.ts'
+import { useShown } from '../session/shown.ts'
+import TrialFrames from '../session/TrialFrames.vue'
 
-const { session } = useControl(), { plainOf } = usePlans()
+const { session } = useShown(), { plainOf } = usePlans()
 const plan = computed(() => plainOf()), trials = computed(() => session.value!.trials)
-/** Where all of it is, whatever this window knows */
+/** Where all of it is, whatever the control window has seen */
 const data = computed(() => session.value!.status.isV1 ? 'folder of the session' : 'data file')
 const why = computed(() => session.value!.status.trials === null ? `This experiment does not count trials. The ${data.value} has every position.`
-  : session.value!.isRecord || (trials.value.length > 0 && !plan.value) ? `The paths and times of the trials are kept as long as this window is open. The ${data.value} has all of them.`
+  : session.value!.isRecord || (trials.value.length > 0 && !plan.value) ? `The paths and times of the trials are kept until three-maze is closed. The ${data.value} has all of them.`
     : trials.value.length ? '' : 'No trial ended')
 </script>
 

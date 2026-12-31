@@ -57,7 +57,7 @@ const WARNINGS: Record<string, (alarm: ToldAlarm) => Warning> = {
   }),
   last_frames_missing: () => ({ text: 'The last frames are missing: the stimulus did not send them', title: 'The last frames are missing', todo: 'What came before them is whole', rank: AT_THE_END }),
   frame_clock: ({ reason }) => ({
-    text: `The frames do not keep time: ${behind(reason).replace(/ \([^)]*\)|; the launcher .*/g, '')}`, code: 'FRAME_CLOCK', title: 'The frames do not keep time',
+    text: `The frames do not keep time: ${behind(reason).replace(/ \([^)]*\)|; (?:the launcher|a rehearsal) .*/g, '')}`, code: 'FRAME_CLOCK', title: 'The frames do not keep time',
     todo: 'Close other programs, and wake every screen. The ball still moves the animal as it should', rank: LATE
   }),
   task_fault: ({ reason }) => ({ text: `The task has stopped: ${behind(reason)}`, title: 'The task has stopped', todo: 'Mend the experiment in the scene designer', rank: BALL }),

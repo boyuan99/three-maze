@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// The line of a session, from the press on Run to its summary: how it stands, its end or what comes next, and the facts that this rests on.
+// The line of a session, from the press on Run to its end, or of a start that has failed: how it stands, what one can do, and the facts that this rests on.
 import { computed, nextTick } from 'vue'
 import { failureOf, oneLine } from '../../console/failures.ts'
 import { KEYS } from '../../console/keys.ts'
 import { isShown, toggleModule } from '../../console/modules.ts'
-import { startFacts, sumFacts } from '../../console/voice.ts'
+import { startFacts } from '../../console/voice.ts'
 import Icon from '../../ui/parts/Icon.vue'
 import { vTip } from '../../ui/tip.ts'
 import { useControl } from '../control.ts'
@@ -18,17 +18,15 @@ import Voice from '../parts/Voice.vue'
 import StartHelp from '../rest/StartHelp.vue'
 import { useMaze } from './maze.ts'
 
-const control = useControl(), { session, voice, view, now, isOn, isRunning, isRehearsal, parts, canBeSmall, screens, entry, next, answers, size } = control, { name: maze } = useMaze()
+const control = useControl(), { session, voice, view, now, isOn, isRunning, parts, canBeSmall, screens, entry, next, size } = control, { name: maze } = useMaze()
 const state = computed(() => session.value!.state), name = computed(() => control.rest.nameOf({ entry: entry.value ?? '', experiment: session.value!.status.experiment }))
 const animal = computed(() => session.value!.status.animal ?? ''), isV1 = computed(() => session.value!.status.isV1 === true)
 /** The maze is that of the entry which runs, not the one that the experiment names */
 const its = computed(() => ({ ...session.value!, status: { ...session.value!.status, maze: maze.value } }))
-const facts = computed(() => state.value === 'starting' ? startFacts(its.value, now.value, screens.inWords()) : state.value === 'ended' ? sumFacts(its.value, voice.value, now.value) : [])
-const error = computed(() => session.value!.error ?? ''), isInFile = computed(() => state.value === 'failed' && failureOf(error.value, session.value!.status.port).inFile)
+const facts = computed(() => state.value === 'starting' ? startFacts(its.value, now.value, screens.inWords()) : [])
+const error = computed(() => session.value!.error ?? ''), failure = computed(() => failureOf(error.value, session.value!.status.port))
 /** With the names of the experiment and of the animal before them there is no room in a narrow window for the one that is right as long as anything is heard at all */
 const told = computed(() => isV1.value && voice.value.why && size.value.width < 1100 ? parts.value.filter(({ part, tone }) => part !== 'backend' || tone) : parts.value)
-/** Nobody can run anything, or knows whether the last one has let go of the ball and the valve. Each session of v1 has a runtime of its own, and with it all is let go of */
-const isLost = computed(() => !isV1.value && (!answers.value || session.value!.endedBy === 'unknown'))
 
 /** Where what is wrong with a part stands in full */
 async function openHealth(): Promise<void> {
@@ -55,20 +53,10 @@ async function showFile(): Promise<void> { if (!await window.electron?.openFolde
     <template #act>
       <template v-if="isOn"><ActButton v-if="!view.asking && !view.closing" /><EndButtons /></template>
       <template v-else>
-        <!-- Close comes first: a hand that was ending the session must not start one -->
+        <!-- Close comes first: a hand that was cancelling the start must not begin another one -->
         <PressButton label="Close" data-key="close-session" @press="control.close()" />
         <ActButton v-if="voice.act" />
-        <PressButton v-else-if="state === 'failed'" label="Try again" kind="primary" icon="arrow-clockwise" :keys="KEYS.run" weight="starts" data-key="run" @press="control.again()" />
-        <template v-else-if="!isLost">
-          <!-- After a rehearsal the key rehearses again: it must not open the valve by habit -->
-          <PressButton v-if="isRehearsal && entry" label="Rehearse again" icon="person-simple-walk" :keys="KEYS.run" weight="starts" data-key="run-again" @press="control.again()" />
-          <PressButton v-else-if="next && entry" :label="`Run ${name} again`" icon="arrow-clockwise" weight="starts" data-key="run-again" @press="control.again()">Run it again</PressButton>
-          <PressButton v-if="next" :label="`Run ${next.name}`" kind="primary" icon="play-fill" :keys="isRehearsal ? '' : KEYS.run" :tip="`Runs ${screens.inWords()}`" weight="starts" data-key="run" @press="control.run()">Run <Middle :text="next.name" /></PressButton>
-          <PressButton v-else-if="isRehearsal && entry" :label="`Run ${screens.inWords()}`" kind="primary" icon="play-fill" weight="starts" data-key="run" @press="control.run()" />
-          <!-- Which animal comes next somebody has to say on the page at rest, where this leads to -->
-          <PressButton v-else-if="entry && animal" label="Next animal" kind="primary" icon="play-fill" :keys="KEYS.run" weight="starts" data-key="run" @press="control.again()" />
-          <PressButton v-else-if="entry" :label="`Run again ${screens.inWords()}`" kind="primary" icon="play-fill" :keys="KEYS.run" weight="starts" data-key="run" @press="control.again()" />
-        </template>
+        <PressButton v-else label="Try again" kind="primary" icon="arrow-clockwise" :keys="KEYS.run" weight="starts" data-key="run" @press="control.again()" />
       </template>
     </template>
     <template #facts>
@@ -81,8 +69,8 @@ async function showFile(): Promise<void> { if (!await window.electron?.openFolde
       <Fact v-for="one in facts" :key="one.text" v-bind="one" />
       <template v-if="state === 'failed'">
         <Fact :text="oneLine(error)" gives="way" class="error" />
-        <StartHelp v-if="isV1" :error="error" />
-        <Fact v-else-if="isInFile" kind="link"><template #whole><button type="button" class="link" data-key="failed file" @click="showFile"><Icon name="file" :size="14" />Show the experiment’s file</button></template></Fact>
+        <StartHelp v-if="isV1 || failure.help" :error="error" />
+        <Fact v-else-if="failure.inFile" kind="link"><template #whole><button type="button" class="link" data-key="failed file" @click="showFile"><Icon name="file" :size="14" />Show the experiment’s file</button></template></Fact>
       </template>
     </template>
   </Voice>

@@ -6,16 +6,15 @@
 // twenty times a second would cost it more than the live view does. The lowest is painted when a trial ends. The way of this trial grows four
 // times a second. The animal is painted once and only moved, with every position. While the stimulus has late frames both do with less.
 import { computed, ref } from 'vue'
-import { animalAt, ARROW, fan, planWith, wayIn, waysOf } from '../../console/map.ts'
+import { animalAt, ARROW, fan, wayIn, waysOf } from '../../console/map.ts'
 import type { Laid, MapPlan } from '../../console/map.ts'
 import type { Trial } from '../../console/watch.ts'
-import { useControl } from '../control.ts'
 import MazeShapes from '../parts/MazeShapes.vue'
 import { useDrawing } from './drawing.ts'
-import { useMaze } from './maze.ts'
 import { placeOf } from './place.ts'
 import './plan.css'
 import { usePlans } from './plans.ts'
+import { useShown } from './shown.ts'
 import { isSparing } from './sparing.ts'
 
 const props = defineProps<{
@@ -27,7 +26,7 @@ const props = defineProps<{
   /** Of a session that is over: without the animal */
   isSum?: boolean
 }>()
-const { session, store, now } = useControl(), { scene } = useMaze(), { startIn } = usePlans()
+const { session, trackChanges, now } = useShown(), { startIn, nextEnds } = usePlans()
 
 /** The room of the animal with what it sees, px */
 const ANIMAL = 60
@@ -36,7 +35,7 @@ const GROWS_MS = 250, SPARING_MS = 190, STALE_MS = 1000
 const size = computed(() => ({ width: Math.round(props.laid.width), height: Math.round(props.laid.height) }))
 const trials = computed(() => session.value!.trials), ways = computed(() => waysOf(props.laid, trials.value, props.world))
 /** Where trials will end once a change that waits counts */
-const next = computed(() => scene.value?.config ? planWith(scene.value.config, session.value!.status.settings.flatMap(({ name, waiting }) => waiting === undefined ? [] : [{ name, value: waiting }])).ends : '')
+const next = computed(() => nextEnds(props.world))
 const pickedWay = computed(() => props.picked ? wayIn(props.laid, props.picked.path, 0.5, props.world) : '')
 const isLost = computed(() => session.value!.state === 'lost')
 /** Nobody has told for a second where the animal is, or it has not begun; and it is in another world than this */
@@ -59,7 +58,7 @@ function draw(): void {
   grown = wanted
   way.value.setAttribute('d', trial && trial.endedAt === null ? wayIn(props.laid, position?.[5] === trial.number ? [...trial.path, position] : trial.path, 0.4, props.world) : '')
 }
-useDrawing(draw, () => store.trackChanges, () => props.laid, () => session.value?.state, now)
+useDrawing(draw, trackChanges, () => props.laid, () => session.value?.state, now)
 </script>
 
 <template>

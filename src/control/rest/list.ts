@@ -13,9 +13,11 @@ export const isOutdated = (maze: Maze | null): boolean => (maze as Maze & { isOu
 
 /** A scene in code (src/scenes/kinds.js), as far as the list needs it */
 export interface Example { id: string, name: string, description: string }
+/** What stands among the experiments and is none: it needs no animal, and there is no record of it. Its page is valve/ValveTest.vue */
+export const VALVE_TEST: Example = { id: 'valve', name: 'Valve test', description: 'Opens the water valve by hand: whether it works, and how much water a pulse gives' }
 
 export interface Line {
-  kind: 'experiment' | 'maze' | 'example'
+  kind: 'experiment' | 'tool' | 'maze' | 'example'
   id: string
   name: string
   /** What stands in the column of the mazes: the maze of an experiment or, in v1, its world, or how many it has; or how large a maze is */
@@ -28,6 +30,9 @@ export interface Line {
   /** Only an experiment has one, with what has run of it */
   entry: Entry | null
 }
+
+/** It stands before the others: so it comes first of those that have never run, where the list goes by that */
+export const VALVE_LINE: Line = { kind: 'tool', id: VALVE_TEST.id, name: VALVE_TEST.name, place: '', words: VALVE_TEST.description, tone: '', maze: null, entry: null }
 
 /** `whyNot`: why an entry cannot run, in words, or '' */
 export function linesOf(entries: readonly Entry[], mazes: readonly Maze[], examples: readonly Example[], whyNot: (entry: Entry) => string): Line[] {
@@ -49,6 +54,29 @@ export function linesOf(entries: readonly Entry[], mazes: readonly Maze[], examp
 const firstSentence = (text: string): string => text.split(/\. (?=[A-Z])/)[0]!.replace(/\.$/, '')
 /** How large the floor of a maze is, '40\u202f\u00d7\u202f200 cm', as the pages of this window write it: in one piece */
 export const floorInWords = ({ floor }: Pick<Maze, 'floor'>): string => floor.replace(' \u00d7 ', '\u202f\u00d7\u202f')
+
+// ---- the new versions ----
+
+/** The experiments of v0.3 that come with the program, and those of v1 that do the same, by the names of their files */
+export const NEW_VERSIONS: Readonly<Record<string, string>> = {
+  'hallway01_experiment.py': 'hallway01.experiment.json', 'hallway02_experiment.py': 'hallway02.experiment.json', 'hallway04_experiment.py': 'hallway04.experiment.json',
+  'l_corridor_experiment.py': 'l-corridor.experiment.json'
+}
+/** Of one of them the new version, if it is on the list; null for all others, and for one that somebody runs in another maze */
+export function newVersionOf(entry: Entry | null, entries: readonly Entry[]): Entry | null {
+  const its = entry && !entry.design && !entry.isPair ? NEW_VERSIONS[entry.file] : undefined
+  return its === undefined ? null : entries.find(({ design, file }) => design?.isShipped && file === its) ?? null
+}
+/** In the list by names, and among those that have never run, each new version follows the old one, whatever else has nearly the same name */
+function sideBySide(lines: readonly Line[], by: By): Line[] {
+  const entries = lines.flatMap(({ entry }) => entry ?? []), after = new Map<string, Line>()
+  for (const { id, entry } of lines) {
+    const next = by === 'name' || (by === 'last' && !entry?.lastRun) ? newVersionOf(entry, entries) : null
+    if (next && (by === 'name' || !next.lastRun)) after.set(id, lines.find(line => line.entry === next)!)
+  }
+  const moved = new Set(after.values())
+  return lines.flatMap(line => moved.has(line) ? [] : [line, ...after.has(line.id) ? [after.get(line.id)!] : []])
+}
 
 // ---- in which order ----
 
@@ -89,7 +117,7 @@ export function arrange(lines: readonly Line[], { query, sort: { by, down }, ope
     // Nothing has run in them, so that they go by their names then
     lines: found.filter(line => line.kind === kind).sort(beginsDown(by) ? COMPARE.name : order)
   })
-  const experiments = found.filter(({ kind }) => kind === 'experiment').sort(order)
+  const experiments = sideBySide(found.filter(({ kind }) => kind === 'experiment' || kind === 'tool').sort(order), by)
   const groups = [group('maze', 'Mazes without an experiment'), group('example', 'Examples')].filter(one => one.lines.length)
   return { experiments, groups, visible: [...experiments, ...groups.flatMap(one => one.isOpen ? one.lines : [])] }
 }
@@ -101,7 +129,7 @@ const wordsOf = (query: string): string[] => query.toLowerCase().split(/\s+/).fi
 interface Figure { text: string, isWord?: boolean, isWarned?: boolean }
 
 export function rehearsedOf({ entry }: Line, now: number): Figure {
-  if (!entry?.maze) return { text: '' }
+  if (!entry?.maze && !entry?.design) return { text: '' }
   const { lastRehearsal: last, changedSince } = entry
   if (!last) return { text: 'not yet', isWord: true }
   if (!changedSince) return { text: dayWords(last.startedAt, now) }
@@ -127,8 +155,10 @@ export function waterIn({ isRehearsal, hadValve, waterMs, v1 }: SessionRecord): 
   if (isRehearsal || hadValve === false || v1?.simulated.includes('reward') || waterMs === null) return ''
   return typeof v1?.waterUl === 'number' ? volume(v1.waterUl) : water(waterMs)
 }
-/** For its summary, which is to say the same (src/console/past.ts). It has words of its own, but for one of which nobody knows who has ended it */
+/** For its results, which are to say the same (src/console/past.ts). It has words of its own, but for one of which nobody knows who has ended it */
 export const withMark = (record: SessionRecord): SessionRecord => record.sawEnd && record.endedBy === null ? { ...record, mark: markOf(record) } : record
+/** One of v0.3, whose experiment is a Python file: those of v1 can have nearly the same names */
+export const isPython = ({ experiment }: SessionRecord): boolean => /\.py$/i.test(experiment)
 /** The maze of a pair, which is another one than the experiment names; '' for the others */
 export const otherMazeOf = ({ entry, maze }: SessionRecord): string => entry && !entry.startsWith(OWN) && maze ? maze : ''
 
@@ -136,7 +166,8 @@ export const otherMazeOf = ({ entry, maze }: SessionRecord): string => entry && 
 export function sessionsFound(records: readonly SessionRecord[], query: string, nameOf: (record: SessionRecord) => string): SessionRecord[] {
   const words = wordsOf(query)
   return records.filter((record) => {
-    const text = `${nameOf(record)} ${otherMazeOf(record)} ${record.animal ?? ''} ${record.isRehearsal ? 'rehearsal' : ''} ${markOf(record)?.text ?? ''}`.toLowerCase()
+    const { animal, animalAtStart, note, isRehearsal } = record
+    const text = [nameOf(record), otherMazeOf(record), animal, animalAtStart, isRehearsal && 'rehearsal', markOf(record)?.text, note].filter(Boolean).join(' ').toLowerCase()
     return words.every(word => text.includes(word))
   })
 }

@@ -4,8 +4,11 @@
 // has the pretended PC and the page, for tools and for the console of the browser.
 import { createPinia } from 'pinia'
 import { createApp } from 'vue'
+import type { Component } from 'vue'
 import type { Control } from '../../src/control/control.ts'
 import ControlWindow from '../../src/control/ControlWindow.vue'
+import LookWindow from '../../src/control/look/LookWindow.vue'
+import ResultsWindow from '../../src/control/results/ResultsWindow.vue'
 import type { Theme } from '../../src/electron.d.ts'
 import { clock } from './standIn/clock.ts'
 import { loadDesigns } from './standIn/designs.ts'
@@ -54,7 +57,7 @@ await Promise.all(['400 13px Geist', '500 13px Geist', '600 13px Geist', '400 13
 const app = createApp(ControlWindow)
 app.use(createPinia().use(newerLibrary(world)))
 const { control } = app.mount('#app') as unknown as { control: Control }
-drawSystemButtons(() => world.pressX(), () => world.isWindowClosed)
+if (!state?.look && !state?.results) drawSystemButtons(() => world.pressX(), () => world.isWindowClosed)
 
 const byKey = (key: string) => document.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
 const there = (key: string): HTMLElement => {
@@ -98,6 +101,24 @@ const hands: Hands = {
 }
 Object.assign(globalThis, { hands, clock })
 
+/** The window of Look, or that of the results, in the place of the control window, which has opened it */
+async function showOther(page: Component, act: NonNullable<typeof state.look>): Promise<void> {
+  app.unmount()
+  // So the main process says the theme to every window
+  const { matchMedia } = window
+  window.matchMedia = query => query !== '(prefers-color-scheme: dark)' || world.theme === 'system' ? matchMedia.call(window, query)
+    : Object.assign(new EventTarget(), { matches: world.theme === 'dark', media: query }) as unknown as MediaQueryList
+  createApp(page).mount('#app')
+  await hands.settle()
+  await act(hands)
+}
+/** ... for a tool, too, that has ended a session here */
+async function showResults(act: NonNullable<typeof state.look> = () => {}): Promise<void> {
+  if (!world.results) throw new Error('No session has ended: there is no window of its results')
+  await showOther(ResultsWindow, act)
+}
+Object.assign(globalThis, { showResults })
+
 // The window is there before anything happens, as in the program: it hears of the backend, and has read the list
 for (let i = 0; i < 100 && (world.backend.isUp ? !control.isConnected.value : control.store.link.state !== 'down'); i++) await wait(5)
 await hands.settle()
@@ -106,6 +127,10 @@ try {
 } catch (error) {
   console.error(`The state ${name} is not whole:`, error)
 }
+if (state?.look) {
+  if (!world.looked) throw new Error(`Nobody has pressed Look in the state ${name}`)
+  await showOther(LookWindow, state.look)
+} else if (state?.results) await showResults(state.results)
 if (!address.has('still')) {
   if (!address.has('held')) clock.go()
   world.backend.goOn()

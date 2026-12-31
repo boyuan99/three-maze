@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// The session above the page of the serial monitor: how it stands, what one glances at, and its end. The keys of the steps work here, too.
+// The session above the pages of the serial monitor and of the test of the valve: how it stands, what one glances at, and its end. The keys of the steps work here, too.
 import { computed } from 'vue'
 import { isDryAt } from '../../console/sums.ts'
 import { signOf } from '../../console/voice.ts'

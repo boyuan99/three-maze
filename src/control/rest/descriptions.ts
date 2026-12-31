@@ -1,14 +1,18 @@
 // What a start of the experiment of v0.3 that is chosen would open and give (session.describe), and which ports Windows has: asked before somebody
-// presses Run, and again whenever it may have changed. That is with another choice, with an edit of the file, when the window gets the focus, and after a
+// presses Run, and again whenever it may have changed. That is with another choice, with an edit of the file, when something else is chosen for this PC in
+// the place of what it says (choice.ts), when the window gets the focus, and after a
 // session. A cable can come out while nobody touches the window, so for the ports alone it is asked every few seconds. While a session starts or runs
 // nothing is asked, because that comes first.
 //
-// An answer holds as long as the file is the same, so that the page does not jump from one question to the next.
+// An answer holds as long as the file is the same, so that the page does not jump from one question to the next. With another choice in its place it is
+// what will come of that, as far as nobody has to look (choice.ts).
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import type { ExperimentDescription } from '../../console/sessionLink.js'
+import type { RigChoice } from '../../electron.d.ts'
 import type { Look } from '../../console/voice.ts'
 import type { Port } from '../../console/words.ts'
 import type { useSessionStore } from '../../stores/session.js'
+import { describedWith } from './choice.ts'
 
 export type Description = ExperimentDescription
 export interface Described {
@@ -35,16 +39,18 @@ export function canWrite({ path, isThere, freeBytes, canWrite: isTried }: Descri
 }
 
 /** `isOn`: whether a session starts or runs, for which nothing is asked. `chosen`: the file of what is chosen, unless it is of v1. Then `portsOnly` says
- *  whether a rig file names a port */
-export function createDescriptions(session: ReturnType<typeof useSessionStore>, isOn: () => boolean, chosen: () => FileOfNow | null, portsOnly: () => boolean) {
-  const answers = shallowRef<ReadonlyMap<string, Described & { hash: string }>>(new Map())
+ *  whether a rig file names a port. `choice`: what is chosen for this PC, undefined until that is known */
+export function createDescriptions(session: ReturnType<typeof useSessionStore>, isOn: () => boolean, chosen: () => FileOfNow | null, portsOnly: () => boolean, choice: () => RigChoice | null | undefined = () => null) {
+  /** `given`: with which choice it was asked. `question`: the number of it. With a drive that does not answer at once an older one is answered after the next */
+  const answers = shallowRef<ReadonlyMap<string, Described & { hash: string, given: string, question: number }>>(new Map())
+  const constants = () => choice()?.constants ?? {}, given = () => JSON.stringify(constants())
   /** They hold for every experiment, so the newest counts, whichever was asked for. undefined until somebody has looked, null if Windows does not say */
   const ports = shallowRef<readonly Port[] | null | undefined>()
-  const canAsk = () => session.link.state === 'observing' && !isOn()
+  const canAsk = () => session.link.state === 'observing' && !isOn() && choice() !== undefined
   /** Without a file it answers what holds for the rig alone */
-  const describe = session.describe as (file?: string) => Promise<{ description: Description | null, words: string }>
+  const describe = session.describe as (file?: string, rig?: RigChoice['constants']) => Promise<{ description: Description | null, words: string }>
 
-  let next: ReturnType<typeof setTimeout> | undefined, askedAt = -Infinity
+  let next: ReturnType<typeof setTimeout> | undefined, askedAt = -Infinity, questions = 0
   function askSoon(): void {
     clearTimeout(next)
     next = setTimeout(ask, Math.max(0, askedAt + APART_MS - performance.now()))
@@ -58,20 +64,24 @@ export function createDescriptions(session: ReturnType<typeof useSessionStore>, 
     if (!canAsk()) return
     if (!its) return portsOnly() ? askPorts() : undefined
     askedAt = performance.now()
-    const { file, hash } = its, { description, words } = await describe(file)
+    const { file, hash } = its, question = ++questions, asked = given(), { description, words } = await describe(file, constants())
     if (isOn()) return // it may have been refused for that, which says nothing of the file
     if (description) ports.value = description.ports
     const isNoAnswer = !description && NO_ANSWER.test(words), before = answers.value.get(file)
-    if (isNoAnswer && before?.hash === hash) return
-    answers.value = new Map(answers.value).set(file, { hash, description, why: description || isNoAnswer ? '' : words })
+    if ((before && before.question > question) || (isNoAnswer && before?.hash === hash && before.given === asked)) return
+    answers.value = new Map(answers.value).set(file, { hash, given: asked, question, description, why: description || isNoAnswer ? '' : words })
   }
-  watch([() => chosen()?.file, () => chosen()?.hash, portsOnly, () => session.link.state === 'observing', isOn], askSoon, { immediate: true })
+  watch([() => chosen()?.file, () => chosen()?.hash, portsOnly, () => session.link.state === 'observing', isOn, () => choice() && given()], askSoon, { immediate: true })
   window.addEventListener('focus', askSoon)
 
-  /** Of an experiment, as its file is now; null until the answer is there */
-  function of({ file, hash }: FileOfNow): Described | null {
+  const answerOf = ({ file, hash }: FileOfNow) => {
     const answer = answers.value.get(file)
     return answer?.hash === hash ? answer : null
+  }
+  /** Of an experiment, as its file is now; null until the answer is there */
+  function of(its: FileOfNow): Described | null {
+    const answer = answerOf(its)
+    return answer?.description && answer.given !== given() ? { ...answer, description: describedWith(answer.description, choice()) } : answer
   }
   const own = computed((): Look | null => {
     const its = chosen(), answer = its && of(its)
@@ -105,6 +115,9 @@ export function createDescriptions(session: ReturnType<typeof useSessionStore>, 
     /** What the voice line says of the rig (src/console/voice.ts); null as long as nobody has looked */
     look,
     /** Its answer is on the way: the cells have nothing to say yet */
-    isAsking: computed(() => chosen() !== null && own.value === null && canAsk())
+    isAsking: computed(() => {
+      const its = chosen()
+      return its !== null && canAsk() && answerOf(its)?.given !== given()
+    })
   }
 }

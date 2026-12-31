@@ -59,7 +59,7 @@ export function healthOf(session: SeenSession, now: number, { waterShutAt, isNar
     // One that never ends is a wet spout, or a cable that has come off
     ...licks ? [{ id: 'licks' as const, name: 'Licks', ...told(thousands(licks.count), licks.level ? 'touches the spout now' : 'counted, with their times') }] : [],
     { id: 'data', name: 'Data', ...unwritten?.length ? told('not all is written', unwritten[0]) : told(dataBytes === undefined ? 'no file yet' : megabytes(dataBytes), written), file: dataFile },
-    ...operatorFile ? [{ id: 'steps' as const, name: 'Record', ...told(steps ? plural(steps.length, 'entry', 'entries') : '', 'what you did'), file: operatorFile }] : [],
+    ...operatorFile ? [{ id: 'steps' as const, name: 'Record', ...told(steps ? plural(steps.length, 'entry', 'entries') : '', status.animal ? steps ? 'and the animal' : 'the animal' : 'what you did'), file: operatorFile }] : [],
     { id: 'backend', name: isV1 ? 'Runtime' : 'Backend', ...isLost ? told('silent', `last heard at ${timeOf(heardAt)}`) : told('connected') },
   ]
 }

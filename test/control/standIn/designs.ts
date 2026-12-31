@@ -22,24 +22,24 @@ export const loadDesigns = (names: readonly string[]): Promise<LibraryDesign[]> 
 
 interface Window { shown: ShownScene | null, size: { width: number, height: number } }
 
-/** `designs`: those that there are; `window`: whose stimulus is shown; `onShown`: it opens or closes; `onRuns`: a session runs with this animal */
-export function createDesigns(designs: () => readonly LibraryDesign[], window: Window, onShown: (is: boolean) => void, onRuns: (whose: { subject: Subject | null }) => void) {
+/** `designs`: those that there are; `window`: whose stimulus is shown; `onShown`: it opens or closes, for a session or a rehearsal; `onRuns`: a session runs with this animal */
+export function createDesigns(designs: () => readonly LibraryDesign[], window: Window, onShown: (is: boolean, isRehearsal: boolean) => void, onRuns: (whose: { subject: Subject | null }) => void) {
   const takers = new Set<(runtime: RuntimeAccess | null) => void>()
-  let ready: Promise<void> = Promise.resolve(), told: RuntimeAccess | null = null, started: ((answer: { isOpen: boolean, why: string }) => void) | null = null, id = '', subject: Subject | null = null, design: LibraryDesign | null = null
+  let ready: Promise<void> = Promise.resolve(), told: RuntimeAccess | null = null, started: ((answer: { isOpen: boolean, why: string }) => void) | null = null, id = '', subject: Subject | null = null, design: LibraryDesign | null = null, rehearsal = false
   const tell = (next: RuntimeAccess | null): void => {
     told = next
     for (const take of takers) take(told)
   }
   const show = (shown: ShownScene | null): void => {
     window.shown = shown
-    onShown(shown !== null)
+    onShown(shown !== null, rehearsal)
   }
   function hear(what: Heard): void {
     const { session } = runtime
-    if (what === 'listens') tell({ url: RUNTIME_URL, token: RUNTIME_TOKEN, sessionId: session!.session, experiment: design!.file.slice(0, -ENDING.length), folder: `E:\\data\\${session!.session}`, animal: subject?.id ?? null })
+    if (what === 'listens') tell({ url: RUNTIME_URL, token: RUNTIME_TOKEN, sessionId: session!.session, experiment: design!.file.slice(0, -ENDING.length), folder: `${session!.faults.noPlace ? 'C:\\three-maze\\data' : 'E:\\data'}\\${rehearsal ? 'rehearsals\\' : ''}${session!.session}`, animal: subject?.id ?? null })
     else if (what === 'opens') {
       const { path, name, worlds, hash, content, basePath } = design!, drawn = needsOwnSeed(JSON.parse(content!).task?.trials) && { seed: SEED }
-      show({ id, experimentFile: design!.file, rehearsal: false, config: null, basePath: null, design: { path, name, worlds, hash, content, basePath, eyeHeight: 3.7, ...drawn }, size: window.size })
+      show({ id, experimentFile: design!.file, rehearsal, config: null, basePath: null, design: { path, name, worlds, hash, content, basePath, eyeHeight: 3.7, ...drawn }, size: window.size })
     } else if (what === 'runs') {
       onRuns({ subject })
       started?.({ isOpen: true, why: '' })
@@ -69,13 +69,13 @@ export function createDesigns(designs: () => readonly LibraryDesign[], window: W
       return () => { takers.delete(take) }
     },
     /** Resolves once the session runs, or with what has kept it from running */
-    async start(own: string, { design: path, subject: its = null, settings }: GivenScene, askedAt: number): Promise<{ isOpen: boolean, why: string }> {
+    async start(own: string, { design: path, subject: its = null, rehearsal: isRehearsal = false, settings }: GivenScene, askedAt: number): Promise<{ isOpen: boolean, why: string }> {
       design = designs().find(one => one.path === path) ?? null
       if (!design) return { isOpen: false, why: `There is no file ${path}.` }
-      ;[id, subject] = [own, its]
+      ;[id, subject, rehearsal] = [own, its, isRehearsal]
       const answer = new Promise<{ isOpen: boolean, why: string }>((resolve) => { started = resolve }), options = this.next
       this.next = {}
-      ready = runtime.begin({ name: design.file.slice(0, -ENDING.length), content: design.content!, askedAt, ...settings && { settings }, ...options })
+      ready = runtime.begin({ name: design.file.slice(0, -ENDING.length), content: design.content!, askedAt, rehearsal, ...settings && { settings }, ...options })
       await ready
       return answer
     },

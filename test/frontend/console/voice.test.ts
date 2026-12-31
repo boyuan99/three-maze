@@ -702,7 +702,7 @@ describe('a session that is over', () => {
 
     rig.begin()
     expect([end({ valve: NO_CARD }), mark()]).toEqual(['warned: Ended, no water given. No valve answered. The trials were counted and recorded.', 'no water given'])
-    expect(canBeSmall(rig.state, rig.voice)).toBe(false) // it stays as long as the summary
+    expect(canBeSmall(rig.state, rig.voice)).toBe(false) // it stays as long as the page tells of it
     rig.begin({ rehearsal: true })
     expect(end({ valve: NO_CARD })).toMatch(/^warned: Rehearsal ended\. Nothing was given/)
     rig.begin()
@@ -813,7 +813,7 @@ describe('a session that is over', () => {
     const long = (seconds: number) => { rig.begin({ startedAt: rig.now - 7_200_000 }); rig.gap(seconds); rig.pass(5); return end() }
     expect([long(20), long(90)]).toEqual(['plain: Ended', expect.stringMatching(/^warned: Ended, samples missing/)])
     rig.now += 36_000_000
-    rig.say() // the summary has stood there over night
+    rig.say() // it has stood there over night
     expect(mark()).toBe('samples missing')
 
     rig.begin()

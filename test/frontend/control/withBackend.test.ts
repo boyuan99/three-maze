@@ -92,7 +92,7 @@ describe.skipIf(!existsSync(PYTHON))('the control window and the backend', () =>
   })
 
   it('go through a session together, from Run to its record', async () => {
-    const scope = effectScope(), control = scope.run(createControl)!, { session, store, voice, view, steps, rest } = control, file = vi.spyOn(rest, 'file')
+    const scope = effectScope(), control = scope.run(createControl)!, { session, last, lastVoice, store, voice, view, steps, rest } = control, file = vi.spyOn(rest, 'file')
     const run = () => void control.start({ entry: 'hallway04', experiment: FILE, maze: 'Hallway04', rehearsal: false, settings: [], open: () => openStimulus() })
     const runs = () => until(() => session.value?.state === 'running' && session.value.status.samples.ageMs !== null)
     store.connect()
@@ -116,9 +116,9 @@ describe.skipIf(!existsSync(PYTHON))('the control window and the backend', () =>
     view.note = 'Went well'
     control.askEnd()
     await control.end()
-    expect([voice.value.text, control.isOn.value, session.value!.endedBy, stimulus]).toEqual(['Ended', false, 'operator', null])
-    expect([session.value!.pauses.length, session.value!.events.find(({ kind }) => kind === 'note')?.text]).toEqual([1, 'Went well'])
-    expect(file).toHaveBeenLastCalledWith(session.value!.status.sessionId, null)
+    expect([lastVoice.value!.text, control.isOn.value, last.value!.endedBy, stimulus]).toEqual(['Ended', false, 'operator', null])
+    expect([last.value!.pauses.length, last.value!.events.find(({ kind }) => kind === 'note')?.text]).toEqual([1, 'Went well'])
+    expect(file).toHaveBeenLastCalledWith(last.value!.status.sessionId, null)
 
     // One that is cancelled while it starts stays off the page, and the next one begins
     run()
@@ -133,9 +133,9 @@ describe.skipIf(!existsSync(PYTHON))('the control window and the backend', () =>
 
     // Somebody closes the stimulus
     await closeStimulus()
-    await until(() => session.value?.state === 'ended')
-    expect([voice.value.tone, voice.value.text]).toEqual(['bad', expect.stringMatching(/^Ended by itself at/)])
-    expect(file).toHaveBeenLastCalledWith(session.value!.status.sessionId, { tone: 'bad', text: 'ended by itself' })
+    await until(() => last.value)
+    expect([lastVoice.value!.tone, lastVoice.value!.text]).toEqual(['bad', expect.stringMatching(/^Ended by itself at/)])
+    expect(file).toHaveBeenLastCalledWith(last.value!.status.sessionId, { tone: 'bad', text: 'ended by itself' })
     scope.stop()
     await store.disconnect()
   }, 90_000)

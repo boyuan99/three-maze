@@ -9,18 +9,16 @@ import type { ModuleId } from '../console/modules.ts'
 import type { Outcome } from './steps.ts'
 
 export type PageId = 'experiments' | 'serial'
-/** The lists of the lower part, whose titles are the switch between them */
-export type ListId = 'console' | 'outcomes' | 'trials' | 'events' | 'experiments' | 'sessions' | 'problems'
+/** The lists of the lower part at rest, whose titles are the switch between them */
+export type ListId = 'experiments' | 'sessions'
 
 export interface View {
   // ---- the window ----
   page: PageId
   /** This window has the keyboard; else it is the stimulus that has it, or another program */
   hasKeyboard: boolean
-  /** A maze that is looked at over the whole page, by its id in the library, or a world of an experiment of v1, by the id of that */
-  look: ({ maze: string } | { entry: string, world: string }) & { from: 'outside' | 'start' } | null
-  /** Which list the lower part shows. One that there is not now falls back to the first */
-  lower: ListId
+  /** What the lower part shows: one of its lists, or the modules of the session. While one runs only the experiments can take the place of these */
+  lower: ListId | 'console'
 
   // ---- the session, on both pages ----
   /** Whether to end it is asked, and from where: 'window' was the X, and then the window closes, too */
@@ -35,17 +33,17 @@ export interface View {
   note: string | null
   /** How much a press on the water gives, in v1; null for as much as the experiment does */
   amount: { ms: number } | { ul: number } | null
-  /** Somebody has shut off the water by hand, when; and the valve may be open, also after the end of its session, or since a flush of its line. Both
+  /** Somebody has shut off the water by hand, when; and the valve may be open, also after the end of its session, or since a flush of its line or a test of it. Both
    *  are read here and set by useControl().answer() */
   waterShutAt: number | null
-  valveOpen: boolean | 'flush'
+  valveOpen: boolean | 'flush' | 'test'
   /** A start was cancelled then; and how often one has failed for the same reason */
   cancelledAt: number | null
   tries: { error: string, at: number, count: number } | null
 
   // ---- the page of the experiments at rest ----
   /** What is chosen in the list, which comes next while a session runs. It is set by useControl().choose() */
-  chosen: { kind: 'experiment' | 'maze' | 'example', id: string }
+  chosen: { kind: 'experiment' | 'tool' | 'maze' | 'example', id: string }
   query: string
   sort: { by: 'name' | 'maze' | 'about' | 'rehearsed' | 'last' | 'animal' | 'trials', down: boolean }
   /** The groups at the end of the list that are open */
@@ -82,7 +80,7 @@ const KEPT = ['sort', 'modules', 'waterShutAt', 'valveOpen'] as const
 const SORTS: ReadonlyArray<View['sort']['by']> = ['name', 'maze', 'about', 'rehearsed', 'last', 'animal', 'trials']
 
 const fresh = (): View => ({
-  page: 'experiments', hasKeyboard: true, look: null, lower: 'experiments',
+  page: 'experiments', hasKeyboard: true, lower: 'experiments',
   asking: '', closing: null, known: {}, outcomes: {}, note: null, amount: null, waterShutAt: null, valveOpen: false, cancelledAt: null, tries: null,
   chosen: { kind: 'experiment', id: '' }, query: '', sort: { by: 'last', down: true }, open: [], picture: 'view', world: null, startWith: {}, trouble: null,
   picked: null, pickedAt: 0, pointed: null, eventsAs: 'short', trialsAs: 'times', outcomesBy: 'block', third: 'events', modules: freshModules(), typing: null, left: null,
@@ -92,7 +90,7 @@ const fresh = (): View => ({
 function readKept(): Partial<View> {
   try {
     const { sort, modules, waterShutAt, valveOpen } = JSON.parse(localStorage.getItem(STORE) ?? '{}') as Partial<Record<keyof View, unknown>>, { by, down } = (sort ?? {}) as Partial<View['sort']>
-    return { ...by && SORTS.includes(by) && { sort: { by, down: down === true } }, modules: freshModules(modules), waterShutAt: typeof waterShutAt === 'number' ? waterShutAt : null, valveOpen: valveOpen === 'flush' ? valveOpen : valveOpen === true }
+    return { ...by && SORTS.includes(by) && { sort: { by, down: down === true } }, modules: freshModules(modules), waterShutAt: typeof waterShutAt === 'number' ? waterShutAt : null, valveOpen: valveOpen === 'flush' || valveOpen === 'test' ? valveOpen : valveOpen === true }
   } catch {
     return {} // nothing is kept here, or it cannot be read
   }
@@ -111,7 +109,7 @@ export function createView(): View {
 /** For a session that begins: nothing of the one before is left on the page */
 export function clearForStart(view: View): void {
   Object.assign(view, {
-    page: 'experiments', lower: 'console', look: null, asking: '', closing: null, known: {}, outcomes: {}, note: null, amount: null, cancelledAt: null, query: '',
+    page: 'experiments', lower: 'console', asking: '', closing: null, known: {}, outcomes: {}, note: null, amount: null, cancelledAt: null, query: '',
     picked: null, pointed: null, third: 'events', typing: null, left: null,
   } satisfies Partial<View>)
 }

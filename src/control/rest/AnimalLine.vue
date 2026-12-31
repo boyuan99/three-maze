@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// The line that asks which animal the next session of v1 is with (animal.ts), at the place where the steps stand while it runs. As long as there is no
+// The line that asks which animal the next session is with (animal.ts), at the place where the steps stand while it runs. As long as there is no
 // name the animals that ran last stand beside the field, and a press takes one; then come the other fields. Enter goes on to what is still open, and
-// takes what is typed as it stands: a name that nobody has had here is that of a new animal, and says so.
+// takes what is typed as it stands: a name that nobody has had here is that of a new animal, and says so. For a maze that no experiment runs in, and
+// for an example, nobody is asked: the line says that, and keeps its height, so that nothing below it moves with the choice in the list.
 import { computed, nextTick, watch } from 'vue'
 import { dayWords, when } from '../../console/words.ts'
 import type { KnownAnimal } from '../../electron.d.ts'
@@ -13,10 +14,11 @@ import AskField from './AskField.vue'
 import type { Field } from './subjectFields.ts'
 import { textOf } from './subjectFields.ts'
 
-const { rest: { animal }, now, size, focus } = useControl(), { name, others, typed, known, its, isNaming } = animal
+const { rest: { animal, what, entry }, now, size, focus } = useControl(), { name, others, typed, known, its, isNaming } = animal
 /** Each has about so much room, beside the title, the field and the way out, px */
 const ONE = 132, REST = 470
 
+const isFor = computed(() => what.value?.kind === 'experiment')
 const text = (field: Field) => typed.values[field.name] ?? ''
 const isAsked = computed(() => !typed.isNobody && (isNaming.value || !text(name).trim()))
 const found = computed(() => {
@@ -76,41 +78,47 @@ function along(event: KeyboardEvent): void {
 
 <template>
   <RuledLine kind="animal" :label="name.label" :title="name.label">
-    <template v-if="typed.isNobody">
-      <span class="is-warned">Without an animal</span><span class="quiet clip">The record will say that nobody has said which one it was</span><span class="push" />
-      <button type="button" class="link" data-key="animal some" @click="another">Say which animal it is</button>
-    </template>
-    <!-- One field, whatever stands beside it: it keeps the keyboard while the names go and the others come -->
-    <div v-else class="who" @keydown="isAsked && along($event)">
-      <label class="name" :class="{ 'is-bad': !isNaming && animal.whyNot(name) && text(name) }" :data-key="`animal ${name.name}`">
-        <input
-          class="name__field" :value="text(name)" :aria-label="name.label" :title="name.hint" placeholder="Name" spellcheck="false" autocomplete="off" @input="onType" @blur="endName" @keydown.enter="onEnter"
-        >
-        <IconButton v-if="text(name)" icon="x" label="Another animal" :size="22" :icon-size="12" data-key="animal other" @click="another" />
-        <span v-if="!isNaming && text(name).trim() && animal.whyNot(name)" class="name__why" role="alert">{{ animal.whyNot(name) }}</span>
-      </label>
-      <template v-if="isAsked">
-        <button v-for="one in found" :key="one.subject.id" v-tip="saidOf(one)" type="button" class="one" :data-key="`animal is ${one.subject.id}`" tabindex="-1" @mousedown.prevent @click="choose(one)">
-          <b class="clip">{{ one.subject.id }}</b><small>{{ when(one.ranAt, now) }}</small>
-        </button>
-        <span v-if="text(name).trim() && !found.length" class="quiet">Nobody of this name has run here yet</span>
+    <span v-if="!isFor" class="quiet other">{{ what?.kind === 'maze' ? 'Asked for before an experiment runs in this maze' : '\u2013' }}</span>
+    <div class="form" :class="{ 'is-away': !isFor }" :inert="!isFor">
+      <template v-if="typed.isNobody">
+        <span class="is-warned">Without an animal</span><span class="quiet clip">{{ entry?.design ? 'The record will say that nobody has said which one it was' : 'To try something out: no animal is recorded' }}</span><span class="push" />
+        <button type="button" class="link" data-key="animal some" @click="another">Say which animal it is</button>
       </template>
-      <template v-else>
-        <small v-if="its" class="quiet">ran {{ when(its.ranAt, now) }}</small><small v-else class="is-warned">new here</small>
-        <AskField
-          v-for="field in others" :key="field.name" :field="field" :text="text(field)" :why="animal.whyNot(field)" :is-odd="animal.isOdd(field)" :aside="field.kind === 'number' ? lastOf(field, ' on ') : ''"
-          :before="lastOf(field)" :data-key="`animal ${field.name}`"
-          @type="animal.type(field, $event)" @leave="animal.leave(field)" @enter="goOn"
-        />
-      </template>
+      <!-- One field, whatever stands beside it: it keeps the keyboard while the names go and the others come -->
+      <div v-else class="who" @keydown="isAsked && along($event)">
+        <label class="name" :class="{ 'is-bad': !isNaming && animal.whyNot(name) && text(name) }" :data-key="`animal ${name.name}`">
+          <input
+            class="name__field" :value="text(name)" :aria-label="name.label" :title="name.hint" placeholder="Name" spellcheck="false" autocomplete="off" @input="onType" @blur="endName" @keydown.enter="onEnter"
+          >
+          <IconButton v-if="text(name)" icon="x" label="Another animal" :size="22" :icon-size="12" data-key="animal other" @click="another" />
+          <span v-if="!isNaming && text(name).trim() && animal.whyNot(name)" class="name__why" role="alert">{{ animal.whyNot(name) }}</span>
+        </label>
+        <template v-if="isAsked">
+          <button v-for="one in found" :key="one.subject.id" v-tip="saidOf(one)" type="button" class="one" :data-key="`animal is ${one.subject.id}`" tabindex="-1" @mousedown.prevent @click="choose(one)">
+            <b class="clip">{{ one.subject.id }}</b><small>{{ when(one.ranAt, now) }}</small>
+          </button>
+          <span v-if="text(name).trim() && !found.length" class="quiet">Nobody of this name has run here yet</span>
+        </template>
+        <template v-else>
+          <small v-if="its" class="quiet">ran {{ when(its.ranAt, now) }}</small><small v-else class="is-warned">new here</small>
+          <AskField
+            v-for="field in others" :key="field.name" :field="field" :text="text(field)" :why="animal.whyNot(field)" :is-odd="animal.isOdd(field)" :aside="field.kind === 'number' ? lastOf(field, ' on ') : ''"
+            :before="lastOf(field)" :data-key="`animal ${field.name}`"
+            @type="animal.type(field, $event)" @leave="animal.leave(field)" @enter="goOn"
+          />
+        </template>
+      </div>
+      <button v-if="isAsked && !text(name)" type="button" class="link" data-key="animal none" @click="animal.goWithout()">Without an animal</button>
     </div>
-    <button v-if="isAsked && !text(name)" type="button" class="link" data-key="animal none" @click="animal.goWithout()">Without an animal</button>
   </RuledLine>
 </template>
 
 <style scoped>
 .who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; flex: 1; min-width: 0; padding: 8px 0; }
 .quiet { color: var(--ink-3); }
+.form { display: contents; }
+.form.is-away { visibility: hidden; }
+.other { position: absolute; left: 78px; }
 .who small { font-size: var(--text-label); white-space: nowrap; }
 .name { position: relative; display: flex; align-items: center; flex: none; width: 170px; height: 27px; border-radius: var(--radius-s); background: var(--wash); }
 .name:hover { background: var(--press); }

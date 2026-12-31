@@ -13,6 +13,8 @@ const props = withDefaults(defineProps<{
   rows?: number
   disabled?: boolean
   autofocus?: boolean
+  /** So many letters, and no more, can be typed */
+  longest?: number
   check?: ((text: string) => string | null) | null
 }>(), { placeholder: '', align: 'left', rows: 0, check: null })
 const emit = defineEmits<{ change: [text: string], done: [kept: boolean] }>()
@@ -37,6 +39,7 @@ function finish(keep: boolean): boolean {
 }
 function onKey(event: KeyboardEvent): void {
   if (!isShortcut(event)) event.stopPropagation()
+  if (event.isComposing) return // it is the matter of an input method
   const enter = event.key === 'Enter' && (!props.rows || event.ctrlKey)
   if (!enter && event.key !== 'Escape') {
     reason.value = ''
@@ -68,11 +71,11 @@ const vFocus = { mounted: focus }
 <template>
   <span class="text-input" :class="{ 'is-mono': mono, 'is-right': align === 'right' }">
     <textarea
-      v-if="rows" v-model="text" v-focus :rows="rows" class="text-input__field scroll" :aria-label="label" :aria-invalid="!!reason" :placeholder="placeholder" :disabled="disabled"
+      v-if="rows" v-model="text" v-focus :rows="rows" :maxlength="longest" class="text-input__field scroll" :aria-label="label" :aria-invalid="!!reason" :placeholder="placeholder" :disabled="disabled"
       spellcheck="false" @keydown="onKey" @blur="onBlur"
     />
     <input
-      v-else v-model="text" v-focus class="text-input__field" :aria-label="label" :aria-invalid="!!reason" :placeholder="placeholder" :disabled="disabled"
+      v-else v-model="text" v-focus :maxlength="longest" class="text-input__field" :aria-label="label" :aria-invalid="!!reason" :placeholder="placeholder" :disabled="disabled"
       spellcheck="false" autocomplete="off" @keydown="onKey" @blur="onBlur"
     >
     <span v-if="reason" class="text-input__reason" role="alert">{{ reason }}</span>

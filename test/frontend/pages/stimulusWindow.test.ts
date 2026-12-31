@@ -90,17 +90,18 @@ function canvasStandIn() {
 
 /**
  * The window of a scene with an experiment, after its first frame or with an error; the backend has not answered yet.
- * `settings`: what the main process has for the experiment besides. While the page is loading an image of the maze, the
- * window gets another `size`, or the page is left
+ * `settings`, `rig`, `animal`: what the main process has for the experiment besides. While the page is loading an image of
+ * the maze, the window gets another `size`, or the page is left
  */
 async function openWindow(
-  maze: object | null = MAZE, address = 'serial_custom_1', { settings, size, isLeft }: { settings?: object | null, size?: [number, number], isLeft?: boolean } = {}
+  maze: object | null = MAZE, address = 'serial_custom_1',
+  { settings, rig, animal, size, isLeft }: { settings?: object | null, rig?: object, animal?: object, size?: [number, number], isLeft?: boolean } = {}
 ) {
   const sockets = socketStandIn()
   const { gl, seen } = canvasStandIn()
   Object.assign(PageElement.prototype, { getContext: () => gl }) // three.js asks the page's <canvas> for it
   let next = (_time: number) => {}
-  let time = 1000
+  let time = 1000, begun = 0
   vi.stubGlobal('requestAnimationFrame', (callback: typeof next) => { next = callback })
   const listeners = new Map<string, () => void>()
   const window = {
@@ -110,7 +111,8 @@ async function openWindow(
     removeEventListener: (type: string) => { listeners.delete(type) },
     cancelAnimationFrame() {},
     electron: {
-      getSceneConfig: async () => ({ config: structuredClone(maze), experimentFile: 'room_experiment.py', settings }),
+      getSceneConfig: async () => ({ sceneName: address, config: structuredClone(maze), experimentFile: 'room_experiment.py', settings, rig, animal }),
+      sessionBegan: () => { begun++ },
       getWindowDisplayInfo: async () => ({ displayFrequency: 60, isPrimary: true, primaryDisplayFrequency: 60 }),
       getWsPort: async () => 8765
     }
@@ -182,6 +184,8 @@ async function openWindow(
       const [canvas] = page.byTag('canvas') as unknown as HTMLCanvasElement[]
       return [canvas!.width, canvas!.height]
     },
+    /** How often it has told the main process that its session has begun */
+    begun: () => begun,
     /** What it still has of the browser */
     held: () => ({ listeners: [...listeners.keys()], context: !seen.isGivenBack }),
     close: async () => { app.unmount(); await settled() }
@@ -209,10 +213,28 @@ describe('the stimulus window', () => {
     await window.close()
   })
 
+  it('hands on what was said of the animal, writes nothing of it into the log, and tells when it has run', async () => {
+    const animal = { id: 'm12', weight_g: 23.4 }, window = await openWindow(MAZE, undefined, { animal })
+    await window.connect()
+    expect(window.sent().at(-1)).toMatchObject({ type: 'experiment_register', data: { config: { animal } } })
+    expect(window.begun()).toBe(0)
+    await window.receive('experiment_registered', { state: {} }, true)
+    expect(window.begun()).toBe(1)
+    const logged = (['log', 'info', 'warn', 'error'] as const).flatMap(level => vi.mocked(console[level]).mock?.calls ?? [])
+    expect(logged.length).toBeGreaterThan(3)
+    expect(JSON.stringify(logged)).not.toMatch(/m12|23\.4/)
+
+    const refused = await openWindow(MAZE, undefined, { animal })
+    await refused.connect()
+    await refused.receive('experiment_error', { error: 'Another experiment is already active' }, true)
+    expect(refused.begun()).toBe(0)
+  })
+
   it.each([
-    [{ WATER_DURATION_MS: 40 }, { settings: { WATER_DURATION_MS: 40 } }], [{}, {}], [null, {}], [undefined, {}]
-  ])('asks for its experiment with the settings that it was given: %j', async (settings, config) => {
-    const window = await openWindow(MAZE, undefined, { settings })
+    [{ settings: { WATER_DURATION_MS: 40 } }, { settings: { WATER_DURATION_MS: 40 } }], [{ settings: {} }, {}], [{ settings: null }, {}], [{}, {}],
+    [{ settings: null, rig: { PORT: 'COM12' } }, { rig: { PORT: 'COM12' } }]
+  ])('asks for its experiment with the settings that it was given, and with what is chosen for this computer: %j', async (given, config) => {
+    const window = await openWindow(MAZE, undefined, given)
     await window.connect()
     expect(window.sent().at(-1)).toEqual({ type: 'experiment_register', data: { filename: 'room_experiment.py', config, rehearsal: false } })
     const why = 'Reward: from 50 to 300 ms, not 40'

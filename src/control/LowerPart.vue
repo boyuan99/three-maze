@@ -1,64 +1,55 @@
 <script setup lang="ts">
-// The lower part of the page of the experiments: its lists, whose titles are the switch between them. What belongs to the open one at the
-// right end of the titles its component puts there with <TabTools>.
-import { computed, h, provide, shallowRef } from 'vue'
+// The lower part of the page of the experiments. At rest its two lists, whose titles are the switch between them. While a session runs it belongs to that alone, with its
+// modules, and nothing stands on a level with it: to choose what comes next the list takes their place for a while. What belongs to what is open at the right end
+// of the titles its component puts there with <TabTools>.
+import { computed, provide, shallowRef } from 'vue'
 import type { Component } from 'vue'
+import Button from '../ui/parts/Button.vue'
 import Icon from '../ui/parts/Icon.vue'
 import { useControl } from './control.ts'
 import { useKeys } from './keyboard.ts'
 import { TAB_TOOLS } from './parts/tabTools.ts'
 import Tabs from './parts/Tabs.vue'
 import ExperimentList from './rest/ExperimentList.vue'
-import ProblemList from './rest/ProblemList.vue'
 import SessionList from './rest/SessionList.vue'
-import EventLog from './session/EventLog.vue'
 import Modules from './session/Modules.vue'
-import OutcomeTable from './session/OutcomeTable.vue'
-import { useOutcomes } from './session/outcomes.ts'
-import TrialSheet from './session/TrialSheet.vue'
-import type { ListId } from './view.ts'
+import type { ListId, View } from './view.ts'
 
-const LISTS: Record<ListId, Component> = {
-  console: Modules, outcomes: () => h(OutcomeTable, { all: true }), trials: TrialSheet, events: EventLog, experiments: ExperimentList, sessions: SessionList, problems: ProblemList
-}
+const PARTS: Record<View['lower'], Component> = { console: Modules, experiments: ExperimentList, sessions: SessionList }
 
-const { session, isOn, isRunning, isRehearsal, view, rest, focus, openList } = useControl(), { counts } = rest, { isTelling } = useOutcomes()
-const tabs = computed(() => {
-  const experiments = { id: 'experiments', label: 'All experiments', count: counts.value.experiments } as const, sessions = { id: 'sessions', label: 'Sessions', count: counts.value.sessions } as const
-  if (isOn.value) return [{ id: 'console', label: isRehearsal.value ? 'This rehearsal' : 'This session' } as const, experiments]
-  if (session.value?.state === 'ended') {
-    const trials = { id: 'trials', label: 'Trials', count: session.value.status.trials ?? undefined } as const
-    // How they have ended decides whether it was a good one: that comes first. Of an earlier session only its record is kept, without what happened in it
-    return [
-      ...isTelling.value ? [{ id: 'outcomes', label: 'Outcomes' } as const] : [], trials, ...session.value.isRecord ? [] : [{ id: 'events', label: 'Events' } as const], experiments, sessions
-    ]
-  }
-  return [experiments, sessions, ...counts.value.problems ? [{ id: 'problems', label: 'Problems', count: counts.value.problems } as const] : []]
+const { isOn, isRunning, isRehearsal, view, rest, focus, openList } = useControl(), { counts } = rest
+const own = computed(() => isRehearsal.value ? 'rehearsal' : 'session')
+const tabs = computed((): Array<{ id: ListId | 'console', label: string, count?: number }> => {
+  const experiments = { id: 'experiments', label: 'All experiments', count: counts.value.experiments } as const
+  if (!isOn.value) return [experiments, { id: 'sessions', label: 'Sessions', count: counts.value.sessions }]
+  return [view.lower === 'experiments' ? experiments : { id: 'console', label: `This ${own.value}` }]
 })
-/** A list that there is not now falls back to the first */
-const open = computed<ListId>({
+/** What there is not now falls back to the first */
+const open = computed<View['lower']>({
   get: () => tabs.value.some(({ id }) => id === view.lower) ? view.lower : tabs.value[0]!.id,
   set: openList,
 })
-/** The two lists of which there can be many lines have a field over them, with this data-key */
+/** Each of the lists has a field over it, with this data-key */
 useKeys({
   find() {
-    if (open.value !== 'sessions' && open.value !== 'experiments') open.value = 'experiments'
+    if (open.value === 'console') open.value = 'experiments'
     void focus('find')
   },
 })
-const isDeaf = computed(() => isRunning.value && !view.hasKeyboard && (open.value === 'console' || open.value === 'experiments'))
+const isDeaf = computed(() => isRunning.value && !view.hasKeyboard)
 const tools = shallowRef<HTMLElement | null>(null)
 provide(TAB_TOOLS, tools)
 </script>
 
 <template>
   <section class="lower">
-    <Tabs v-model="open" :tabs="tabs">
+    <Tabs v-model="open" :tabs="tabs" :fixed="isOn">
       <span v-if="isDeaf" class="deaf"><Icon name="keyboard" :size="15" />Keys work after a click here</span>
       <div ref="tools" class="tools" />
+      <Button v-if="isOn && open === 'console'" icon="list" data-key="what-comes-next" data-keeps-focus @click="openList('experiments')">What comes next</Button>
+      <Button v-else-if="isOn" icon="arrow-u-up-left" data-key="back-to-session" data-keeps-focus @click="openList('console')">Back to the {{ own }}</Button>
     </Tabs>
-    <component :is="LISTS[open]" />
+    <component :is="PARTS[open]" />
   </section>
 </template>
 

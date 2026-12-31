@@ -11,7 +11,7 @@ import { long } from './onRig.ts'
 
 /** The longest flush that the rig file allows, ms */
 const props = defineProps<{ most: number }>()
-const { view, flush, focus, tell } = useControl(), { isOn, said } = flush
+const { view, flush, focus, tell, rest: { choice } } = useControl(), { isOn, isClosing, said } = flush
 const button = ref<HTMLElement | null>(null), isOpen = ref(false), text = ref(''), reason = ref(''), ms = ref(0)
 
 function open(): void {
@@ -28,6 +28,7 @@ async function start(): Promise<void> {
   const read = readAmount(text.value, 'ms', { longestMs: props.most, gapMs: 0, mostMs: Infinity, leftMs: Infinity })
   if ('reason' in read) return void (reason.value = read.reason)
   if ('ul' in read) return
+  if (!await choice.isTyped()) return close()
   ms.value = read.ms
   await flush.start(read.ms)
   // A valve that may be open says so above
@@ -51,6 +52,7 @@ onBeforeUnmount(close)
         >ms
       </label>
       <p v-if="reason" class="is-bad" role="alert">{{ reason }}</p>
+      <p v-else-if="isClosing" class="is-bad" role="alert">The program that had opened the valve is gone, and another one closes it now. If water runs, shut it off by hand.</p>
       <p v-else-if="isOn" role="status">The valve opens in a moment, and closes by itself after {{ long(ms) }}.</p>
       <p v-else-if="said" :class="{ 'is-bad': said.isBad }" role="status">{{ said.text }}</p>
       <p v-else>The rig file allows up to {{ long(most) }} at a time.</p>

@@ -6,18 +6,18 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { growingOf, timesOf, trialAt, trialWords } from '../../console/charts.ts'
 import type { TimesChart } from '../../console/charts.ts'
 import { plural } from '../../console/words.ts'
-import { useControl } from '../control.ts'
 import Axes from './Axes.vue'
 import './charts.css'
 import OutcomeKey from './OutcomeKey.vue'
 import { useOutcomes } from './outcomes.ts'
 import { usePicking } from './picking.ts'
 import PointTip from './PointTip.vue'
+import { useShown } from './shown.ts'
 import { useSize } from './size.ts'
 
 /** So many trials the arrow keys up and down go */
 const ACROSS = 10
-const { session, now } = useControl(), { trials, number, picked, toggle, point, along } = usePicking(), { isTelling, shapeOf } = useOutcomes()
+const { session, now } = useShown(), { trials, number, picked, toggle, point, along } = usePicking(), { isTelling, shapeOf } = useOutcomes()
 const place = ref<HTMLElement | null>(null), size = useSize(place), chart = shallowRef<TimesChart | null>(null)
 watch([trials, () => session.value?.state, number, size, shapeOf], ([, , one, room, shape]) => {
   if (session.value && room.width) chart.value = timesOf(session.value, room, one, chart.value, shape)

@@ -4,6 +4,8 @@
 //
 //   session     the session on the page, or null at rest: the fields of the store (src/stores/session.js), also from the press on Run
 //               until the backend tells of it (course.ts). isOn, isRunning; entry, its id in the list, and next, what comes after it
+//   last        the one that has just ended, until somebody closes the line about it (closeLast()) or the next one starts; lastEntry, lastVoice
+//   results     the window of the results (results/openResults.ts): open(sessionId), shownId
 //   voice       how it stands, in words: the same on both pages, in the title and in the band. alarms, parts, canBeSmall; windowState is what
 //               the functions of src/console/voice.ts take (said.ts)
 //   now         the time that the page shows: every second, in step with the clock of the session. While it ends it stands
@@ -12,35 +14,39 @@
 //   screens     the screens, and the one for the stimulus (screens.ts)
 //   rest        what is chosen in the list, and what a look at the rig says (rest/rest.ts)
 //   flush       fills the line of the valve while no session is on (rest/flush.ts)
+//   valve       tests the valve meanwhile (valve/test.ts)
 //   choose()    chooses something in the list
-//   run(), again(), cancel(), askEnd(), keep(), end(), close()     the course of a session: what is chosen, or the one on the page once
-//               more. Nothing else starts or ends one. openPast() shows the summary of an earlier one
+//   run(), again(), cancel(), askEnd(), keep(), end(), close()     the course of a session: what is chosen, or what has failed or ended
+//               once more. Nothing else starts or ends one
 //   answer(), seen()    what a person does about an alarm
-//   goTo(), openList(), tell(), focus(), openDesigner(), size        the window
+//   goTo(), openList(), openProblems(), tell(), focus(), openDesigner(), size        the window
 //
 // What the keys do says useKeys() (keyboard.ts).
 import { computed, inject, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 import { IS_DESIGN } from '../console/designStart.ts'
-import { nextOf, verdictOf } from '../console/voice.ts'
+import { nextOf, verdictOf, voiceOf } from '../console/voice.ts'
 import type { Act, WindowState } from '../console/voice.ts'
 import { wakeIn } from '../console/wake.ts'
 import { createWatch } from '../console/watch.ts'
 import type { SessionStore } from '../console/watch.ts'
 import { useSessionStore } from '../stores/session.js'
 import { createCourse } from './course.ts'
-import type { KeptRecord, Start } from './course.ts'
+import type { Start } from './course.ts'
+import { createMessage } from './message.ts'
 import { createFlush } from './rest/flush.ts'
 import { createRest } from './rest/rest.ts'
+import { createResults } from './results/openResults.ts'
 import { createSaid } from './said.ts'
 import { createScreens } from './screens.ts'
 import { useSerialPort } from './serial/port.ts'
 import { createSteps } from './steps.ts'
+import { createValveTest } from './valve/test.ts'
 import { clearForStart, createView } from './view.ts'
-import type { ListId, PageId, View } from './view.ts'
+import type { PageId, View } from './view.ts'
 
-/** How long a message stands at the foot; how long a note may keep the end of the session waiting, and its record the end of the window */
-const MESSAGE_MS = 4200, NOTE_MS = 1000, RECORD_MS = 3000
+/** How long a note may keep the end of the session waiting, and its record the end of the window */
+const NOTE_MS = 1000, RECORD_MS = 3000
 /** A backend that starts, or starts again, is given so long before it is said that it does not answer */
 const GRACE_MS = 10_000
 const REST_TICK_MS = 20_000, START_TICK_MS = 100
@@ -50,7 +56,7 @@ const within = <T, L>(ms: number, done: Promise<T>, late: L): Promise<T | L> => 
 
 export function createControl() {
   const store = useSessionStore(), serial = useSerialPort()
-  const view = createView(), screens = createScreens(), rest = createRest(view)
+  const view = createView(), screens = createScreens(), rest = createRest(view), { message, tell } = createMessage()
 
   // ---- what is known of the session: what the backend tells, and what the window notices by itself ----
   const watcher = createWatch(), seen = shallowRef(watcher.see(store as SessionStore, Date.now()))
@@ -70,7 +76,7 @@ export function createControl() {
   watch([() => store.status, () => store.state], look, { flush: 'sync' })
   watch([() => store.events, () => store.steps, () => store.trial, () => store.trials, () => store.whyNot], look)
 
-  const course = createCourse(store, watcher, seen, look), { session, isOn, isRunning } = course
+  const course = createCourse(store, watcher, seen, look), { newest, session, last, isOn, isRunning } = course
   const isRehearsal = computed(() => !!session.value?.status.rehearsal)
   const steps = createSteps(store, view, () => isRunning.value && !view.asking && !view.closing)
 
@@ -102,6 +108,12 @@ export function createControl() {
   // Whether the valve of the last session may be open is kept beyond this page: a window that is loaded again, or a program that was
   // closed and opened, must not forget it
   const wasOpen = ref(view.valveOpen), flush = createFlush(() => { wasOpen.value = 'flush' })
+  /** One pulse of it by hand, or a series, with which nothing else has to do with the valve */
+  const valve = createValveTest({
+    rig: () => rest.rig.now.value, outputOfPc: () => rest.choice.now.value?.waterOutput ?? null, inDoubt: () => { wasOpen.value = 'test' },
+    isInTheWay: () => isOn.value ? `It belongs to the ${isRehearsal.value ? 'rehearsal' : 'session'} that is on. Test it when that is over.` : flush.isOn.value ? 'Its line is being flushed. Test it when that is over.'
+      : view.valveOpen ? 'It may be open. First shut off the water by hand, and say so above.' : ''
+  })
   if (view.waterShutAt !== null) watcher.water('shut', view.waterShutAt)
   watch([seen, wasOpen], () => {
     const { session: its, waterShutAt, valveOpen } = seen.value, { rehearsal, valve } = its?.status ?? {}
@@ -120,11 +132,15 @@ export function createControl() {
   const said = createSaid(computed((): WindowState => {
     const { known, asking, closing, note, tries, valveOpen, cancelledAt } = view
     return { ...seen.value, session: session.value, known, asking, closing, note, tries, valveOpen, cancelledAt, backend: answers.value, chosen: rest.chosen.value, look: rest.look.value }
-  }), now)
+  }), now, last)
+  /** How the one that has just ended stands: with what went wrong in it, if something did */
+  const lastVoice = computed(() => last.value && voiceOf({ session: last.value, waterShutAt: view.waterShutAt }, [], now.value))
   /** Of the window, which the task bar shows, too. No time of the session goes on there when nothing on the page is true any more */
-  const title = computed(() => trouble.value ? 'Nothing can be seen here - three-maze' : said.title.value)
-  /** What is on the page, by its id in the list: not always what is chosen there. null at rest, or if nobody knows */
-  const entry = computed(() => session.value && (course.entry.value || rest.entryOf(session.value.status)))
+  const title = computed(() => trouble.value ? 'Nothing can be seen here - three-maze' : valve.isOn.value && !view.valveOpen ? 'Testing the valve - three-maze'
+    : lastVoice.value && !view.valveOpen ? `${lastVoice.value.text} - three-maze` : said.title.value)
+  const entryOf = ({ value: its }: typeof newest) => its && (course.entry.value || rest.entryOf(its.status))
+  /** What is on the page, by its id in the list: not always what is chosen there. null at rest, or if nobody knows. And the same of the one that has just ended */
+  const entry = computed(() => entryOf(session)), lastEntry = computed(() => entryOf(last))
   /** What was chosen for the next animal while this one runs, or since */
   const next = computed(() => nextOf(said.windowState.value, entry.value))
   // As long as nobody has chosen something, nothing was prepared: it is what runs, also if this window has not started it
@@ -132,14 +148,6 @@ export function createControl() {
 
   // ---- the window ----
   const readSize = () => ({ width: window.innerWidth, height: window.innerHeight }), size = shallowRef(readSize())
-  const message = ref('')
-  let going: ReturnType<typeof setTimeout> | undefined
-  /** A short message at the foot, which goes by itself: that something has been done elsewhere, or could not be done */
-  function tell(text: string): void {
-    message.value = text
-    clearTimeout(going)
-    going = setTimeout(() => { message.value = '' }, MESSAGE_MS)
-  }
   const tellLost = (note: string) => tell(`The last note was not kept: ${note}`)
   /** Brings the keyboard to what has this data-key, or to the field in it, once the page is drawn */
   async function focus(key: string): Promise<void> {
@@ -148,13 +156,21 @@ export function createControl() {
     target?.focus()
     if (target instanceof HTMLInputElement && key !== 'note') target.select()
   }
-  function openList(id: ListId): void {
+  function openList(id: View['lower']): void {
     Object.assign(view, { lower: id, page: 'experiments', query: '', typing: null })
-    if (id === 'problems' && rest.maze.value) view.picture = 'above' // where they are
+  }
+  /** What is wrong with the choice, at the words that say so (rest/ProblemPanel.vue) */
+  const problemsAt = shallowRef<HTMLElement | null>(null)
+  watch(() => rest.chosen.value?.id, () => { problemsAt.value = null })
+  async function openProblems(): Promise<void> {
+    if (problemsAt.value) return void (problemsAt.value = null)
+    if (rest.maze.value) view.picture = 'above' // where they are
+    await nextTick()
+    problemsAt.value = document.querySelector<HTMLElement>('.control :is([data-key="fact problems"], [data-key="act problems"])')
   }
   /** The page that one is on already, while a session runs: back to the session */
   function goTo(page: PageId): void {
-    if (view.page !== page) Object.assign(view, { page, look: null, asking: '' })
+    if (view.page !== page) Object.assign(view, { page, asking: '' })
     else if (page === 'experiments' && isOn.value) openList('console')
   }
   /** While an animal looks at the stimulus nothing else draws */
@@ -167,11 +183,16 @@ export function createControl() {
   }
 
   // ---- the course of a session ----
+  /** The backend was lost under the last one: nobody knows whether it has let go of the ball and the valve. Each session of v1 has a runtime of its own, and with
+   *  that all is let go of */
+  const isUnsettled = computed(() => last.value?.endedBy === 'unknown' && !last.value.status.isV1)
   async function start(what: Start | null): Promise<void> {
-    if (isOn.value || view.closing || view.look) return
+    if (isOn.value || view.closing) return
     if (!what) return tell('This is no longer on the list.')
     if (view.valveOpen) return tell('First shut off the water by hand, and say so above.')
+    if (isUnsettled.value) return tell('First see to the session that was lost, and close what stands of it above.')
     if (flush.isOn.value) return tell('The line of the valve is being flushed. Start when that is over.')
+    if (valve.isOn.value) return tell('The valve is being tested. Start when that is over.')
     // A session of v1 brings a runtime of its own
     if (!isConnected.value && !IS_DESIGN.test(what.experiment)) return tell('The backend does not answer yet.')
     if (what.trouble) return explain(what)
@@ -185,9 +206,9 @@ export function createControl() {
   }
   /** What is to be done first is on the page at rest */
   function explain({ entry: id, trouble }: Start): void {
-    Object.assign(view, { chosen: { kind: 'experiment', id }, page: 'experiments', lower: trouble!.list ?? 'experiments' })
+    Object.assign(view, { chosen: { kind: 'experiment', id }, page: 'experiments', lower: 'experiments' })
     void course.close()
-    void focus(trouble!.focus)
+    void (trouble!.inProblems ? openProblems() : focus(trouble!.focus))
     tell(trouble!.words)
     trouble!.told?.()
   }
@@ -208,6 +229,8 @@ export function createControl() {
     view.asking = ''
     void focus('ask-end')
   }
+  /** The window closes, and with it the program: nothing opens any more */
+  let isLeaving = false
   async function end(): Promise<void> {
     if (!isRunning.value || view.closing) return
     const closing = { since: Date.now(), closesWindow: view.asking === 'window' }, text = view.note?.trim()
@@ -221,10 +244,13 @@ export function createControl() {
       why = String(error instanceof Error ? error.message : error)
     }
     // The X may have been pressed meanwhile
-    const isLast = (view.closing as View['closing'])?.closesWindow
+    const isLast = isLeaving = (view.closing as View['closing'])?.closesWindow === true
     view.closing = null
     void focus('name')
-    if (isRunning.value) tell(`It still runs. ${why}`)
+    if (isRunning.value) {
+      isLeaving = false
+      tell(`It still runs. ${why}`)
+    }
     else if (!isKept) tellLost(text!)
     else if (isLast) {
       // With this window the whole program ends, and the record of the session may not be on the disk yet
@@ -246,15 +272,19 @@ export function createControl() {
     if (shown) course.found(shown)
   }, { once: true })
 
+  const results = createResults({ course, lastEntry, rest, view, tell })
   /** What was added to the record of the last session, until it is on the disk */
   let filed: Promise<unknown> = Promise.resolve()
+  /** After a rehearsal the key of Run rehearses again, until somebody chooses something or says which animal is next: it must not open the valve by habit */
+  const keyRehearses = ref(false)
+  watch(() => JSON.stringify([view.chosen, rest.animal.typed.isNobody, rest.animal.typed.values]), () => { keyRehearses.value = false }, { flush: 'sync' })
+  watch(last, (is) => { if (!is) keyRehearses.value = false })
   /** What follows from a change of the session, whoever has made it */
-  watch(() => [session.value?.state, session.value?.status.sessionId] as const, ([state, id], [before, idBefore]) => {
+  watch(() => [newest.value?.state, newest.value?.status.sessionId] as const, ([state, id], [before, idBefore]) => {
     if (state === before && id === idBefore) return
     if (id !== idBefore) view.known = {} // what somebody has seen was a warning of the one before
     // This window may have been opened, or loaded again, while it runs
     if ((state === 'running' && before === undefined) || (state === 'starting' && before !== 'starting')) view.lower = 'console'
-    if (course.isPast.value) return
     if (state === 'failed') {
       const error = session.value!.error ?? '', { tries } = view
       view.tries = { error, at: Date.now(), count: tries?.error === error ? tries.count + 1 : 1 }
@@ -264,20 +294,25 @@ export function createControl() {
       // The animal of a rehearsal stands until somebody moves it: the walker does, until somebody takes it over with the keys
       if (before === 'starting' && isRehearsal.value) void store.walk(true)
     } else if (state === 'ended') {
-      const text = view.note?.trim()
+      const its = last.value!, ran = lastEntry.value, text = view.note?.trim()
       if (text) tellLost(text) // it ended by itself while somebody was writing: one that is ended takes its last note along
-      // The outcomes of its trials, or where these say nothing its first list (LowerPart.vue)
-      Object.assign(view, { page: 'experiments', lower: 'outcomes', asking: '', note: null, picked: null, pointed: null, outcomes: {} })
+      // The page is at rest again, and only this one tells of what has ended
+      Object.assign(view, { page: 'experiments', lower: 'experiments', asking: '', note: null, picked: null, pointed: null, outcomes: {} })
       // What was prepared for the next animal stays chosen
-      if (!next.value && entry.value) view.chosen = { kind: 'experiment', id: entry.value }
+      if (ran && !nextOf({ session: its, chosen: rest.chosen.value }, ran)) view.chosen = { kind: 'experiment', id: ran }
+      keyRehearses.value = its.status.rehearsal === true
       // Not to the button that runs the next one: the key that has ended this one may still be down
       if (!view.closing) void focus('name')
-      if (session.value!.endedBy !== 'operator') askAttention()
-      // Of one that was over before this window knew it somebody else has written it down
+      if (its.endedBy !== 'operator') askAttention()
+      // One that was over before this window knew it is no news, and somebody else has written it down
       if (before === undefined) return
-      const verdict = verdictOf(session.value!, view.waterShutAt)
+      const verdict = verdictOf(its, view.waterShutAt)
       // Its events go with this window: what v1 says of its end stays with the record
-      filed = rest.file(id!, verdict && { tone: verdict.tone, text: verdict.mark, ...session.value!.status.isV1 && { why: verdict.why } }).catch(() => {})
+      filed = rest.file(id!, verdict && { tone: verdict.tone, text: verdict.mark, ...its.status.isV1 && { why: verdict.why } }).catch(() => {})
+      void course.freeStimulus(its).then(() => {
+        // Somebody may have begun the next one meanwhile
+        if (last.value?.status.sessionId === id && !isLeaving && !view.closing?.closesWindow) void results.open(id!, false)
+      })
     }
   })
 
@@ -302,39 +337,36 @@ export function createControl() {
     for (const end of ends) end?.()
     steps.end()
     stopTick()
-    clearTimeout(going)
   })
 
   return {
-    store, session, isOn, isRunning, isRehearsal, isBusy, isConnected, answers, trouble, ...said, title, entry, next, now, view, steps, screens, rest, flush,
+    store, session, isOn, isRunning, isRehearsal, isBusy, isConnected, answers, trouble, ...said, title, entry, next, now, view, steps, screens, rest, flush, valve,
+    last, lastEntry, lastVoice, closeLast: course.closeLast, results, keyRehearses,
     /** What is chosen in the list; as a rehearsal, without ball and valve */
-    run: (rehearsal = false) => start(rest.startOf(rest.chosen.value?.id ?? '', rehearsal)),
-    /** What is on the page once more, as it was: a rehearsal is rehearsed again. What is chosen may be another one */
-    again: () => start(rest.startOf(entry.value ?? '', isRehearsal.value)),
+    async run(rehearsal = false): Promise<void> {
+      if (rest.choice.typing.size && !await rest.choice.isTyped()) return
+      if (rest.chosen.value?.kind === 'tool') return tell('A test of the valve begins with One pulse or Series.')
+      await start(rest.startOf(rest.chosen.value?.id ?? '', rehearsal))
+    },
+    /** The start on the page, or what has just ended, once more, as it was: a rehearsal is rehearsed again. What is chosen may be another one */
+    again: () => start(rest.startOf(entryOf(newest) ?? '', newest.value?.status.rehearsal === true)),
     start, cancel, askEnd, keep, end,
-    /** Of a summary or a failed start: back to rest, or to the list from which it was opened */
+    /** Of a failed start: back to rest */
     async close(): Promise<void> {
-      view.lower = course.isPast.value ? 'sessions' : 'experiments'
+      view.lower = 'experiments'
       const closing = course.close()
       void focus('name')
       await closing
     },
-    /** In the list. One that runs stays on the page, and what is chosen comes next; a summary gives its place to it */
+    /** In the list. One that runs stays on the page, and what is chosen comes next; a failed start gives its place to it */
     choose(what: View['chosen']): void {
       Object.assign(view, { chosen: what, lower: 'experiments' })
       void course.close() // which leaves one that runs
     },
-    /** The summary of an earlier session: of the last ones that ended here with their trials, else what its record has */
-    openPast(record: KeptRecord): void {
-      if (isOn.value) return tell('It opens when the session has ended.')
-      course.openPast(record)
-      Object.assign(view, { lower: 'outcomes', picked: null, query: '', ...entry.value && { chosen: { kind: 'experiment', id: entry.value } } })
-      void focus('name')
-    },
     /** Of the page, CSS pixels, for what has to know how much room there is */
     size,
     onResize: () => { size.value = readSize() },
-    goTo, openList, openDesigner, tell, focus, message, isKeyListOpen,
+    goTo, openList, openProblems, problemsAt, openDesigner, tell, focus, message, isKeyListOpen,
 
     // ---- what a person answers to an alarm ----
     /** It stands in the facts only, until it gets worse. No red one can be made small so */

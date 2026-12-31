@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const REGISTERED = { filename: 'room_experiment.py', state: {} }
+const REGISTERED = { filename: 'room_experiment.py', state: {} }, REHEARSED = { ...REGISTERED, state: { rehearsal: true } }
 
 type SceneWindow = Awaited<ReturnType<typeof openSceneWindow>>
 
@@ -89,20 +89,47 @@ describe('keys and mouse', () => {
     const rolled = follow(window)
     press(window, 'keydown', 'KeyW') // there is no ball yet
     expect(rolled()).toEqual([])
-    await window.receive('experiment_registered', { ...REGISTERED, state: { rehearsal: true } }, true)
+    await window.receive('experiment_registered', REHEARSED, true)
     press(window, 'keydown', 'KeyW')
     press(window, 'keyup', 'KeyW')
     expect(rolled()).toEqual([[0.6, 0, 0], [0, 0, 0]])
 
     window.canvas.click() // on the picture of the maze: now the mouse turns the animal
-    window.document.dispatchEvent(Object.assign(new Event('mousemove'), { movementX: -25 }))
-    expect(rolled()).toEqual([[0, 0, 0.5]])
     press(window, 'keydown', 'ArrowUp')
     rolled()
     await window.close()
     expect([rolled(), window.document.pointerLockElement]).toEqual([[[0, 0, 0]], null])
     press(window, 'keydown', 'KeyW')
     expect(rolled()).toEqual([])
+  })
+
+  it('turn the animal of a rehearsal by all that the mouse has moved; the window answers with the heading that the ball has', async () => {
+    const window = await openSceneWindow(built, 'serial_custom_1?rehearsal')
+    await window.receive('experiment_registered', REHEARSED, true)
+    const sample = (seq: number, heading: number, look: number) =>
+      window.receive('serial_data', { seq, velocity: { x: 0, y: null, z: 0 }, deltaTheta: 0.5, heading, look, held: false })
+    const move = (movementX: number) => { window.document.dispatchEvent(Object.assign(new Event('mousemove'), { movementX })) }
+    const answered = () => window.sent('position_update').at(-1)!.theta
+    window.canvas.click()
+    await sample(1, 0.25, 0)
+    window.frame()
+    move(-1000)
+    move(200)
+    expect(window.sent('drive').map(({ turn, look }) => [turn, look])).toEqual([[0, expect.closeTo(2.2)], [0, expect.closeTo(1.76)]])
+    window.frame()
+    // Two samples between two frames: of a session the turn of the first would be lost here
+    await sample(2, 0.75, 0.5)
+    await sample(3, 2.01, 1.76)
+    window.frame()
+    expect(answered()).toBe(2.01)
+    // The end of a trial, and a sample from after it, in one frame
+    await window.receive('position_confirm', { action: 'set', x: 0, y: 2, z: 0, theta: 1 })
+    await sample(4, 1.1, 1.86)
+    window.frame()
+    await sample(5, 1.1, 1.86)
+    window.frame()
+    expect(answered()).toBe(1.1)
+    await window.close()
   })
 
   it('do nothing in a session', async () => {
@@ -113,6 +140,12 @@ describe('keys and mouse', () => {
     window.canvas.click()
     window.document.dispatchEvent(Object.assign(new Event('mousemove'), { movementX: -25 }))
     expect([window.sent('drive'), window.document.pointerLockElement]).toEqual([[], null])
+    // Nor would a word of a heading, which only the backend of a rehearsal says, turn the animal: its turns add up as ever
+    for (const seq of [1, 2]) {
+      await window.receive('serial_data', { seq, velocity: { x: 0, y: null, z: 0 }, deltaTheta: 0.1, heading: 9, look: 9, held: false })
+      window.frame()
+    }
+    expect(window.sent('position_update').map(({ theta }) => theta)).toEqual([0.1, 0.2])
     await window.close()
   })
 

@@ -1,9 +1,11 @@
 // What the lists at rest show and in which order (src/control/rest/list.ts): the experiments with what is wrong, the folded groups at the end, what
 // has run and when, and the sessions with what went wrong in them.
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Entry, Maze } from '../../../src/console/entries.ts'
 import type { SessionRecord } from '../../../src/console/records.ts'
-import { animalOf, arrange, beginsDown, floorInWords, lastRunOf, linesOf, markOf, otherMazeOf, rehearsedOf, sessionsFound, withMark } from '../../../src/control/rest/list.ts'
+import { animalOf, arrange, beginsDown, floorInWords, isPython, lastRunOf, linesOf, markOf, NEW_VERSIONS, newVersionOf, otherMazeOf, rehearsedOf, sessionsFound, withMark } from '../../../src/control/rest/list.ts'
 import type { By, Line } from '../../../src/control/rest/list.ts'
 
 const NOW = new Date(2026, 11, 24, 21, 30).getTime(), DAY = 86_400_000
@@ -36,6 +38,15 @@ describe('a line', () => {
     ])
   })
 
+  it('has when the experiment was rehearsed, also one of v1, and says it if it has changed since', () => {
+    const rehearsed = (more: Partial<Entry>) => lines([entry('a', more), design('b', ['room'], more)]).map((line) => { const { text, isWord, isWarned } = rehearsedOf(line, NOW); return [text, isWord, isWarned] })
+    const both = (figure: unknown[]) => [figure, figure]
+    expect(rehearsed({})).toEqual(both(['not yet', true, undefined]))
+    expect(rehearsed({ lastRehearsal: ran(0) })).toEqual(both(['24 Dec', undefined, undefined]))
+    expect(rehearsed({ lastRehearsal: ran(2), changedSince: 'The experiment has changed' })).toEqual(both(['changed since', true, true]))
+    expect(rehearsedOf(lines([entry('a', { maze: null })])[0]!, NOW)).toEqual({ text: '' }) // that cannot be rehearsed
+  })
+
   it('of a maze has its size in one piece, and what is wrong with its file', () => {
     expect(lines([], [maze('Z'), maze('Y', { problem: 'It cannot be read' }), maze('X', { isOutdated: true, floor: '' })], [{ id: 'scene1', name: 'Physics', description: 'Old' }]).map(({ kind, id, place, words, tone }) => [kind, id, place, words, tone])).toEqual([
       ['maze', 'Z', '40\u202f\u00d7\u202f200 cm', 'About Z', ''], ['maze', 'Y', '40\u202f\u00d7\u202f200 cm', 'It cannot be read', 'bad'], ['maze', 'X', '', 'its file has changed since the import', 'warned'], ['example', 'scene1', 'in code', 'Old', '']
@@ -66,6 +77,23 @@ describe('the order', () => {
     const by = (by: By, down = beginsDown(by)) => names(shown(both, { by, down }).experiments)
     expect([by('maze'), by('animal'), by('last')]).toEqual([['rooms', 'old', 'track', 'tried', 'lost'], ['track', 'rooms', 'old', 'lost', 'tried'], ['rooms', 'track', 'tried', 'old', 'lost']])
     expect(both.map(animalOf)).toEqual(['', '', 'm12', 'm2', ''])
+  })
+
+  it('has the new version of an experiment behind the old one, by their names and as long as neither has run', () => {
+    const shipped = { isShipped: true, worlds: ['hallway'] } as Entry['design'], of = (name: string, more: Partial<Entry> = {}) => design(name, [], { id: `new ${name}`, design: shipped, ...more })
+    const make = (more: Partial<Entry> = {}, newer: Partial<Entry> = {}) => lines([
+      entry('hallway04', more), entry('l_corridor'), entry('hallway01'), entry('hallway01', { id: 'pair', isPair: true }), of('hallway01'), of('Arena'), of('l-corridor', { name: 'l_corridor' }), of('hallway04', newer)
+    ])
+    const by = (all: Line[], by: By, down = beginsDown(by), query = '') => shown(all, { by, down, query }).experiments.map(({ id }) => id).join(), all = make()
+    expect(by(all, 'name')).toBe('new Arena,hallway01,new hallway01,pair,hallway04,new hallway04,l_corridor,new l-corridor')
+    expect(by(all, 'name', true)).toBe('l_corridor,new l-corridor,hallway04,new hallway04,hallway01,new hallway01,pair,new Arena')
+    expect(by(all, 'last')).toBe('hallway04,new hallway04,l_corridor,new l-corridor,hallway01,new hallway01,pair,new Arena')
+    // What has run stands by the time of that
+    expect(by(make({ lastRun: ran(1) }), 'last')).toMatch(/^hallway04,l_corridor,.*,new hallway04$/)
+    expect(by(make({}, { lastRun: ran(1) }), 'last')).toMatch(/^new hallway04,hallway04,/)
+    // A search can find one alone, and the other columns have an order of their own
+    expect(by(all, 'name', false, 'l-corr')).toBe('new l-corridor')
+    expect(by(all, 'about').split(',')).toHaveLength(8)
   })
 
   it('leaves the mazes and the examples at the end, by their names where the list goes by what has run', () => {
@@ -113,7 +141,7 @@ describe('a past session', () => {
     expect([null, 'task', 'program', 'window'].map(endedBy => markOf(record({ experiment: 'rooms.experiment.json', endedBy: endedBy as SessionRecord['endedBy'] })))).toEqual([{ tone: 'bad', text: 'ended by itself' }, null, null, { tone: 'bad', text: 'ended by itself' }])
     // Who has seen it knows better
     expect(markOf(record({ endedBy: 'window', mark: { tone: 'warned', text: 'stimulus 6 % too slow' } }))).toEqual({ tone: 'warned', text: 'stimulus 6 % too slow' })
-    // Its summary says the same: of a lost backend by the mark, and of the others with words of its own
+    // Its results say the same: of a lost backend by the mark, and of the others with words of its own
     expect([record({ endedBy: null }), record({ endedBy: 'window' }), record({ sawEnd: false, endedBy: null }), record()].map(one => withMark(one).mark)).toEqual([{ tone: 'bad', text: 'backend lost' }, null, null, null])
   })
 
@@ -125,5 +153,31 @@ describe('a past session', () => {
     expect([found('t itself'), found('in'), found('rehearsal a'), found('')]).toEqual([['lost'], [], ['try'], all.map(({ sessionId }) => sessionId)])
     expect(sessionsFound(all, 'T', nameOf).map(({ sessionId }) => sessionId)).toContain('pair')
     expect(sessionsFound([...all, record({ sessionId: 'mouse', animal: 'M/0417' })], 'm/04', nameOf).map(({ sessionId }) => sessionId)).toEqual(['mouse'])
+    // And by what somebody has said of it since: by both names of its animal, and by the words of a note
+    const said = [...all, record({ sessionId: 'said', animal: 'M0417', animalAtStart: 'M0471', note: 'Spout dry on the left' })]
+    for (const query of ['m0417', 'm0471', 'left spout', 'M0417 dry a']) expect(sessionsFound(said, query, nameOf).map(({ sessionId }) => sessionId), query).toEqual(['said'])
+  })
+
+  it('of v0.3 has a mark, since the name of an experiment of v1 can be nearly the same', () => {
+    expect(['a_experiment.py', 'A.PY', 'a.experiment.json', 'rooms'].map(experiment => isPython(record({ experiment })))).toEqual([true, true, false, false])
+  })
+})
+
+describe('the new version of an experiment of v0.3', () => {
+  const ROOT = path.resolve(import.meta.dirname, '..', '..', '..'), shipped = (file: string) => entry(file, { file, design: { isShipped: true } as Entry['design'] })
+
+  it('is there for each that comes with the program', () => {
+    const files = fs.readdirSync(path.join(ROOT, 'experiments')).filter(file => file.endsWith('_experiment.py'))
+    expect(Object.keys(NEW_VERSIONS).sort()).toEqual(files.sort())
+    for (const file of Object.values(NEW_VERSIONS)) {
+      const { meta } = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'experiments', file.replace('.experiment.json', ''), file), 'utf8'))
+      expect(meta.title).toMatch(/hallway|corridor/i)
+    }
+  })
+
+  it('is the one that comes with the program too, and not of an experiment in another maze', () => {
+    const old = entry('hallway01'), its = shipped('hallway01.experiment.json'), own = design('hallway01', ['a'])
+    expect([newVersionOf(old, [old, own, its]), newVersionOf(old, [old, own]), newVersionOf(null, [its])]).toEqual([its, null, null])
+    expect([entry('hallway01', { isPair: true }), its, entry('hallway01', { file: 'hallway01_long_experiment.py' })].map(one => newVersionOf(one, [old, its]))).toEqual([null, null, null])
   })
 })

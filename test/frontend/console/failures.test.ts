@@ -8,8 +8,8 @@ const open = (error: string) => `could not open port 'COM3': ${error}`
 const BUSY = "PermissionError(13, 'Access is denied.', None, 5)"
 const PORTS = [{ name: 'COM4', description: 'USB Serial Device (COM4)' }, { name: 'COM1', description: 'Communications Port (COM1)' }]
 const said = (error: string) => {
-  const { title, part, value, inFile } = failureOf(error, 'COM3', PORTS)
-  return [title, part, value, inFile]
+  const { title, part, value, inFile, help } = failureOf(error, 'COM3', PORTS)
+  return [title, part, value, help ?? inFile]
 }
 
 describe('a start that failed', () => {
@@ -17,23 +17,23 @@ describe('a start that failed', () => {
     [open(BUSY), 'COM3 is in use', 'port', 'in use', false],
     [open("PermissionError(13, '\u62d2\u7edd\u8bbf\u95ee\u3002', None, 5)"), 'COM3 is in use', 'port', 'in use', false], // Windows in Chinese
     [`${open(BUSY)}. A Serial Monitor window has this port open: close it there first`, 'COM3 is in use', 'port', 'in use', false],
-    [open("FileNotFoundError(2, 'The system cannot find the file specified.', None, 2)"), 'COM3 is not there', 'port', 'not there', true],
+    [open("FileNotFoundError(2, 'The system cannot find the file specified.', None, 2)"), 'COM3 is not there', 'port', 'not there', 'port'],
     [open("OSError(22, 'The semaphore timeout period has expired.', None, 121)"), 'COM3 does not answer', 'port', 'does not answer', false],
     [open("PermissionError(13, 'A device attached to the system is not functioning.', None, 31)"), 'COM3 does not answer', 'port', 'does not answer', false],
     ["Cannot configure port, something went wrong. Original message: OSError(22, 'The parameter is incorrect.', None, 87)", 'COM3 does not answer', 'port', 'does not answer', false],
     ['Write timeout', 'COM3 does not answer', 'port', 'does not answer', false],
-    ["[WinError 3] The system cannot find the path specified: 'D:\\\\'", 'The data folder is not there', 'data', 'not there', true],
-    ["[Errno 2] No such file or directory: 'D:\\\\VirmenData\\\\hallway04_experiment-20261225-213015.txt'", 'The data folder is not there', 'data', 'not there', true],
-    ["[WinError 53] The network path was not found: '\\\\\\\\nas\\\\share\\\\'", 'The data folder is not there', 'data', 'not there', true],
-    ["[WinError 5] Access is denied: 'D:\\\\VirmenData'", 'No data can be written', 'data', 'cannot be written to', true],
-    ["[WinError 5] \u62d2\u7edd\u8bbf\u95ee\u3002: 'D:\\\\VirmenData'", 'No data can be written', 'data', 'cannot be written to', true],
+    ["[WinError 3] The system cannot find the path specified: 'D:\\\\'", 'The data folder is not there', 'data', 'not there', 'folder'],
+    ["[Errno 2] No such file or directory: 'D:\\\\three-maze-data\\\\hallway04_experiment-20261225-213015.txt'", 'The data folder is not there', 'data', 'not there', 'folder'],
+    ["[WinError 53] The network path was not found: '\\\\\\\\nas\\\\share\\\\'", 'The data folder is not there', 'data', 'not there', 'folder'],
+    ["[WinError 5] Access is denied: 'D:\\\\three-maze-data'", 'No data can be written', 'data', 'cannot be written to', 'folder'],
+    ["[WinError 5] \u62d2\u7edd\u8bbf\u95ee\u3002: 'D:\\\\three-maze-data'", 'No data can be written', 'data', 'cannot be written to', 'folder'],
     // A damaged disk, a server that cannot be reached, a locked drive, a folder that cannot have this name
-    ["[WinError 1117] The request could not be performed because of an I/O device error: 'D:\\\\VirmenData'", 'No data can be written', 'data', 'cannot be used', true],
-    ["[WinError 1231] Die Netzwerkadresse ist nicht erreichbar: '\\\\\\\\nas\\\\share\\\\'", 'No data can be written', 'data', 'cannot be used', true],
-    ["[WinError -2144272384] This drive is locked by BitLocker Drive Encryption: 'E:\\\\VirmenData'", 'No data can be written', 'data', 'cannot be used', true],
-    ["[Errno 22] Invalid argument: 'D:\\\\a|b\\\\hallway04_experiment-20261225-213015.txt'", 'No data can be written', 'data', 'cannot be used', true],
-    ['[Errno 28] No space left on device', 'The disk is full', 'data', 'the disk is full', false],
-    ["[WinError 112] Es steht nicht genug Speicherplatz auf dem Datentr\u00e4ger zur Verf\u00fcgung: 'D:\\\\VirmenData'", 'The disk is full', 'data', 'the disk is full', false],
+    ["[WinError 1117] The request could not be performed because of an I/O device error: 'D:\\\\three-maze-data'", 'No data can be written', 'data', 'cannot be used', 'folder'],
+    ["[WinError 1231] Die Netzwerkadresse ist nicht erreichbar: '\\\\\\\\nas\\\\share\\\\'", 'No data can be written', 'data', 'cannot be used', 'folder'],
+    ["[WinError -2144272384] This drive is locked by BitLocker Drive Encryption: 'E:\\\\three-maze-data'", 'No data can be written', 'data', 'cannot be used', 'folder'],
+    ["[Errno 22] Invalid argument: 'D:\\\\a|b\\\\hallway04_experiment-20261225-213015.txt'", 'No data can be written', 'data', 'cannot be used', 'folder'],
+    ['[Errno 28] No space left on device', 'The disk is full', 'data', 'the disk is full', 'folder'],
+    ["[WinError 112] Es steht nicht genug Speicherplatz auf dem Datentr\u00e4ger zur Verf\u00fcgung: 'D:\\\\three-maze-data'", 'The disk is full', 'data', 'the disk is full', 'folder'],
     ['Request timeout: experiment_register', 'It did not start in time', null, '', false],
     ['The backend did not answer: connection to ws://127.0.0.1:8765 refused', 'It did not start', null, '', false],
     ['The Python backend does not answer', 'It did not start', null, '', false],
@@ -72,6 +72,17 @@ describe('a start that failed', () => {
     expect(said(error)).toEqual(told)
   })
 
+  it('says where another port or folder is chosen: on the page, unless the file opens something with a line of its own', () => {
+    const missing = open("FileNotFoundError(2, 'x', None, 2)"), gone = "[WinError 3] The system cannot find the path specified: 'D:\\\\'"
+    const adviceOf = (error: string) => failureOf(error, 'COM3', PORTS).advice
+    expect([missing, gone].map(adviceOf)).toEqual([
+      'Is the Teensy\u2019s cable in? If it has another port now, choose it on the page of the experiment, beside Ball.', 'Is its disk there? For another folder, choose it on the page of the experiment, beside Data.'
+    ])
+    expect([`SerialException in x.py, line 30: ${missing}`, `FileNotFoundError in x.py, line 31: ${gone}`].map(adviceOf)).toEqual([
+      'Is the Teensy\u2019s cable in? If it has another port now, change it in the experiment\u2019s file.', 'Is its disk there? For another folder, change it in the experiment\u2019s file.'
+    ])
+  })
+
   it('has one piece of advice, and says what Windows has or who has the port', () => {
     const missing = failureOf(open("FileNotFoundError(2, 'x', None, 2)"), null, PORTS)
     expect([missing.title, missing.more]).toEqual(['COM3 is not there', 'Windows has COM4 (USB Serial Device) and COM1 (Communications Port)'])
@@ -81,7 +92,7 @@ describe('a start that failed', () => {
     expect(failureOf(`${open(BUSY)}. The running experiment has this port open`).more).toBe('by the session that runs')
     expect(failureOf(`${open(BUSY)}. A Serial Monitor window has this port open: close it there first`).more).toBe('by a window of the serial monitor')
     expect(failureOf('Write timeout').title).toBe('The port does not answer')
-    expect(failureOf("[WinError 5] Access is denied: 'D:\\\\VirmenData'").more).toBe('D:\\VirmenData')
+    expect(failureOf("[WinError 5] Access is denied: 'D:\\\\three-maze-data'").more).toBe('D:\\three-maze-data')
     expect(failureOf('Experiment file not found: hallway09_experiment.py').advice).toBe('hallway09_experiment.py is no longer in the folder of the experiments.')
     expect(failureOf('A rehearsal is still running: close its window first').advice).toMatch(/^A rehearsal is still open/)
     expect(failureOf('The window of a rehearsal is open already (x.py). Close it first.').advice).toMatch(/^A rehearsal is still open/)
@@ -153,7 +164,7 @@ describe('a valve that does not answer', () => {
     // Pulled out while the session runs
     ['Task was aborted during execution, or the device was removed from the system.\n\nStatus Code: -88709', 'The card does not answer: is it plugged in and switched on?'],
     ['Physical channel specified does not exist on this device.\nDevice: Dev1\nPhysical Channel Name: ao5\n\nStatus Code: -200170',
-      'The card has no such output: change DAQ_CHANNEL in the experiment\u2019s file.'],
+      'The card has no such output: choose another one on the page of the experiment, beside Water.'],
     ['Attempted writing analog data that is too large or too small.\nRequested Value: 6.0\n\nStatus Code: -200561', 'The card does not give so many volts: change WATER_VOLTAGE in the experiment\u2019s file.'],
     ["No module named 'nidaqmx'", 'The Python package nidaqmx is not installed on this PC.'],
     ['Could not find an installation of NI-DAQmx. Please ensure that NI-DAQmx is installed on this machine', 'NI-DAQmx is not installed on this PC.'],
@@ -193,13 +204,14 @@ it('the reasons why a step cannot be done have room below its button', () => {
 describe('a session of v1 that could not start', () => {
   it.each([
     ['No rig file is chosen. It says where the ball, the valve and the data are.', 'rig'], ['The rig file rig-a cannot be used. /safety/reward: missing.', 'rig'],
-    ["Arming failed: ball: could not open port 'COM5': FileNotFoundError(2, 'x', None, 2)", 'rig'], ["Arming failed: device 'ball' does not match the rig file: period_us is 4000, not 1000", 'rig'],
-    ['The data folder F:\\data cannot be written: The system cannot find the path specified. The rig file says where it is (dataRoot).', 'rig'],
+    ["Arming failed: ball: could not open port 'COM5': FileNotFoundError(2, 'x', None, 2)", 'port'], ["Arming failed: device 'ball' does not match the rig file: period_us is 4000, not 1000", 'rig'],
+    ["Arming failed: device 'valve': the output Dev1 ao0 cannot be used: Device identifier is invalid (this computer has Dev2).", 'output'],
+    ['The data folder F:\\data cannot be written: The system cannot find the path specified. Another one can be chosen on the page of the experiment, beside Data.', 'folder'],
     ['The experiment Mine cannot run. Its file is not there: D:\\mine.experiment.json.', 'design'], ['The stimulus window cannot show the experiment: Unknown texture.', 'design'],
     ['The frame clock did not pass its self-test: 47 frames per second on a display of 60 Hz.', 'clock'],
     ['The self-test of the frame clock has given no result within 15 s: the window hardly draws any frames.', 'clock'],
     // There to try again is all
-    ["Arming failed: device 'ball' did not answer hello within 5 s.", undefined], ['Arming failed: [Errno 28] No space left on device', undefined], ['The stimulus window was closed.', undefined], ['The rig runtime did not start (exit code 1): No module named threemaze.', undefined]
+    ["Arming failed: device 'ball' did not answer hello within 5 s.", undefined], ['Arming failed: [Errno 28] No space left on device', 'folder'], ['The stimulus window was closed.', undefined], ['The rig runtime did not start (exit code 1): No module named threemaze.', undefined]
   ])('says what else helps than to try again: %s', (error, help) => {
     expect(failureOf(error).help).toBe(help)
   })

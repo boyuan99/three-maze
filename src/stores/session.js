@@ -42,8 +42,9 @@
  *                    `steps` may correct later. A teleport is only for the trial that the page shows: this adds its
  *                    number, and the backend refuses it if the trial has ended meanwhile. The end of the session
  *                    also closes its stimulus window
- *   describe(file)   what a start of the experiment in this file of experiments/ would open and give: the port, and
- *                    those that the computer has, the reward, the settings, the folder of the data and more. Resolves
+ *   describe(file, rig?)   what a start of the experiment in this file of experiments/ would open and give: the port, and
+ *                    those that the computer has, the reward, the settings, the folder of the data and more. `rig`: what is
+ *                    chosen for this PC in the place of what the file says (src/control/rest/choice.ts). Resolves
  *                    to { description, words }, where words say why there is none. It opens nothing. Ask when another
  *                    experiment is chosen, when the window gets the focus and when a session is over, and compare
  *                    description.experiment: another one may have been chosen meanwhile

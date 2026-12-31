@@ -169,7 +169,9 @@ describe('one session at a time', () => {
     const mark = session.step('mark')
     await pass(200)
     expect([(await mark).outcome, runtime.commands.map(({ action }) => action), backend.steps()]).toEqual(['done', [{ mark: {} }], []])
-    expect((await session.walk(true)).outcome).toBe('refused')
+    const walks = session.walk(true)
+    await pass(0)
+    expect(await walks).toEqual({ outcome: 'refused', words: 'No rehearsal is running, and in a session only the animal rolls the ball' })
 
     backend.breakOff({ stop: true }) // which has nothing to do with this session
     expect([session.link.state, session.whyNot.freeze]).toEqual(['observing', ''])

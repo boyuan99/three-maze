@@ -4,12 +4,12 @@ import { computed } from 'vue'
 import { isTelling, kindFor, kindsOf, tableOf, waysOf } from '../../console/outcomes.ts'
 import type { Kind, Shape } from '../../console/outcomes.ts'
 import type { Trial } from '../../console/watch.ts'
-import { useControl } from '../control.ts'
+import { useShown } from './shown.ts'
 
 const NONE: readonly never[] = []
 
 export function useOutcomes() {
-  const { session, view } = useControl()
+  const { session, view } = useShown()
   // Neither changes before a trial ends
   const tally = computed(() => session.value?.tally ?? NONE), offers = computed(() => session.value?.status.offers)
   const kinds = computed((): readonly Kind[] => session.value?.status.isV1 ? kindsOf(tally.value, offers.value) : NONE)

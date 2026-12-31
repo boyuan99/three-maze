@@ -123,7 +123,7 @@ describe.skipIf(!existsSync(PYTHON))('the store of a session and the backend', (
     const { description, words } = await session.describe('hallway04_experiment.py')
     expect([words, description]).toMatchObject(['', {
       experiment: 'hallway04_experiment.py', maze: 'Hallway04', start: { x: 0, z: 0, heading: 0 }, port: 'COM3', output: 'Dev1/ao0',
-      reward: { ms: 70, variable: false }, actions: [], folder: { path: 'D:\\VirmenData' }, rehearsal: { available: true }, warnings: []
+      reward: { ms: 70, variable: false }, actions: [], folder: { path: 'D:\\three-maze-data' }, rehearsal: { available: true }, warnings: []
     }])
     const states: string[] = []
     const stimulus = openStimulus(port, 'hallway04_experiment.py')
@@ -192,9 +192,9 @@ describe.skipIf(!existsSync(PYTHON))('the store of a session and the backend', (
     expect(session.status).toMatchObject({ rewards: 1, manualRewards: 2, waterMs: 410, endedBy: 'operator' })
     expect(closed.mock.calls).toEqual([['hallway04_experiment.py']])
     expect(session.whyNot.reward).toBe('The session is over')
-    const files = readdirSync(path.join(folder, 'VirmenData'))
+    const files = readdirSync(path.join(folder, 'three-maze-data'))
     expect(files).toContain(path.win32.basename(session.status!.dataFile!))
-    const steps = readFileSync(path.join(folder, 'VirmenData', path.win32.basename(session.status!.operatorFile!)), 'utf8')
+    const steps = readFileSync(path.join(folder, 'three-maze-data', path.win32.basename(session.status!.operatorFile!)), 'utf8')
     expect(steps.split('\n').slice(0, -1).map(line => JSON.parse(line).action)).toEqual(
       ['freeze', 'teleport', 'reward', 'reward', 'set', 'set', 'display', 'display', 'note', 'mark', 'reward', 'endSession'])
     await (await stimulus).close()

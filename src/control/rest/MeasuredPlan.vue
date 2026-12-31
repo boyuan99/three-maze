@@ -5,8 +5,8 @@ import { computed } from 'vue'
 import { ARROW, measuredPlan } from '../../console/map.ts'
 import type { Laid, MapPlan } from '../../console/map.ts'
 import type { PositionRow } from '../../console/plan.ts'
-import { useControl } from '../control.ts'
 import MazeShapes from '../parts/MazeShapes.vue'
+import { useShown } from '../session/shown.ts'
 
 const props = defineProps<{
   name: string
@@ -18,7 +18,7 @@ const props = defineProps<{
   /** The places of numbers on it */
   marks?: (laid: Laid) => ReadonlyArray<{ number: number, place: readonly [number, number] }>
 }>()
-const { size } = useControl()
+const { size } = useShown()
 const measured = computed(() => {
   // The place of the picture: --picture in ../window.css
   const wide = Math.max(340, Math.min(0.39 * size.value.width, 0.78 * size.value.height - 180, 640))

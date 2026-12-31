@@ -2,10 +2,10 @@
 // too. While the session runs it is let go when the next trial ends.
 import { computed } from 'vue'
 import { trialNext } from '../../console/charts.ts'
-import { useControl } from '../control.ts'
+import { useShown } from './shown.ts'
 
 export function usePicking() {
-  const { view, session } = useControl()
+  const { view, session } = useShown()
   const trials = computed(() => session.value?.trials ?? []), last = computed(() => trials.value.at(-1)?.number ?? 0)
   const picked = computed(() => last.value > view.pickedAt ? null : view.picked), number = computed(() => view.pointed ?? picked.value)
   const pick = (one: number | null) => { Object.assign(view, { picked: one, pickedAt: last.value }) }

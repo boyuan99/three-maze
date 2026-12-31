@@ -2,6 +2,9 @@
 // A list across the window whose lines have columns: the experiments, the sessions. Its caption stays in sight, and so do groups at its foot; a list
 // that goes on below shows its thumb, and can say how many lines there still are. Each line has role="option". One stop for the Tab key: the arrow
 // keys go from line to line, and Enter does what a press does.
+//
+// No line moves under the hand: what stands above the list can become higher or lower with a press on a line, or as somebody types there. The lines
+// stay where they are in the window then, as far as the list can be scrolled, and nobody sees them go and come back.
 import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref } from 'vue'
 import Icon from '../../ui/parts/Icon.vue'
 
@@ -31,26 +34,72 @@ const below = computed(() => {
 })
 /** So much of the list lies under both now: a line that is brought into sight stops above it */
 const covered = computed(() => foot.value + (below.value ? room.value : 0))
+/** In so low a window that the list would vanish it scrolls (window.css) */
+let page: HTMLElement | null = null
+/** Where the list began in the window when somebody has looked last, how far it and the page were scrolled then, and how large the window was */
+let was = { y: 0, top: 0, pageTop: 0, size: '' }
+const stands = () => ({ y: box.value!.getBoundingClientRect().top, top: box.value!.scrollTop, pageTop: page?.scrollTop ?? 0, size: `${innerWidth} ${innerHeight}` })
 function look(): void {
-  const { scrollTop = 0, clientHeight = 0, scrollHeight = 0 } = box.value ?? {}
+  if (!box.value) return
+  const { scrollTop, clientHeight, scrollHeight } = box.value
   top.value = scrollTop
   height.value = clientHeight
   isLong.value = scrollHeight > clientHeight + 1
+  was = stands()
 }
+
+// ---- the lines stay where they are ----
+/** The line that a hand has just pressed: where somebody has seen it, as a whole or not, it stays */
+let pressed: Element | null = null
+function onPress({ target, type, detail }: MouseEvent): void {
+  // A click without a hand is that of a key (onKey)
+  pressed = detail || type === 'contextmenu' ? (target as Element).closest('[role="option"]') : null
+  look()
+  requestAnimationFrame(() => { pressed = null }) // what the press changes at once has changed by then
+}
+const chosenLine = () => box.value?.querySelector('[aria-selected="true"]') ?? null
+/** Before the next frame: what stands above the list may have become higher or lower, and by that the browser may have scrolled as well */
+function hold(): void {
+  const now = stands(), by = now.y + now.pageTop - was.y - was.pageTop
+  // A list that nobody has scrolled stays at its beginning, unless a line of it is pressed
+  if (by && now.size === was.size && (pressed || was.top)) {
+    const line = chosenLine(), wasSeen = !!line && line.getBoundingClientRect().bottom - now.y + now.top - was.top > CAPTION
+    // A page that is scrolled goes along, and the list with all that belongs to it stays. For the rest the lines go
+    if (pressed && page && was.pageTop) page.scrollTop = was.pageTop + by
+    box.value!.scrollTop = was.top + stands().y - was.y
+    // It would lie under what has become higher
+    if (wasSeen && line.getBoundingClientRect().top < stands().y + CAPTION) line.scrollIntoView({ block: 'nearest' })
+  }
+  was = stands()
+}
+/** Brings what was chosen elsewhere into sight, by as little as it takes; a list in which it is seen stays as it is */
+function reveal(): void {
+  const line = chosenLine()
+  if (line !== pressed) line?.scrollIntoView({ block: 'nearest' })
+}
+
 let observer: ResizeObserver | undefined
 onMounted(() => {
+  page = box.value!.closest<HTMLElement>('.page')
+  page?.addEventListener('scroll', look, { passive: true })
+  // Before the line hears of it. By the browser and not by Vue, which keeps an event that it has seen from a handler that has just come
+  for (const what of ['click', 'contextmenu'] as const) box.value!.addEventListener(what, onPress, true)
   look()
-  observer = new ResizeObserver(() => requestAnimationFrame(look)) // what it finds can change the list itself, and with that its size
+  observer = new ResizeObserver(() => {
+    hold()
+    requestAnimationFrame(look) // what it finds can change the list itself, and with that its size
+  })
   observer.observe(box.value!)
   void nextTick(reveal)
 })
-onUpdated(look)
-onBeforeUnmount(() => observer?.disconnect())
-
-/** Brings what is chosen into sight, by as little as it takes; a list in which it is seen stays as it is */
-function reveal(): void {
-  box.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
-}
+onUpdated(() => {
+  hold()
+  look()
+})
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  page?.removeEventListener('scroll', look)
+})
 
 function onKey(event: KeyboardEvent): void {
   const { key, target } = event, all = [...box.value!.querySelectorAll<HTMLElement>('[role="option"]')], at = all.indexOf(target as HTMLElement)
@@ -60,6 +109,7 @@ function onKey(event: KeyboardEvent): void {
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, PageDown: at + 8, PageUp: at - 8, Home: 0, End: all.length - 1 }[key]
     if (to === undefined) return
     const next = all[Math.max(0, Math.min(to, all.length - 1))]!
+    look()
     if (props.chooses && next !== target) next.click()
     next.focus({ preventScroll: true })
     next.scrollIntoView({ block: 'nearest' })

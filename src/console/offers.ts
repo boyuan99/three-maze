@@ -5,14 +5,15 @@
 //
 // The file says itself which values are meant for the operator, how they are called there, and how far they go (`setting`). All others are
 // told by their own names, and not offered.
-import type { Button, ExperimentFile, Setting, Variable } from '../experiment/types.ts'
+import type { CompiledSetting } from '../compiler/ir.ts'
+import type { Button, ExperimentFile, Variable } from '../experiment/types.ts'
 import { rewardIn } from './designStart.ts'
 import type { SessionStatus } from './sessionLink.js'
 
 export interface ExperimentValue {
   name: string
   /** The operator can set it. `values`: to one of these only; `initial`: what it starts as if nobody does */
-  setting?: Required<Setting> & { initial: number, values?: readonly number[] }
+  setting?: CompiledSetting & { initial: number, values?: readonly number[] }
   /** Each trial begins with its first value again */
   isPerTrial: boolean
 }
@@ -52,8 +53,8 @@ function valueOf([name, variable]: [string, Variable]): ExperimentValue {
   if ('countOf' in variable) return { name, isPerTrial: false }
   const { enum: all, initial, setting, resetEachTrial = false } = variable
   if (!setting) return { name, isPerTrial: resetEachTrial }
-  const { label, unit = '', min, max } = setting, values = all?.filter((one): one is number => typeof one === 'number' && one >= min && one <= max)
-  return { name, setting: { label, unit, min, max, initial: Number(initial), ...(values && { values }) }, isPerTrial: resetEachTrial }
+  const { label, unit = '', min, max, applies } = setting, values = all?.filter((one): one is number => typeof one === 'number' && one >= min && one <= max)
+  return { name, setting: { label, unit, min, max, ...(applies === 'nextTrial' && { applies }), initial: Number(initial), ...(values && { values }) }, isPerTrial: resetEachTrial }
 }
 
 const buttonOf = ([name, { label, do: actions }]: [string, Button]): ExperimentButton => ({ name, label, isOfTrial: actions.some(action => 'trial' in action || 'teleport' in action || 'switchWorld' in action) })

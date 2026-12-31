@@ -42,7 +42,7 @@ export const records = (): SessionRecord[] => [
 /** Of an experiment of v1, by the name of its file, with the animal that it ran with, or without one */
 export function recordV1(name: string, day: number[], time: number[], lasted: number, trials: number, animal: string | null, more: More = {}): SessionRecord {
   const one = record('hallway04', day, time, lasted, trials, more), sessionId = `ses-${stamp(one.startedAt).replace('-', 'T')}_rig-a`, experiment = `${name}.experiment.json`
-  return { ...one, sessionId, experiment, entry: `design:${experiment}`, maze: null, mazeHash: null, experimentHash: `hash of ${name}`, animal, settings: [], dataFile: `E:\\data\\${sessionId}` }
+  return { ...one, sessionId, experiment, entry: `design:${experiment}`, maze: null, mazeHash: null, experimentHash: `hash of ${name}`, animal, settings: [], dataFile: `E:\\data\\${more.isRehearsal ? 'rehearsals\\' : ''}${sessionId}` }
 }
 /** With those of the other experiments of a lab two years on: some never ran, some were never rehearsed */
 export const manyRecords = (): SessionRecord[] => [...records(), ...many().slice(7).flatMap(({ name }, i) => {

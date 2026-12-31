@@ -17,8 +17,9 @@
  *                    then the experiments of v1, which are files of the scene designer
  *   mazes            those that no entry uses, the shipped ones first
  *   experiments      the files, to choose one for a maze
- *   records          the past sessions and rehearsals, the newest first, at most 200, without the one that runs. That
- *                    of an entry has its id as `entry` and its file as `experiment`
+ *   records          the past sessions and rehearsals, the newest first, without the one that runs, and with what a
+ *                    person has said of them. That of an entry has its id as `entry` and its file as `experiment`. Those
+ *                    that are put away are among them: what ran last is what ran last
  *   warnings         sentences: what could not be read or kept, for the page to show as long as they are here
  *   lastChange       in words what undo() would take back; '' if there is nothing
  *
@@ -37,14 +38,15 @@
  *
  * What a person does. Everything is read again before, and the lists are new when it resolves. None of it throws:
  *
- *   start(id, { rehearsal, settings })   opens the window of an entry, for a session or a rehearsal: { isOpen, why }.
- *                    It refuses what the list did not show, such as another maze that the file names by now. `settings`,
- *                    { NAME: value }, hold from the first trial on; left out or empty, those of the experiment's file do.
- *                    For an experiment of v1 it resolves once the session runs, or with what has kept it from that; as a
- *                    rehearsal it opens in the scene designer, to be walked through, and no session comes of it. Its
- *                    settings are by the ids of their variables, and it has a `subject`, what was said of the animal, or null, `hash`, that of the
- *                    file as the page shows it, and `allowFailedClock`: see openScene in electron/preload.cjs. `isWanted` is asked before the
- *                    window opens: the answer would come only once the session runs, and somebody may have given it up
+ *   start(id, { rehearsal, settings, subject })   opens the window of an entry, for a session or a rehearsal:
+ *                    { isOpen, why }. It refuses what the list did not show, such as another maze that the file names by
+ *                    now. `settings`, { NAME: value }, hold from the first trial on; left out or empty, those of the
+ *                    experiment's file do. `subject` is what was said of the animal of a session, or null. For an
+ *                    experiment of v1 it resolves once the session or the rehearsal runs, or with what has kept it from
+ *                    that. Its settings are by the ids of their variables, and it has a `hash`, that of the file as the
+ *                    page shows it, and for a session `allowFailedClock`: see openScene in electron/preload.cjs. `isWanted`
+ *                    is asked before the window opens: the answer would come only once it runs, and somebody may have given
+ *                    it up
  *   importMaze()     asks for a file. importFiles(files) takes those of a drop, or of an <input> in a browser. Both
  *                    resolve to a list with an Imported for each file, which is empty if none was chosen. For a drop
  *                    the page calls preventDefault() on dragover and drop, or the window shows the file instead
@@ -58,8 +60,12 @@
  *   undo()           takes the last pair(), addDesigns() or remove() back: { isDone, why }
  *   mark(sessionId, mark)   adds to a record what the page has noticed, { tone: 'warned' | 'bad', text }, or null if it
  *                    has noticed nothing. It resolves when the record is on the disk
- *   look()           reads everything again, as it happens by itself when the window gets the focus and when the
- *                    scene designer has added a maze
+ *   say(sessionIds, { note, animal, isArchived })   adds to records what a person says of them; '' and false take it
+ *                    back. Resolves to '' when it is on the disk, else to why not
+ *   discard(sessionIds)   deletes rehearsals, with their files, which go to the recycle bin: a list of { sessionId,
+ *                    isGone, files, why }, where `files` is how many went there and `why` says what is still where it was
+ *   look()           reads everything again but the records, which nobody else changes, as it happens by itself when the
+ *                    window gets the focus and when the scene designer has added a maze
  *
  * Importing. A maze of v0.3 is one maze, and an experiment of the scene designer one for each of its worlds. A file
  * that cannot be taken says why, and where. A maze that is on the list already is not added again. Another one of the
@@ -78,8 +84,8 @@ import { createShelf, entriesOf, keyOf, PAIR } from '@/console/entries.ts'
 import type { Facts, Library, Maze, Shelf, Stored, StoredFile, StoredScene } from '@/console/entries.ts'
 import { floorOf, imagesThere, lacksImages, mazesOf, ownImages, problemsOf } from '@/console/mazes.ts'
 import type { MazesOfFile, MazeSource } from '@/console/mazes.ts'
-import { readRecords, recordOf } from '@/console/records.ts'
-import type { Mark, Origin, SessionRecord } from '@/console/records.ts'
+import { readAdded, readRecords, recordOf, withAdded } from '@/console/records.ts'
+import type { Added, Mark, Origin, SessionRecord } from '@/console/records.ts'
 import { fileOf, listed } from '@/console/words.ts'
 import type { SessionStatus } from '@/console/sessionLink.js'
 import type { Subject } from '@/electron.d.ts'
@@ -100,12 +106,16 @@ export interface Imported {
   notes: string[]
 }
 export interface Done { isDone: boolean, why: string }
+/** What has become of a rehearsal that was to be deleted */
+export interface Discarded { sessionId: string, isGone: boolean, files: number, why: string }
 
 /** What it uses of window.electron (electron/preload.cjs). In a browser there is nothing of it */
 interface Electron {
   getLibrary(): Promise<Library>
   getSessionRecords(): Promise<unknown>
-  keepSessionRecord(record: SessionRecord): Promise<boolean>
+  keepSessionRecord(record: SessionRecord): Promise<boolean | null>
+  addToSessionRecords(ids: string[], what: Added): Promise<boolean>
+  discardRehearsals(ids: string[]): Promise<Discarded[] | null>
   getStoreProblems(): Promise<string[] | null>
   openScene(id: string, scene: object): Promise<{ isOpen: boolean, why: string }>
   shownScene(): Promise<{ id: string, experimentFile: string, design?: { hash: string } | null } | null>
@@ -161,13 +171,14 @@ export const useLibraryStore = defineStore('library', () => {
   const isLoaded = ref(false)
   const shelf = shallowRef<Shelf>({ experiments: [], mazes: [], pairs: [], designs: [], scenesOf: new Map(), copyOf: new Map() })
   const facts = shallowRef<ReadonlyMap<string, Facts>>(new Map())
-  const kept = shallowRef<SessionRecord[]>([]) // with the one of the session that runs
+  const kept = shallowRef<SessionRecord[]>([]) // as the program writes them, with the one of the session that runs
+  const added = shallowRef<ReadonlyMap<string, Added>>(new Map()) // by a person, to those of these sessions
   const troubles = shallowRef<Partial<Record<Part, string>>>({})
   const damages = shallowRef<string[]>([])
   const lastChange = ref('')
 
   const running = computed(() => ['starting', 'running'].includes(session.state) ? session.status!.sessionId : '')
-  const records = computed(() => kept.value.filter(({ sessionId }) => sessionId !== running.value))
+  const records = computed(() => kept.value.filter(({ sessionId }) => sessionId !== running.value).map(one => withAdded(one, added.value.get(one.sessionId))))
   const list = computed(() => entriesOf(shelf.value, facts.value, records.value))
   const entries = computed(() => list.value.entries)
   const mazes = computed(() => list.value.mazes)
@@ -204,9 +215,21 @@ export const useLibraryStore = defineStore('library', () => {
     }
   }
 
+  /** This window alone changes the records: once it has read them it knows them, however many there are */
+  let knowsRecords = false
+  async function readRecordsOnce(): Promise<void> {
+    if (knowsRecords) return
+    const past = await ask<unknown>('records', () => electron().getSessionRecords?.(), null)
+    if (troubles.value.records) return
+    knowsRecords = true
+    // One that was made while the answer was on its way is not in it
+    if (past) kept.value = newestFirst([...made.values(), ...readRecords(past).filter(({ sessionId }) => !made.has(sessionId))])
+    if (past) added.value = readAdded(past)
+  }
+
   async function readAll(): Promise<void> {
     await Promise.all([...unkept].map(sessionId => keep(made.get(sessionId)!)))
-    const [library, [scenes, files], past, broken] = await Promise.all([
+    const [library, [scenes, files], broken] = await Promise.all([
       ask('library', () => electron().getLibrary?.(), stored.library),
       ask('imported', async () => {
         const [scenes, files] = await Promise.all([
@@ -214,11 +237,9 @@ export const useLibraryStore = defineStore('library', () => {
         ])
         return [byId<StoredScene>(scenes), byId<StoredFile>(files)] as const
       }, [stored.scenes, stored.files] as const),
-      ask<unknown>('records', () => electron().getSessionRecords?.(), kept.value),
-      Promise.resolve(electron().getStoreProblems?.()).catch(() => null)
+      Promise.resolve(electron().getStoreProblems?.()).catch(() => null),
+      readRecordsOnce()
     ])
-    // One that was made while the answer was on its way is not in it
-    kept.value = newestFirst([...made.values(), ...readRecords(past).filter(({ sessionId }) => !made.has(sessionId))])
     damages.value = broken ?? damages.value
     try {
       const sorted = await sort(library, scenes, files)
@@ -552,10 +573,11 @@ export const useLibraryStore = defineStore('library', () => {
     if (entry.problem) return refused(entry.problem)
     const { file, maze, design } = entry
     if (design) {
-      if (rehearsal) return openWindow(id, { design: design.path, rehearsal })
       if (!isWanted()) return refused('The start was given up.')
       const origin = { entry: id, maze: null, experimentHash: design.hash, mazeHash: null }
-      return begin({ origin, file, isRehearsal: false }, id, { design: design.path, hash: hashOnPage, subject, allowFailedClock, ...settings && { settings } })
+      return begin({ origin, file, isRehearsal: rehearsal }, id, {
+        design: design.path, hash: hashOnPage, ...rehearsal ? { rehearsal } : { subject, allowFailedClock }, ...settings && { settings }
+      })
     }
     if (!maze?.config) return refused(entry.problem)
     const { config } = maze
@@ -567,7 +589,7 @@ export const useLibraryStore = defineStore('library', () => {
     const { hash } = experiments.value.find(one => one.file === file)!
     const origin = { entry: id, maze: maze.name, experimentHash: hash, mazeHash: maze.hash }
     const basePath = ownImages(config) ? null : config._basePath || null // the images are in the config, too
-    return begin({ origin, file, isRehearsal: rehearsal }, id, { config, basePath, experimentFile: file, rehearsal, settings })
+    return begin({ origin, file, isRehearsal: rehearsal }, id, { config, basePath, experimentFile: file, rehearsal, settings, ...subject && { subject } })
   }
 
   interface Scene { settings?: Record<string, number>, [more: string]: unknown }
@@ -603,12 +625,19 @@ export const useLibraryStore = defineStore('library', () => {
     unkept.add(sessionId)
     kept.value = newestFirst([record, ...kept.value.filter(one => one.sessionId !== sessionId)])
     try {
-      if (!await electron().keepSessionRecord!(record)) return tell('record', '')
+      const isKept = await electron().keepSessionRecord!(record)
+      if (isKept === null) return forget([sessionId]) // the backend goes on to tell of one that was deleted
+      if (!isKept) return tell('record', '')
       tell('record')
       if (made.get(sessionId) === record) unkept.delete(sessionId)
     } catch (error) {
       tell('record', error)
     }
+  }
+
+  function forget(ids: readonly string[]): void {
+    for (const id of ids) for (const its of [made, unkept, marks]) its.delete(id)
+    kept.value = kept.value.filter(({ sessionId }) => !ids.includes(sessionId))
   }
 
   /** The session that this window sees: what start() has opened for it, whether this window knew it before its first
@@ -662,6 +691,42 @@ export const useLibraryStore = defineStore('library', () => {
     })
   }
 
+  // ---- what a person does with the records ----
+
+  /** The main process knows nothing of one that the disk has not taken yet: it is not there to be added to, nor does anybody know where its files lie */
+  async function keepNow(ids: readonly string[]): Promise<void> {
+    for (const id of ids) if (unkept.has(id)) await keep(made.get(id)!)
+  }
+
+  function say(ids: readonly string[], what: Added): Promise<string> {
+    return inRow(async () => {
+      await keepNow(ids)
+      const why = await electron().addToSessionRecords!([...ids], what).then(isKept => isKept ? '' : 'the disk did not take it', wordsOf)
+      if (why) {
+        // Of several some may be on the disk all the same: what is there now counts
+        knowsRecords = false
+        await readRecordsOnce()
+        return why
+      }
+      added.value = new Map([...added.value, ...ids.map((id): [string, Added] => [id, { ...added.value.get(id), ...what }])])
+      return ''
+    })
+  }
+
+  /** The files of many take a while, in which the record of a session that runs does not wait */
+  async function discard(ids: readonly string[]): Promise<Discarded[]> {
+    await inRow(() => keepNow(ids))
+    const known = ids.filter(id => !unkept.has(id)), stays = (why: string) => (sessionId: string): Discarded => ({ sessionId, isGone: false, files: 0, why })
+    const others = ids.filter(id => unkept.has(id)).map(stays('Its record is not on the disk yet'))
+    try {
+      const answers = await electron().discardRehearsals!(known) ?? []
+      forget(answers.flatMap(({ sessionId, isGone }) => isGone ? [sessionId] : []))
+      return [...answers, ...others]
+    } catch (error) {
+      return [...known.map(stays(wordsOf(error))), ...others]
+    }
+  }
+
   // ---- as long as the window is there ----
 
   let isOpen = false, stopHearing = () => {}
@@ -687,6 +752,6 @@ export const useLibraryStore = defineStore('library', () => {
 
   return {
     isLoaded, entries, mazes, experiments, records, warnings, lastChange,
-    open, close, look, start, importMaze, importFiles, pair, addDesigns, remove, undo, mark
+    open, close, look, start, importMaze, importFiles, pair, addDesigns, remove, undo, mark, say, discard
   }
 })
