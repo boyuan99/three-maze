@@ -644,7 +644,7 @@ def test_a_pc_without_the_drive_of_the_data(rehearse, touched, monkeypatch):
 
     def no_drive(rig, name, *args, **kwargs):
         make(rig, name, *args, **kwargs)
-        if name.startswith("D:"):
+        if name.startswith("D:\\three-maze-data"):   # the checkout may lie on a D: of its own
             raise FileNotFoundError(3, "The system cannot find the path specified", "D:\\")
 
     monkeypatch.setattr(hallway_sessions.Rig, "makedirs", no_drive)

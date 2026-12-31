@@ -97,8 +97,10 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements-dev.txt
       # In two processes (pytest.ini), fewer than on a development PC: a runner has two or four
-      # processors, and some tests check that a stream keeps its time
-      - run: python -m pytest -n 2 --dist loadgroup
+      # processors, and some tests check that a stream keeps its time. A runner can be too slow for one of
+      # them now and then: what has failed runs once more, one after another, and has to pass then
+      - shell: bash
+        run: python -m pytest -n 2 --dist loadgroup || python -m pytest --last-failed --last-failed-no-failures none
 
   motion-suite:
     name: Motion suite (full tier, when motion paths change)

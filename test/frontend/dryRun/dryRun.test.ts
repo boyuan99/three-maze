@@ -2,7 +2,8 @@
 // ready-made design, of a file that cannot run and of a task that does not come to an end; what can be expected of
 // a run, and how it says whether that holds; and its exit codes.
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises' // cpSync of some versions of Node 22 cannot write into a folder with a Chinese name
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import RAPIER from '@dimforge/rapier3d-compat'
@@ -70,7 +71,7 @@ describe('npm run dry-run', () => {
   })
 
   it('takes a file from any folder, with its images', async () => {
-    cpSync(path.join(REPO_ROOT, 'public', 'experiments', 'linear-track'), path.join(folder, '我的 track'), { recursive: true })
+    await cp(path.join(REPO_ROOT, 'public', 'experiments', 'linear-track'), path.join(folder, '我的 track'), { recursive: true })
     const file = path.join('我的 track', 'linear-track.experiment.json')
     const { status, stdout } = npmRun('dry-run', file, '--trials', '2')
     expect([status, ...stdout.split('\n').slice(0, 3)])
@@ -131,7 +132,7 @@ describe('a file that cannot run', () => {
     expect(lines[1]).toBe('    This is a maze of v0.3, not an experiment file; it has to be migrated first.')
     const [, script, at, ...options] = /npm(?:\.cmd)? run ([\w:]+) -- "(.*)" (--units) (cm)$/.exec(lines[2]!)!
     expect(npmRun(script!, at!, ...options).status).toBe(0)
-    cpSync(path.join(REPO_ROOT, 'public', 'mazes', 'Hallway_fog', 'assets'), path.join(folder, 'assets'), { recursive: true })
+    await cp(path.join(REPO_ROOT, 'public', 'mazes', 'Hallway_fog', 'assets'), path.join(folder, 'assets'), { recursive: true })
     const made = await run('fog.experiment.json')
     expect([made.code, made.lines.at(-1)]).toEqual([1,
       'It has no task, so there is nothing to run. The Task workspace of the scene designer has some to begin with.'])

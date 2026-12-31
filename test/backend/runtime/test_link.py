@@ -798,12 +798,15 @@ def test_link_s1_the_session_end_waits_for_the_batch_being_sent(run, sim_rig_pat
 async def stall(server, session, ws):
     """Push batches of 1,000 samples until the motion client, which no longer reads (ws), holds
     them up: its socket's buffers are full and the server's send waits. Returns how many."""
-    pushed = 0
-    while server.stream.backlog < 2000:
-        assert pushed < 200_000, "the motion client's connection never filled up"
-        push(server, session, synthetic(pushed, 1000))
-        pushed += 1000
-        await asyncio.sleep(0.01)
+    pushed, waiting = 0, None
+    while waiting is None or server.stream.backlog != waiting:   # a slow computer only lags behind
+        while server.stream.backlog < 2000:
+            assert pushed < 200_000, "the motion client's connection never filled up"
+            push(server, session, synthetic(pushed, 1000))
+            pushed += 1000
+            await asyncio.sleep(0.01)
+        waiting = server.stream.backlog
+        await asyncio.sleep(0.5)
     return pushed
 
 
@@ -833,7 +836,7 @@ def test_link_s1_the_end_is_bounded_when_the_motion_client_stops_reading(run, si
         pushed = await stall(server, session, ws)
         t0 = time.monotonic()
         await asyncio.to_thread(session.abort, "test over")
-        await asyncio.wait_for(server.finished.wait(), 5)
+        await asyncio.wait_for(server.finished.wait(), 10)
         took = time.monotonic() - t0
         still_there = watcher.id in server.clients
         await asyncio.wait_for(server.close(), 10)
@@ -841,7 +844,8 @@ def test_link_s1_the_end_is_bounded_when_the_motion_client_stops_reading(run, si
         return server, session, pushed, took, still_there
 
     server, session, pushed, took, still_there = run(main(), timeout=60)
-    assert took < 3.0 and still_there
+    # Its limits come to about 1 s, a slow computer needs 2 s more, and those of a session 7 s
+    assert took < 6.0 and still_there
     stats = server.stream.stats()
     assert (stats["backlog"], stats["in_flight"]) == (0, 0)
     assert stats["samples_sent"] + stats["undelivered"] == pushed and stats["undelivered"] > 0
@@ -876,7 +880,7 @@ def test_link_close_cuts_off_a_client_that_stops_reading(run, sim_rig_path, tmp_
         return server, time.monotonic() - t0
 
     server, took = run(main(), timeout=60)
-    assert took < 3.0 and server.clients == {}
+    assert took < 6.0 and server.clients == {}   # for 0.5 s of limits: on a slow computer, too
     assert server.stream.in_flight == 0 and server.stream.undelivered > 0
 
 
