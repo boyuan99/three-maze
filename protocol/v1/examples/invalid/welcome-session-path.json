@@ -11,6 +11,6 @@
     "heartbeat_ms": 20,
     "watchdog_ms": 100,
     "epoch": 0,
-    "session": "D:/VirmenData/m12"
+    "session": "D:/three-maze-data/m12"
   }
 }

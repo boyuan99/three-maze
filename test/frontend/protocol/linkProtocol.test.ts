@@ -196,8 +196,8 @@ describe('tolerant receivers', () => {
 })
 
 describe('the actions of a command', () => {
-  /** Those that no experiment file has: the rig runtime's own, and the press of a button (SPEC.md section 13) */
-  const OWN = ['note', 'mark', 'prime', 'press']
+  /** Those that no experiment file has: the rig runtime's own, two of which are for a rehearsal, and the press of a button (SPEC.md section 13) */
+  const OWN = ['note', 'mark', 'prime', 'press', 'drive', 'walker']
   const examples = valid.filter((name) => name.startsWith('command--'))
     .map((name) => JSON.parse(read(name)).data.action)
   const fromFile = examples.filter((action) => !OWN.includes(Object.keys(action)[0]!))

@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 1,
+  "id": "c1",
+  "data": { "action": { "drive": { "forward": 1.5, "left": 0, "turn": 0 } } }
+}

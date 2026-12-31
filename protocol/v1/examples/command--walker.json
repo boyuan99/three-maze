@@ -1,0 +1,6 @@
+{
+  "type": "command",
+  "t": 90431044,
+  "id": "c13",
+  "data": { "action": { "walker": { "on": true } } }
+}

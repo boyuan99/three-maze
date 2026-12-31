@@ -32,7 +32,7 @@
     },
     "action": {
       "title": "OperatorAction",
-      "description": "One action: an object with exactly one key, its name. note, mark and prime are the rig runtime's own, and press is for the buttons that an experiment offers; the others are the actions of an experiment file, format 1.1, written as there (schema/experiment-v1.schema.json).",
+      "description": "One action: an object with exactly one key, its name. note, mark and prime are the rig runtime's own, and so are drive and walker, which only a rehearsal takes (SPEC.md, Rehearsal); press is for the buttons that an experiment offers; the others are the actions of an experiment file, format 1.1, written as there (schema/experiment-v1.schema.json).",
       "type": "object",
       "minProperties": 1,
       "maxProperties": 1,
@@ -79,6 +79,24 @@
           "properties": { "durationMs": { "type": "number", "exclusiveMinimum": 0 } },
           "additionalProperties": false
         },
+        "drive": {
+          "description": "In a rehearsal: rolls the ball for the next 0.5 s, in parts of full speed. All of them 0: it stops.",
+          "type": "object",
+          "required": ["forward", "left", "turn"],
+          "properties": {
+            "forward": { "$ref": "common.schema.json#/$defs/part" },
+            "left": { "$ref": "common.schema.json#/$defs/part" },
+            "turn": { "$ref": "common.schema.json#/$defs/part" }
+          },
+          "additionalProperties": false
+        },
+        "walker": {
+          "description": "In a rehearsal: lets the walker roll the ball, or stops it.",
+          "type": "object",
+          "required": ["on"],
+          "properties": { "on": { "type": "boolean" } },
+          "additionalProperties": false
+        },
         "press": {
           "description": "Presses the button of this name, which the experiment offers (its task.buttons): the task does what the file says for it.",
           "$ref": "common.schema.json#/$defs/id"
@@ -116,7 +134,7 @@
           ]
         },
         "timer": {
-          "description": "Starts a timer of the task for a number of seconds, or stops one.",
+          "description": "Starts a timer of the task for a number of seconds or milliseconds, or stops one.",
           "anyOf": [
             {
               "type": "object",
@@ -124,6 +142,17 @@
               "properties": {
                 "start": { "$ref": "common.schema.json#/$defs/id" },
                 "duration": {
+                  "anyOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/$defs/source" }]
+                }
+              },
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "required": ["start", "durationMs"],
+              "properties": {
+                "start": { "$ref": "common.schema.json#/$defs/id" },
+                "durationMs": {
                   "anyOf": [{ "type": "number", "minimum": 0 }, { "$ref": "#/$defs/source" }]
                 }
               },

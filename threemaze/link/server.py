@@ -52,6 +52,11 @@ With the rule ids of SPEC.md:
   comes, and after answer_s the monitor is told that there was none. Nor does anything wait for the
   valve, which is asked in the same way (Session.reward, on_output). Every request is recorded with
   what became of it (Session.operator_request);
+- a rehearsal (threemaze/runtime/rehearsal.py), in which somebody rolls the ball: an operator with the
+  command `drive`, a person at the window of the stimulus and the walker, both in the heartbeats of the
+  motion client. Each says ten times a second or more how it is to roll, and only the last word counts, so
+  none of that is recorded, but what comes of it, the samples. In a session these commands are refused, and
+  such a heartbeat is one like any other;
 - errors (Q2): a frame that is not JSON gets bad_json, a message that does not validate gets
   bad_message with the path of its first problem, a type the client's role may not send gets
   not_permitted, and one that this server itself fails on gets internal; a message type, event kind
@@ -162,7 +167,9 @@ _ALLOWED = {"motion": {"heartbeat", "pose.batch", "event", "render.report", "ack
 # The actions of an operator that are not the motion client's (O2), and what the session's other
 # states than running have to say to any (O3)
 _WATER = ("reward", "prime")
-_OWN_ACTIONS = ("note", "mark", "endSession", *_WATER)
+_OF_A_REHEARSAL = ("drive", "walker")
+_OWN_ACTIONS = ("note", "mark", "endSession", *_WATER, *_OF_A_REHEARSAL)
+_PARTS = ("forward", "left", "turn")
 _CAME_OF_WATER = ("valve", "water", "water_limits", "rewards_acknowledged")   # of the telemetry (O8)
 _DONE_LATE = ("note", "mark", "endSession")   # O7
 _NOT_RUNNING = {"idle": "No session is running.",
@@ -723,6 +730,11 @@ class LinkServer:
             task = getattr(session, "task", None)
             if task is not None:
                 data["experiment"] = experiment_id(task.ref)
+            if session.is_rehearsal:
+                data["rehearsal"] = True
+                driver = session.ball and session.ball.driver
+                if driver and state == "running":
+                    data["driver"] = driver
             if reason and state in ("stopping", "aborted"):
                 data["reason"] = text(reason)
             if state not in ("configured",):
@@ -1347,6 +1359,22 @@ class LinkServer:
         client.heartbeats += 1
         client.last_seq = data.get("last_seq", client.last_seq)
         client.epoch = data.get("epoch", client.epoch)
+        if "drive" in data and client is self.motion:
+            self._drive(data["drive"], data["drive"]["by"])
+
+    def _drive(self, how: Mapping[str, float], by: str) -> None:
+        """Somebody rolls the ball of a rehearsal. Everybody hears at once who does it now, the walker too,
+        which gives way to a person."""
+        ball = self.session.ball if self.session is not None else None
+        if ball is None or self.state != "running":
+            return
+        driver, parts = ball.driver, tuple(how[part] for part in _PARTS)
+        if by == "walker":
+            ball.steer(parts)
+        else:
+            ball.drive(parts, how.get("look"))
+        if ball.driver != driver:
+            self._broadcast_state()
 
     def _check_world(self, world: str, what: str) -> None:
         """P3: only a world_switch brings the agent to another world."""
@@ -1371,6 +1399,7 @@ class LinkServer:
         self.last_pose = {name: last[name] for name in ("seq", "x", "feet_y", "z", "yaw")}
         self._last_stamp = {name: last[name] for name in ("seq", "epoch", "t_dev_us")}
         self.telemetry.on_poses(self._pose_world, poses, t_ns)
+        self._tell_falls(t_ns)
         if self.telemetry.falls_on():
             self._alarm(f"the agent has been falling for {FALLS_ON_US / 1e6:g} s: it has run off an open"
                         f" edge of the world {self._pose_world}, and there is no floor below it",
@@ -1379,6 +1408,10 @@ class LinkServer:
         wanted = self._pose_wanted
         if wanted is not None and any(pose["seq"] == wanted[0] for pose in poses):
             wanted[1].set()
+
+    def _tell_falls(self, t_ns: int) -> None:
+        for fall in self.telemetry.take_falls():
+            self.feed.event(fall, t_ns, self.telemetry.task.get("trial"))
 
     def _on_event(self, client: _Client, message: dict[str, Any], t_ns: int) -> None:
         data = message["data"]
@@ -1399,7 +1432,10 @@ class LinkServer:
                      data["kind"], data["epoch"], self.epoch)
             return
         self.telemetry.on_event(data, t_ns)
-        self.feed.event(data, t_ns, self.telemetry.task.get("trial"))
+        if data["kind"] == "fall":
+            self._tell_falls(t_ns)
+        else:
+            self.feed.event(data, t_ns, self.telemetry.task.get("trial"))
         if data["kind"] == "trial_start" and self._late_us(data["t_dev_us"], t_ns):
             self._void_trial(data["trial"], WORKER_SILENT, self._silence[1])   # nobody saw it begin
         if data["kind"] == "reward":
@@ -1526,6 +1562,9 @@ class LinkServer:
         is_taken = self._reply_id(client, message) is None
         why_not = (f"A request with the id {rid} still waits for its answer." if is_taken
                    else self._hindrance(client, action, data))
+        if action == "drive" and why_not is None:   # 20 a second: they are in no log and no record
+            self._drive(data["action"][action], "keys")
+            return self._message("ack", {}, re_id=rid)
         sent_as = None
         if why_not is None and action not in _OWN_ACTIONS:
             sent_as = f"op-{next(self._command_ids)}"
@@ -1539,7 +1578,7 @@ class LinkServer:
         if why_not is None and action in _WATER:
             return self._pour(client, action, data["action"][action], row, t_ns)
         if why_not is None:
-            why_not = self._do(client, action)
+            why_not = self._do(client, action, data["action"][action])
         if why_not is None:
             return self._conclude(row, t_ns, "done", seq=self._last_pose_seq)
         return self._conclude(row, t_ns, "refused", why_not)
@@ -1559,6 +1598,8 @@ class LinkServer:
         if client.waited_us > LATE_S * 1e6 and action not in _DONE_LATE:
             return (f"This was sent {client.waited_us / 1e6:.1f} s ago. After {LATE_S:g} s a step is"
                     " not done any more.")
+        if action in _OF_A_REHEARSAL and self.session.ball is None:
+            return "No rehearsal is running, and in a session only the animal rolls the ball."
         if action in _OWN_ACTIONS:
             return ("Only what the motion worker does can wait for a sample or be meant for one trial."
                     if data.keys() & {"apply_seq", "trial"} else None)
@@ -1605,13 +1646,16 @@ class LinkServer:
                                     else "no_answer", reason)
         self._tell_later(request.client, answer)
 
-    def _do(self, client: _Client, action: str) -> str | None:
+    def _do(self, client: _Client, action: str, value: Any) -> str | None:
         """Another of the runtime's own actions; returns why not, if it is refused. A note and a
         mark are done with the row that every request has."""
         if action == "endSession":
             self._ending = self._tell(
                 "on_link_end", f"an operator ended the session ({client.id})") > 0
             return None if self._ending else "Nothing here can end the session."
+        if action == "walker":
+            self.session.ball.walk(value["on"])
+            self._broadcast_state()
         return None
 
     def _hand_on(self, client: _Client, sent_as: str, data: dict[str, Any], row: dict[str, Any],

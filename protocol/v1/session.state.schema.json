@@ -38,6 +38,14 @@
           "$ref": "common.schema.json#/$defs/motion_device"
         },
         "telemetry": { "$ref": "#/$defs/telemetry" },
+        "rehearsal": {
+          "description": "It is a rehearsal: every device of the rig is simulated, somebody rolls the ball in the place of an animal, and no water comes (SPEC.md, Rehearsal). Absent in a session.",
+          "const": true
+        },
+        "driver": {
+          "description": "In a rehearsal: who rolls the ball now. keys: a person. walker: the walker of the motion client. Absent if nobody does.",
+          "enum": ["keys", "walker"]
+        },
         "states": {
           "description": "To a monitor: every state that the session has entered, the oldest first.",
           "type": "array",
@@ -138,7 +146,7 @@
           "$ref": "common.schema.json#/$defs/count"
         },
         "falls": {
-          "description": "How often the agent has fallen off a floor.",
+          "description": "How often the agent has fallen off a floor: it has none under it, and has sunk by 0.3 cm or more. One whose middle is less than half a cm beyond an edge rests on it.",
           "$ref": "common.schema.json#/$defs/count"
         },
         "distance_cm": {
@@ -232,6 +240,10 @@
         },
         "variables": {
           "description": "The task's variables with their values now, as far as it has told them: all of them from the first trial on.",
+          "$ref": "event.schema.json#/$defs/task_values"
+        },
+        "waits": {
+          "description": "What an operator has set settings to that count from the next trial on; absent if nothing waits.",
           "$ref": "event.schema.json#/$defs/task_values"
         },
         "reward": {

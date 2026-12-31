@@ -18,7 +18,7 @@
       "required": ["kind", "seq", "epoch", "t_dev_us", "world"],
       "properties": {
         "kind": {
-          "description": "Of the motion core: zone: the agent's centre crossed a zone boundary. fall: no floor under the agent. land: back on a floor. teleport_applied: a teleport or reset took effect. seq_gap: samples were lost before this one. guard: the overlap guard of ADR-0001 R6 recovered or undid a move. Of the task (plan item TS-14): task_state: it entered a state. task_event: an event it could react to. timer: a timer was started or cancelled. variables, display, freeze, reward: an action of these. world_switch: it sends the agent to another world. trial_start, trial_end: a trial. trial_ignored: a trial action that changed nothing. task_fault: a mistake in the experiment stopped it. task_end: its last event. Of the runtime: output: what came of a reward or a flush, once the valve has closed. trial_void: a trial does not count, however it ends.",
+          "description": "Of the motion core: zone: the agent's centre crossed a zone boundary. fall: no floor under the agent. land: back on a floor. teleport_applied: a teleport or reset took effect. seq_gap: samples were lost before this one. guard: the overlap guard of ADR-0001 R6 recovered or undid a move. Of the task (plan item TS-14): task_state: it entered a state. task_event: an event it could react to. timer: a timer was started or cancelled. variables, display, freeze, reward: an action of these. world_switch: it sends the agent to another world. trial_start, trial_end: a trial. trial_ignored: a trial action that changed nothing. task_fault: a mistake in the experiment stopped it. task_end: its last event. Of a rehearsal: walker: the walker cannot get on. Of the runtime: output: what came of a reward or a flush, once the valve has closed. trial_void: a trial does not count, however it ends.",
           "enum": [
             "zone",
             "fall",
@@ -39,6 +39,7 @@
             "trial_ignored",
             "task_fault",
             "task_end",
+            "walker",
             "output",
             "trial_void"
           ]
@@ -194,6 +195,10 @@
               "values": {
                 "description": "The variables that were set, with their values now.",
                 "$ref": "#/$defs/task_values"
+              },
+              "waits": {
+                "description": "They have these values with the start of the next trial, whose event says so, and not yet: an operator has set settings that apply from there on.",
+                "const": true
               }
             }
           }
@@ -394,6 +399,26 @@
           }
         },
         {
+          "if": { "properties": { "kind": { "const": "walker" } }, "required": ["kind"] },
+          "then": {
+            "required": ["trouble", "gave_up"],
+            "properties": {
+              "trouble": {
+                "description": "stuck: it walked, and came no nearer. no_way: no way leads there. nothing_to_do: the task waits for nothing that an animal could do. fell: it has run off the floor. silent: the program that has the walker does not answer any more.",
+                "enum": ["stuck", "no_way", "nothing_to_do", "fell", "silent"]
+              },
+              "zone": {
+                "description": "The zone it was going to, if it was one.",
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "gave_up": {
+                "description": "true: nothing it can do leads on, and it stands. false: it tries something else.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
           "if": { "properties": { "kind": { "const": "trial_void" } }, "required": ["kind"] },
           "then": {
             "required": ["trial", "reason"],
@@ -434,6 +459,7 @@
                   "trial_ignored",
                   "task_fault",
                   "task_end",
+                  "walker",
                   "trial_void"
                 ]
               }

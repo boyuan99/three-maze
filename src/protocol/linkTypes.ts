@@ -55,6 +55,13 @@ export type Pointer = string
  */
 export type Text = string
 
+/**
+ * How fast the ball of a rehearsal is to roll in one direction, as a part of its full speed: 50
+ * cm/s forward and to the left, 120 degrees a second in a turn to the left; below 0 backwards, to
+ * the right.
+ */
+export type PartOfFullSpeed = number
+
 /** An sRGB colour as the experiment file writes it (ADR-0005 F3), for example #1a2b3c. */
 export type Color = string
 
@@ -328,6 +335,27 @@ export interface WelcomeMessage {
   data: WelcomeData
 }
 
+/**
+ * From the motion client of a rehearsal: how the ball is to roll for the next 0.5 s, unless the
+ * next heartbeat says otherwise, in parts of full speed (SPEC.md, Rehearsal).
+ */
+export interface HeartbeatDrive {
+  /**
+   * walker: the walker, which counts only while the session.state says that it is the driver. keys:
+   * a person at the window of the stimulus.
+   */
+  by: 'walker' | 'keys'
+  forward: PartOfFullSpeed
+  left: PartOfFullSpeed
+  turn: PartOfFullSpeed
+  /**
+   * Of a person with the mouse (by keys): what the mouse has turned the agent by in all since the
+   * window of the stimulus opened, rad, to the left. The ball turns at once, however far, by what
+   * of it is in no sample yet, so that nothing is lost or counted twice.
+   */
+  look?: number
+}
+
 export interface HeartbeatData {
   /**
    * Heartbeat number on this connection and in this direction: 0 for the first, then +1 for each,
@@ -341,6 +369,7 @@ export interface HeartbeatData {
   last_seq?: Seq
   /** From the motion client: its current epoch. */
   epoch?: Epoch
+  drive?: HeartbeatDrive
 }
 
 /**
@@ -395,8 +424,9 @@ export type SwitchTransition = {
 
 /**
  * One action: an object with exactly one key, its name. note, mark and prime are the rig runtime's
- * own, and press is for the buttons that an experiment offers; the others are the actions of an
- * experiment file, format 1.1, written as there (schema/experiment-v1.schema.json).
+ * own, and so are drive and walker, which only a rehearsal takes (SPEC.md, Rehearsal); press is for
+ * the buttons that an experiment offers; the others are the actions of an experiment file, format
+ * 1.1, written as there (schema/experiment-v1.schema.json).
  */
 export interface OperatorAction {
   /** Writes a remark of the operator into the session's log. */
@@ -425,6 +455,19 @@ export interface OperatorAction {
     durationMs: number
   }
   /**
+   * In a rehearsal: rolls the ball for the next 0.5 s, in parts of full speed. All of them 0: it
+   * stops.
+   */
+  drive?: {
+    forward: PartOfFullSpeed
+    left: PartOfFullSpeed
+    turn: PartOfFullSpeed
+  }
+  /** In a rehearsal: lets the walker roll the ball, or stops it. */
+  walker?: {
+    on: boolean
+  }
+  /**
    * Presses the button of this name, which the experiment offers (its task.buttons): the task does
    * what the file says for it.
    */
@@ -444,10 +487,13 @@ export interface OperatorAction {
   trial?: 'start' | {
     end: Id
   }
-  /** Starts a timer of the task for a number of seconds, or stops one. */
+  /** Starts a timer of the task for a number of seconds or milliseconds, or stops one. */
   timer?: {
     start: Id
     duration: number | ValueSource
+  } | {
+    start: Id
+    durationMs: number | ValueSource
   } | {
     cancel: Id
   }
@@ -606,6 +652,11 @@ export interface TelemetryTask {
    */
   variables?: TaskValues
   /**
+   * What an operator has set settings to that count from the next trial on; absent if nothing
+   * waits.
+   */
+  waits?: TaskValues
+  /**
    * The size of the last reward that the task asked for, as its event has it; absent before the
    * first.
    */
@@ -711,7 +762,10 @@ export interface Telemetry {
   bytes_on_disk?: Count
   /** Trials ended. */
   trials?: Count
-  /** How often the agent has fallen off a floor. */
+  /**
+   * How often the agent has fallen off a floor: it has none under it, and has sunk by 0.3 cm or
+   * more. One whose middle is less than half a cm beyond an edge rests on it.
+   */
   falls?: Count
   /**
    * The way of the agent from pose to pose, without teleports and switches of worlds: path_cm of
@@ -783,8 +837,9 @@ export interface EventDataBase {
    * could react to. timer: a timer was started or cancelled. variables, display, freeze, reward: an
    * action of these. world_switch: it sends the agent to another world. trial_start, trial_end: a
    * trial. trial_ignored: a trial action that changed nothing. task_fault: a mistake in the
-   * experiment stopped it. task_end: its last event. Of the runtime: output: what came of a reward
-   * or a flush, once the valve has closed. trial_void: a trial does not count, however it ends.
+   * experiment stopped it. task_end: its last event. Of a rehearsal: walker: the walker cannot get
+   * on. Of the runtime: output: what came of a reward or a flush, once the valve has closed.
+   * trial_void: a trial does not count, however it ends.
    */
   kind:
     | 'zone'
@@ -806,6 +861,7 @@ export interface EventDataBase {
     | 'trial_ignored'
     | 'task_fault'
     | 'task_end'
+    | 'walker'
     | 'output'
     | 'trial_void'
   /**
@@ -1002,6 +1058,11 @@ export type EventData = EventDataBase & (
       kind: 'variables'
       /** The variables that were set, with their values now. */
       values: TaskValues
+      /**
+       * They have these values with the start of the next trial, whose event says so, and not yet:
+       * an operator has set settings that apply from there on.
+       */
+      waits?: true
       source?: 'operator'
     }
   | {
@@ -1106,6 +1167,20 @@ export type EventData = EventDataBase & (
         | 'fault'
       /** The trial that was still open, if any. */
       trial: TrialNumber | null
+      source?: 'operator'
+    }
+  | {
+      kind: 'walker'
+      /**
+       * stuck: it walked, and came no nearer. no_way: no way leads there. nothing_to_do: the task
+       * waits for nothing that an animal could do. fell: it has run off the floor. silent: the
+       * program that has the walker does not answer any more.
+       */
+      trouble: 'stuck' | 'no_way' | 'nothing_to_do' | 'fell' | 'silent'
+      /** The zone it was going to, if it was one. */
+      zone?: Id
+      /** true: nothing it can do leads on, and it stands. false: it tries something else. */
+      gave_up: boolean
       source?: 'operator'
     }
   | {
@@ -1258,6 +1333,16 @@ export interface SessionStateDataBase {
    */
   device?: MotionDevice
   telemetry?: Telemetry
+  /**
+   * It is a rehearsal: every device of the rig is simulated, somebody rolls the ball in the place
+   * of an animal, and no water comes (SPEC.md, Rehearsal). Absent in a session.
+   */
+  rehearsal?: true
+  /**
+   * In a rehearsal: who rolls the ball now. keys: a person. walker: the walker of the motion
+   * client. Absent if nobody does.
+   */
+  driver?: 'keys' | 'walker'
   /** To a monitor: every state that the session has entered, the oldest first. */
   states?: EnteredState[]
   /**
@@ -1502,7 +1587,8 @@ export interface FrameRecord {
    * WebGL context lost, so that nothing was seen; the scene gives up then. Bit 4 (16): shader
    * programs or textures rose after ready. Bit 5 (32), veiled: the colour of a transition between
    * two worlds was in the picture. Bit 6 (64), covered: nothing but that colour was seen; bit 5 is
-   * set as well. Bit 7: reserved, 0.
+   * set as well. Bit 7 (128), looked: only in a rehearsal, the heading in the picture was not that
+   * of the pose but that of a person's mouse, ahead of the ball (SPEC.md, Rehearsal).
    */
   flags: number
 }

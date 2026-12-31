@@ -43,7 +43,8 @@
         "block": "training",
         "trial_since_us": 519400020,
         "spawn": "start",
-        "variables": { "laps": 1, "side": "left" },
+        "variables": { "laps": 1, "side": "left", "trialEndCm": 70 },
+        "waits": { "trialEndCm": 50 },
         "reward": { "duration_ms": 70 }
       },
       "valve": { "available": true, "open": false, "may_be_open": false },

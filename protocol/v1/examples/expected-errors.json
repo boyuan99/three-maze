@@ -29,6 +29,14 @@
       "why": "a heartbeat is not a request",
       "issues": [{ "path": "", "keyword": "additionalProperties" }]
     },
+    "invalid/heartbeat-drive-by-nobody.json": {
+      "why": "whether the walker or a person rolls the ball decides whether it counts",
+      "issues": [{ "path": "/data/drive", "keyword": "required" }]
+    },
+    "invalid/heartbeat-look-in-words.json": {
+      "why": "what the mouse has turned the agent by is a number of rad",
+      "issues": [{ "path": "/data/drive/look", "keyword": "type" }]
+    },
     "invalid/hello-without-id.json": {
       "why": "hello is a request and needs an id",
       "issues": [{ "path": "", "keyword": "required" }]
@@ -128,6 +136,10 @@
     "invalid/session-state-task-without-world.json": {
       "why": "the agent is always in some world",
       "issues": [{ "path": "/data/telemetry/task", "keyword": "required" }]
+    },
+    "invalid/session-state-rehearsal-false.json": {
+      "why": "a session leaves it out",
+      "issues": [{ "path": "/data/rehearsal", "keyword": "const" }]
     },
     "invalid/session-state-task-block-null.json": {
       "why": "the block of a trial that is not planned is left out",
@@ -252,6 +264,10 @@
     "invalid/event-variables-value-list.json": {
       "why": "a value is a text, a number, a boolean or null",
       "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/values/laps", "keyword": "anyOf" }]
+    },
+    "invalid/event-variables-waits-false.json": {
+      "why": "waits is there, and true, or not there",
+      "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/waits", "keyword": "const" }]
     },
     "invalid/event-variables-name-path.json": {
       "why": "values are named by ids",
@@ -480,6 +496,18 @@
     "invalid/event-trial-void-reason-words.json": {
       "why": "why a trial does not count is one of a few codes",
       "issues": [{ "path": "/data", "keyword": "unevaluatedProperties" }, { "path": "/data/reason", "keyword": "enum" }]
+    },
+    "invalid/event-walker-without-trouble.json": {
+      "why": "what keeps the walker from getting on is what the event is for",
+      "issues": [{ "path": "/data", "keyword": "required" }, { "path": "/data", "keyword": "unevaluatedProperties" }]
+    },
+    "invalid/command-drive-too-fast.json": {
+      "why": "nothing is faster than full speed",
+      "issues": [{ "path": "/data/action/drive/forward", "keyword": "maximum" }]
+    },
+    "invalid/command-walker-word.json": {
+      "why": "it walks or it does not",
+      "issues": [{ "path": "/data/action/walker/on", "keyword": "type" }]
     },
     "invalid/command-prime-volume.json": {
       "why": "a flush has a length, not a volume",

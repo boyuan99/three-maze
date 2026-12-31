@@ -1,0 +1,5 @@
+{
+  "type": "event",
+  "t": 1,
+  "data": { "kind": "walker", "seq": 1, "epoch": 0, "t_dev_us": 50000, "world": "hallway", "gave_up": true }
+}

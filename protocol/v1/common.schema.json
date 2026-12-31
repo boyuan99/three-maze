@@ -68,6 +68,13 @@
       "maxLength": 500,
       "pattern": "^(?![\\s\\S]*\\.[Pp][Yy][CcDdOoWw]?(?![A-Za-z0-9_]))[^/\\\\\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*(?![\\s\\S])"
     },
+    "part": {
+      "title": "PartOfFullSpeed",
+      "description": "How fast the ball of a rehearsal is to roll in one direction, as a part of its full speed: 50 cm/s forward and to the left, 120 degrees a second in a turn to the left; below 0 backwards, to the right.",
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1
+    },
     "color": {
       "title": "Color",
       "description": "An sRGB colour as the experiment file writes it (ADR-0005 F3), for example #1a2b3c.",

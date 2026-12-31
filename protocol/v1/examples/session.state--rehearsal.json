@@ -1,0 +1,21 @@
+{
+  "type": "session.state",
+  "t": 520410130,
+  "data": {
+    "state": "running",
+    "session": "2026-12-30T14-03-11Z_m12",
+    "experiment": "linear_track",
+    "rehearsal": true,
+    "driver": "walker",
+    "device": {
+      "profile": "v1",
+      "completeness": "counted",
+      "integrity": "crc8",
+      "seq_source": "device",
+      "time_source": "device",
+      "period_us": 50000,
+      "n_axes": 3,
+      "device_id": "ball"
+    }
+  }
+}

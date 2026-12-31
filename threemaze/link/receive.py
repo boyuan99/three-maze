@@ -28,6 +28,8 @@ EVENT_KINDS = frozenset(
 REPORT_KINDS = frozenset(
     LINK_SCHEMAS["render.report.schema.json"]["$defs"]["data"]["properties"]["kind"]["enum"])
 _POSE_KEYS = frozenset(LINK_SCHEMAS["pose.batch.schema.json"]["$defs"]["pose"]["properties"])
+_DRIVE = LINK_SCHEMAS["heartbeat.schema.json"]["$defs"]["drive"]
+_DRIVE_KEYS, _DRIVE_REQUIRED = frozenset(_DRIVE["properties"]), frozenset(_DRIVE["required"])
 _FRAME = LINK_SCHEMAS["render.report.schema.json"]["$defs"]["frame"]
 _FRAME_REQUIRED = frozenset(_FRAME["required"])
 _ENVELOPE = frozenset(("type", "t", "data"))
@@ -56,6 +58,12 @@ def _number(value: Any) -> bool:
     return type(value) is int and -MAX_INT <= value <= MAX_INT
 
 
+def _drive_ok(drive: Any) -> bool:
+    return (type(drive) is dict and _DRIVE_REQUIRED <= drive.keys() <= _DRIVE_KEYS and drive["by"] in ("walker", "keys")
+            and all(_number(drive[part]) and -1 <= drive[part] <= 1 for part in ("forward", "left", "turn"))
+            and _number(drive.get("look", 0)))
+
+
 def heartbeat_ok(message: dict) -> bool:
     """True only for a heartbeat its schema accepts, with no property it does not name."""
     if message.keys() != _ENVELOPE or not _uint(message["t"]):
@@ -69,6 +77,9 @@ def heartbeat_ok(message: dict) -> bool:
                 return False
         elif key == "epoch":
             if not _uint(value):
+                return False
+        elif key == "drive":   # of a rehearsal
+            if not _drive_ok(value):
                 return False
         elif key != "n":
             return False

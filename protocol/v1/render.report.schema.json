@@ -183,7 +183,7 @@
           "$ref": "common.schema.json#/$defs/time_us"
         },
         "flags": {
-          "description": "Bit 0 (1): the display was blanked, that is black: by the task or an operator, or at the first sample because the task sent the agent elsewhere at once. Bit 1 (2): the agent was held, by the task, an operator or a transition between two worlds. Bit 2 (4): document hidden. Bit 3 (8): WebGL context lost, so that nothing was seen; the scene gives up then. Bit 4 (16): shader programs or textures rose after ready. Bit 5 (32), veiled: the colour of a transition between two worlds was in the picture. Bit 6 (64), covered: nothing but that colour was seen; bit 5 is set as well. Bit 7: reserved, 0.",
+          "description": "Bit 0 (1): the display was blanked, that is black: by the task or an operator, or at the first sample because the task sent the agent elsewhere at once. Bit 1 (2): the agent was held, by the task, an operator or a transition between two worlds. Bit 2 (4): document hidden. Bit 3 (8): WebGL context lost, so that nothing was seen; the scene gives up then. Bit 4 (16): shader programs or textures rose after ready. Bit 5 (32), veiled: the colour of a transition between two worlds was in the picture. Bit 6 (64), covered: nothing but that colour was seen; bit 5 is set as well. Bit 7 (128), looked: only in a rehearsal, the heading in the picture was not that of the pose but that of a person's mouse, ahead of the ball (SPEC.md, Rehearsal).",
           "type": "integer",
           "minimum": 0,
           "maximum": 255

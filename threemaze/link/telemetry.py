@@ -55,7 +55,8 @@ of session.state.schema.json (Telemetry), all optional; before the session is ar
                                       result that failed on: a failed self-test is not hidden by a
                                       rolling result that passes (D8)
     frame_rate_hz                     median_hz of the latest of these results
-    falls                             fall events of the motion core
+    falls                             how often the agent has fallen: fall events of the motion core,
+                                      each once the agent has sunk by SUNK_CM (fallen)
     distance_cm                       the way from each pose to the next of the same epoch, so but for the
                                       jumps of a teleport or a switch between worlds: path_cm of the
                                       record's statistics
@@ -69,7 +70,8 @@ of session.state.schema.json (Telemetry), all optional; before the session is ar
                                       such events, and no `task`. What a window needs that opens in
                                       the middle of a session is there too, although an event has
                                       told it: when the open trial started, where the task has put
-                                      the agent, its variables, and how much it gives as a reward
+                                      the agent, its variables, what waits for the next trial to be
+                                      one of them, and how much it gives as a reward
 
 valve and water are for whoever drives the valve to fill in (plan items DPR-09, DPR-10): as long as
 nobody does, they are absent, which says that the runtime does not know.
@@ -99,6 +101,8 @@ BALL_LOST = 3                      # T_fault (S4): so many times as long, and th
 FEW_FRAMES = 10                    # fewer frames than this in so long (R5): their reports are due
 FRAMES_SILENT_S = 3.0              # every second, so the picture has stood still for 2 s or more
 FALLS_ON_US = 2_000_000            # a fall of so long, on the device clock, is one of 20 m
+SUNK_CM = 0.3                      # who has sunk by so much falls. One whose middle is less than half a
+                                   # cm beyond an edge rests on it, 0.27 cm lower, and can come back
 POSITION_US = 50_000               # rule T3: from one position to the next
 CLOCKS_DRIFT = 1000                # two clocks go apart by less than one part in so many
 _HIDDEN, _CONTEXT_LOST = 1 << 2, 1 << 3   # frame record flags (render.report.schema.json)
@@ -136,6 +140,10 @@ class Telemetry:
         self.falls = 0
         self._fall: tuple[int, int] | None = None        # epoch and t_dev_us of its first pose
         self._falls_us: int | None = 0                   # and how long it has gone on; None once told
+        self._over_edge: Mapping[str, Any] | None = None  # the event of one that may still come back,
+        self._fallen: list[Mapping[str, Any]] = []       # and of those that nobody was told of
+        self._feet: tuple[int, float, bool] | None = None    # epoch, height, on a floor: the latest pose,
+        self._stood: tuple[int, float] | None = None     # and where it had a floor before that
         self.sampled_ns: int | None = None               # when the last sample and pose came
         self._posed_ns: int | None = None
         self.distance_cm = 0.0
@@ -183,7 +191,8 @@ class Telemetry:
         if kind in ("trial_end", "teleport_applied", "world_switch") and self._passed_over:
             self._keep(*self._passed_over)
         if kind == "fall":
-            self.falls += 1
+            self._over_edge = data
+            self._judge_fall()
         elif kind == "teleport_applied" and "spawn" in data and who == "task":
             task["spawn"] = data["spawn"]
         if kind not in TASK_EVENTS:
@@ -211,6 +220,7 @@ class Telemetry:
             if kind == "trial_start":
                 task["trial_since_us"] = t_ns // 1000
                 task["variables"] = dict(data["variables"])
+                task.pop("waits", None)          # it has them
             elif "variables" in task:
                 # The end of a trial changes a count over the last ones, which no event of its own says
                 known = task["variables"]
@@ -221,6 +231,12 @@ class Telemetry:
                 task["spawn"] = data["spawn"]
             elif data["to"] != data["from"]:  # it has kept its place, and was never put in this world
                 task.pop("spawn", None)
+        elif kind == "variables" and data.get("waits"):
+            known = task.get("variables", {})
+            waits = {name: value for name, value in {**task.pop("waits", {}), **data["values"]}.items()
+                     if name not in known or value != known[name]}   # one of these is taken back
+            if waits:
+                task["waits"] = waits
         elif kind == "variables":
             task["variables"] = {**task.get("variables", {}), **data["values"]}
         elif kind == "reward" and data.get("source") is None:
@@ -309,12 +325,35 @@ class Telemetry:
 
     def _look_for_fall(self, poses: Sequence[Mapping[str, Any]]) -> None:
         for pose in poses:
-            if not pose.get("airborne"):
+            airborne = bool(pose.get("airborne"))
+            if self._feet is not None and self._feet[2]:
+                self._stood = self._feet[:2]
+            self._feet = (pose["epoch"], pose["feet_y"], not airborne)
+            self._judge_fall()
+            if not airborne:
+                self._over_edge = None   # it has come back
                 self._fall, self._falls_us = None, 0
             elif self._fall is None or self._fall[0] != pose["epoch"]:   # a teleport ends one, too
                 self._fall, self._falls_us = (pose["epoch"], pose["t_dev_us"]), 0
             elif self._falls_us is not None:
                 self._falls_us = pose["t_dev_us"] - self._fall[1]
+
+    def _judge_fall(self) -> None:
+        """Whether the agent that has no floor under it has sunk by now."""
+        event, feet, stood = self._over_edge, self._feet, self._stood
+        if event is None:
+            return
+        if feet is not None and feet[0] != event["epoch"]:
+            self._over_edge = None   # it was put elsewhere before
+        elif feet is None or stood is None or stood[0] != feet[0] or stood[1] - feet[1] >= SUNK_CM:
+            self._over_edge = None
+            self._fallen.append(event)
+            self.falls += 1
+
+    def take_falls(self) -> list[Mapping[str, Any]]:
+        """The events of the falls since the last call: of each once the agent has sunk by SUNK_CM."""
+        falls, self._fallen = self._fallen, []
+        return falls
 
     def falls_on(self) -> bool:
         """Whether the agent has been falling for FALLS_ON_US by the last pose. Says so once for each

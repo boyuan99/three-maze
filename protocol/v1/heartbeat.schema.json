@@ -28,6 +28,27 @@
         "epoch": {
           "description": "From the motion client: its current epoch.",
           "$ref": "common.schema.json#/$defs/epoch"
+        },
+        "drive": { "$ref": "#/$defs/drive" }
+      },
+      "additionalProperties": false
+    },
+    "drive": {
+      "title": "HeartbeatDrive",
+      "description": "From the motion client of a rehearsal: how the ball is to roll for the next 0.5 s, unless the next heartbeat says otherwise, in parts of full speed (SPEC.md, Rehearsal).",
+      "type": "object",
+      "required": ["by", "forward", "left", "turn"],
+      "properties": {
+        "by": {
+          "description": "walker: the walker, which counts only while the session.state says that it is the driver. keys: a person at the window of the stimulus.",
+          "enum": ["walker", "keys"]
+        },
+        "forward": { "$ref": "common.schema.json#/$defs/part" },
+        "left": { "$ref": "common.schema.json#/$defs/part" },
+        "turn": { "$ref": "common.schema.json#/$defs/part" },
+        "look": {
+          "description": "Of a person with the mouse (by keys): what the mouse has turned the agent by in all since the window of the stimulus opened, rad, to the left. The ball turns at once, however far, by what of it is in no sample yet, so that nothing is lost or counted twice.",
+          "type": "number"
         }
       },
       "additionalProperties": false

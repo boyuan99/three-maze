@@ -27,7 +27,7 @@ ENDS_KEPT = 50_000   # no session has so many, but a task that ends a trial with
 # The events that monitors are told (SPEC.md, section 10). Zones, timers and what the task's states
 # react to come many to a trial, and are in the record
 KINDS = frozenset(("trial_start", "trial_end", "reward", "task_state", "world_switch",
-                   "teleport_applied", "display", "freeze", "fall", "task_fault", "task_end",
+                   "teleport_applied", "display", "freeze", "fall", "task_fault", "task_end", "walker",
                    "output", "trial_void"))
 # ... and those of them that are kept for the whole session, with whatever an operator has caused
 WHOLE = frozenset(("trial_end", "output", "fall", "trial_void"))

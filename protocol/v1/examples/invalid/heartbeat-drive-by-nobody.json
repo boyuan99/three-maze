@@ -1,0 +1,5 @@
+{
+  "type": "heartbeat",
+  "t": 1,
+  "data": { "n": 1, "drive": { "forward": 0.5, "left": 0, "turn": 0 } }
+}

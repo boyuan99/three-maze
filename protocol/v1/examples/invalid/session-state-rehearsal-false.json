@@ -1,0 +1,5 @@
+{
+  "type": "session.state",
+  "t": 1,
+  "data": { "state": "armed", "session": "s1", "rehearsal": false }
+}
