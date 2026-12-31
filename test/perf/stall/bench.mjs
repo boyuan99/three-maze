@@ -1,5 +1,5 @@
-// The stall suite's page script (ported from proto/rendering/bench.mjs, suiteWorker, :354-391, in
-// three-maze-notes). One condition per page load: the scene drawn by a requestAnimationFrame loop
+// The stall suite's page script (ported from proto/rendering/bench.mjs, suiteWorker, :354-391, of
+// the design review's prototype). One condition per page load: the scene drawn by a requestAnimationFrame loop
 // on this page's main thread (mode=main) or in a dedicated worker on an OffscreenCanvas
 // (mode=worker), while this page's main thread is blocked by a busy-wait of `stall` ms every
 // `every` ms (a stand-in for Vue, IPC or garbage collection). The page resolves window.stallRun with

@@ -1,6 +1,6 @@
 // The stall suite's scene, shared by the main-thread loop (bench.mjs) and the worker loop
 // (render-worker.mjs), so that both draw the same frames. It is the scene of ADR-0003 Evidence 1
-// (proto/rendering/bench.mjs, variant `unlit`, and render-worker.mjs in three-maze-notes): an unlit
+// (proto/rendering/bench.mjs, variant `unlit`, and render-worker.mjs of the design review): an unlit
 // replica of HallwaySerialMigrated (its boxes with MeshBasicMaterial, the chess texture in sRGB with
 // the GPU's maximum anisotropy, no lights, no shadows), drawn into a 1920 x 1080 buffer at pixel
 // ratio 1 while the camera walks the corridor at eye height 3.7.

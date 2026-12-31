@@ -7,6 +7,7 @@
 | want to add a maze or an experiment | [Adding scenes and experiments](adding-scenes-and-experiments.md) for v0.3; [the guide to the scene designer](scene-designer-guide.md), and for v1 the [movement and collision limits](movement-and-collision-limits.md) |
 | want to add a design, a maze generator, a command or a sky to the scene designer | [How to add something](scene-designer.md#how-to-add-something); for an action of the task the [task engine](../src/task/README.md#another-action) |
 | run a rig | [Rig mode](../README.md#rig-mode) and [rig tools](rig-tools.md); for v1 [how an experiment runs](running-v1-experiments.md) and the [rig file](rig-file-v1.md) |
+| run the program on another PC, which has another port, another card or no drive `D:` | [what is chosen for one computer](running-v1-experiments.md#once-for-each-computer-the-port-the-output-and-the-folder), in v0.3 and v1 |
 | run a session of v1 without a rig | [Running a session](rig-file-v1.md#running-a-session) |
 | ask why a session of v1 ended | [`session.json`](data-format-v1.md#10-sessionjson) of its folder |
 | build a page that shows a running session, or analyse one of v0.3 in which the operator stepped in | [The operator's console](operator-console.md) |

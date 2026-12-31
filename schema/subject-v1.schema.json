@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:three-maze:subject:1",
   "title": "The animal of a session",
-  "description": "What is written down about the animal before a session starts. This is the one list of its fields: a form that asks for them takes their titles and descriptions from here, the rig runtime checks what it is given against it (threemaze/config/subject.py), and session.json has it as it was given. Which fields every session is to have is still open (owner decision D16). A field that is not listed here is kept as it is. `asked` is for the form alone, and says how long an answer holds: `once` for the animal, `daily` for all its sessions of one day; without it for one session, and the form shows the last answer beside the empty field. So a new field is asked for each time, until it says otherwise.",
+  "description": "What is written down about the animal before a session starts. This is the one list of its fields: a form that asks for them takes their titles and descriptions from here, the rig runtime and the backend of v0.3 check what they are given against it (threemaze/config/subject.py), and session.json, or in v0.3 the record beside the data file, has it as it was given. Which fields every session is to have is still open (owner decision D16). A field that is not listed here is kept as it is. `asked` is for the form alone, and says how long an answer holds: `once` for the animal, `daily` for all its sessions of one day; without it for one session, and the form shows the last answer beside the empty field. So a new field is asked for each time, until it says otherwise.",
   "type": "object",
   "required": ["id"],
   "properties": {

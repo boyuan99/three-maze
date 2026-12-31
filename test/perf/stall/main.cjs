@@ -1,6 +1,6 @@
 'use strict'
-// Electron main process of the stall suite (ported from proto/rendering/main.cjs in
-// three-maze-notes): one run of one condition. test/perf/stall/run.mjs starts it once per run.
+// Electron main process of the stall suite (ported from proto/rendering/main.cjs of
+// the design review's prototype): one run of one condition. test/perf/stall/run.mjs starts it once per run.
 //
 // It serves this folder, three's build (/three/) and HallwaySerialMigrated (/maze/) on a free
 // port of 127.0.0.1, opens bench.html in a window of its own with a fresh profile, waits for the

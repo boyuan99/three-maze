@@ -33,9 +33,9 @@ All have the form `{type, data, requestId?, timestamp}`. `timestamp` is when a m
 |---|---|
 | `observe {token}` | `observing {session, events}`, the first message that an observer gets: the status, or null before the first session, and the last 500 events; or `observe_error {error}` |
 | `operator {action, ...}`, a [step](#the-steps) | `operator_done {action, result}` once it is done, or `operator_error {action, error, code?}`, where `error` says in words why it was not |
-| `describe {filename}`: what would a start of this experiment do? | [`description {...}`](#description) or `describe_error {error}`, in the words with which a start would fail. As long as a session or a rehearsal is running it is refused, because that comes first |
+| `describe {filename, rig?}`: what would a start of this experiment do? `rig` is what is [chosen for this PC](#chosen-for-this-pc) | [`description {...}`](#description) or `describe_error {error}`, in the words with which a start would fail. As long as a session or a rehearsal is running it is refused, because that comes first |
 | `describe {}`: which ports are there? | `description {experiment, ports, warnings}`, where `experiment` is null. It is refused like the other one |
-| `drive {forward, left, turn}`, in a rehearsal: how the ball rolls for the next 0.5 s, in parts of its full speed from -1 to 1 | none, or `drive_error {error}` |
+| `drive {forward, left, turn, look?}`, in a rehearsal: how the ball rolls for the next 0.5 s, in parts of its full speed from -1 to 1. `look`, which only the stimulus window sends, is what mouse and arrows have turned the animal by there in all, rad to the left: the next sample has all of it that none has had | none, or `drive_error {error}` |
 | `walker {on}`, in a rehearsal: whether the ball runs by itself | `walker_done {on}` or `walker_error {error}` |
 
 | To every observer | When |
@@ -46,7 +46,7 @@ All have the form `{type, data, requestId?, timestamp}`. `timestamp` is when a m
 
 How far a start has got its status says: `window.connected`, then a first sample in `samples.count`, the `valve`, the `dataFile`. The first status comes when the file of the experiment has been loaded, before the port is opened, which can hold up the backend for seconds.
 
-The stimulus window gets one message for a step, `display {blank}`, which also comes at the start of a session that follows a black one. The answer to its `connect` has `blank` as well, for a window that opens later. A `teleport` reaches it as every other return to the start does, and a `freeze` as samples without speed or turn. The window itself says that it has lost its picture with `renderer_status {picture: 'lost'}`, and `{picture: 'shown'}` when it has drawn one again, also before it asks for an experiment. Both are lines in the log and in `<data file without .txt>.renderer.jsonl`.
+The stimulus window gets one message for a step, `display {blank}`, which also comes at the start of a session that follows a black one. The answer to its `connect` has `blank` as well, for a window that opens later. A `teleport` reaches it as every other return to the start does, and a `freeze` as samples without speed or turn. In a rehearsal a sample (`serial_data`) also has the `heading` that it leads to, how much of the turn of the mouse is in it (`look`), and whether the animal is `held`: the window draws the turn of the mouse before the ball has it (`src/rehearsal/mouseLook.ts`). The window itself says that it has lost its picture with `renderer_status {picture: 'lost'}`, and `{picture: 'shown'}` when it has drawn one again, also before it asks for an experiment. Both are lines in the log and in `<data file without .txt>.renderer.jsonl`.
 
 ### session_status
 
@@ -56,6 +56,7 @@ A field with a question mark is left out when there is nothing to say.
 |---|---|
 | `state` | `starting` from the request of the stimulus window on, then `running`; `ended`, or `failed` if it could not start |
 | `sessionId`, `experiment`, `maze` | another id for every session; the file in `experiments/`; the maze that it names, or null |
+| `animal`? | the name of the animal, as somebody has said it [before the start](#which-animal-it-is) |
 | `start` | where the trial that runs has begun, `{x, z, heading}`: the `START` and `START_HEADING` of the experiment, which a task can move for the next trial. Null for one that does not build on `hallway_base.py` |
 | `startedAt`, `endedAt`?, `error`?, `summary`? | why it failed, in words, and if a file in `experiments/` is to blame with the place: `NameError in x.py, line 24: ...`; what the experiment counted, once the session has ended |
 | `endedBy`? | what ended it: `operator`; or `window`, because its stimulus window has left, closed by hand or crashed. An operator who comes back should see at once that it ended by itself. A session that has `ended` without it: the backend was shut down |
@@ -94,17 +95,35 @@ What a start of the experiment would open and give, so that a page can say it be
 
 | Field | Meaning |
 |---|---|
-| `experiment`, `maze`, `start`, `settings`, `actions` | as in a [status](#session_status), with the values of the file; `start` is that of the first trial |
+| `experiment`, `maze`, `start`, `settings`, `actions` | as in a [status](#session_status), with the values of the file; `start` is that of the first trial. `port`, `output` and `folder` are those of the file, or what is [chosen for this PC](#chosen-for-this-pc) in their place |
 | `port`, `ports` | the treadmill's serial port, `COM3`; those that Windows has now, `{name, description}`. If the first is not among them, its cable is out |
 | `output` | the output of the card that opens the valve, `Dev1/ao0`. Whether there is one shows at a start |
 | `reward` | `{ms, variable}`: `WATER_DURATION_MS`; true if the experiment has a rule of its own, such as a `reward_ms()`, and can give another length in every trial, or none |
 | `folder` | that of the data: `{path, isThere, canWrite, freeBytes}`. A start makes one that is not there yet; whether it can, nobody knows before, and `canWrite` is null. It is false where a start fails: Windows lets nobody write there, the disk is full, or there is no such disk, and then `freeBytes`, the room on it, is null |
+| `canChoose` | whether what is chosen for this PC counts for this experiment: `{ballPort, waterOutput, dataFolder}`, each true or false, or null if nobody can say it before a start |
+| `inFile` | what the file has where something else is chosen, by the same names: `{ballPort: 'COM3'}`, or null for what it decides in its code. Empty if all is as in the file |
 | `rehearsal` | `{available, reason?}`: whether the experiment can be [rehearsed](adding-scenes-and-experiments.md#a-rehearsal), or why not |
 | `warnings` | sentences for whoever starts it: what is not known and why, a setting that cannot be offered, a `WATER_DURATION_MS` with which the valve stays closed |
 
 - **null means that it is not known**, and `warnings` say why. So it is with what the code of an experiment sets by itself, such as `self.PORT = 'COM5'` in `__init__`, and with what it opens by a method of its own, such as an `_open_data_file()` that does not call that of `hallway_base.py`. What is written into the class is known. What `trial_ended`, `trial_aborted`, `reward_ms` and the actions set counts in a trial only, and does not matter here.
 - The file of an experiment that can be rehearsed is loaded for this as for a start, so what stands outside of its methods runs each time, and the backend waits for it. It can open no port and no valve and write or remove no file then, and a task that it begins does not go on: with `open('D:/sides.csv', 'w')` at its top, the data of the last session would be gone as soon as somebody chooses the experiment. Of a file that tries, also if it goes on after that, and of one that could open a device as it runs, only the text is read: a number, a word or a dictionary of them that its class names, and the rest from `hallway_base.py` if it builds on a class from there.
 - Ask again before every start, and when the window gets the focus: a cable may have been plugged in, or the file edited.
+
+### Chosen for this PC
+
+A person can choose another port for the ball, another folder for the data and another output for the valve than the files name, for this computer and all of its experiments. The control window's main process keeps the choice (`electron/rigChoice.cjs`) and gives it to the stimulus window, which hands it on with `experiment_register {filename, rehearsal, config: {rig: {PORT, DATA_DIR, DAQ_DEVICE, DAQ_CHANNEL}}}`, each only if it was chosen, and the last two together. The control window asks `describe` with the same `rig`.
+
+`backend/src/rig_choice.py` puts the values into the class of the experiment before one is made of it. There they hold for this one session, whatever the file has in its class and whatever its code sets later: `self.PORT` is the port that was chosen. The data file, the reports of the stimulus window and the record of the steps lie in the chosen folder, and those of a rehearsal in `rehearsals` below it. A `rig` that cannot be read lets the start fail in words, before anything is opened.
+
+An experiment can open something with code of its own that does not ask for these names, such as `serial.Serial('COM5')`, or set one in its class from a method, as `Experiment.PORT = 'COM5'` does. Then the choice does not count for it, and it runs as its file says. So it is with the output of the valve if a method or a property of the experiment sets it or names one, such as `self.DAQ_CHANNEL = 'ao1'`, or if the file names another one besides, such as `LEFT = 'ao1'`: it may have several valves, and all of their water would come from the chosen one. A folder that the code makes of `self.DATA_DIR`, for each animal for example, lies in the chosen one. One that the class makes of its own `DATA_DIR`, such as `LOGS = DATA_DIR + r'\logs'`, was there before the choice and stays where the file has it: make it of `self.DATA_DIR` in a method. `canChoose` and `warnings` say so before the start; and if a session has opened another port or another folder than the chosen ones, its operator gets a warning. To let the choice count, open what `self.PORT`, `self.DATA_DIR`, `self.DAQ_DEVICE` and `self.DAQ_CHANNEL` say.
+
+### Which animal it is
+
+The control window asks for it before every session, and never before a rehearsal: Run waits until somebody has said it, or wants to try something out without one. What is said goes with the start. The stimulus window asks for it with `experiment_register {filename, config: {animal: {id: "m12", weight_g: 23.4}}}`, whose fields are those of [`schema/subject-v1.schema.json`](../schema/subject-v1.schema.json), as in v1; a field that is not listed there is kept as it is.
+
+- What the schema does not allow begins nothing: the start fails in words, before the experiment's file is loaded. In a rehearsal none can be named.
+- The status has the name, and [the record](#the-record) all that was said, once. The data file, its name and its rows are those of a session without an animal, and the log has nothing of it. Nor does the experiment get it.
+- Without `animal` the session runs as ever, and nothing says which one it was.
 
 ## The steps
 
@@ -132,13 +151,19 @@ If the card does not take the voltage that closes the valve, the operator gets t
 
 ## The record
 
-Every step, done or refused, is a line of `<data file without .txt>.operator.jsonl`. The data file itself keeps its format. Without a step, and without settings that the operator has chosen for the start, there is no such file.
+Every step, done or refused, is a line of `<data file without .txt>.operator.jsonl`. The data file itself keeps its format. Without a step, an animal that somebody has named, and settings that the operator has chosen for the start, there is no such file.
 
 ```json
 {"time": 1767323050000.0, "action": "reward", "arguments": {"ms": 40}, "trial": 2, "position": {"x": 0.0, "z": -24.011, "y": 0.5, "heading": 0.0}, "sampleUs": 3000000, "result": {"ms": 40, "n": 1}}
 ```
 
-`time` is when the step came, or for a note and a mark when it was sent. `trial`, `position` and `sampleUs`, the clock of the treadmill, are always those of the moment at which it came: the row of the data file with this number in its seventh column is where the step belongs, or the next one if the window has lost that sample. Only a mark that has waited, because the backend hung, was made elsewhere: how `time` and `sampleUs` go together, another line of the record tells. `result` is what there is to say of a step that was done; a refused one has `error` instead, and one that failed in the middle `code` as well. A setting with which the session began has a line like that of a `set`, with `"atStart": true`. If the disk refuses a line, it is written with the next one or at the end of the session, and the operator gets a warning. The backend's log has every step too. A step that came while there was no session, or to one that never ran, is only there, because it has no data file.
+`time` is when the step came, or for a note and a mark when it was sent. `trial`, `position` and `sampleUs`, the clock of the treadmill, are always those of the moment at which it came: the row of the data file with this number in its seventh column is where the step belongs, or the next one if the window has lost that sample. Only a mark that has waited, because the backend hung, was made elsewhere: how `time` and `sampleUs` go together, another line of the record tells. `result` is what there is to say of a step that was done; a refused one has `error` instead, and one that failed in the middle `code` as well. A setting with which the session began has a line like that of a `set`, with `"atStart": true`. So has the animal, as the first line of all:
+
+```json
+{"time": 1767323045000.0, "action": "animal", "arguments": {"id": "m12", "sex": "female", "weight_g": 23.4}, "trial": 1, "position": {"x": 0.0, "z": 0.0, "y": 0.5, "heading": 0.0}, "sampleUs": null, "result": {}, "atStart": true}
+```
+
+If the disk refuses a line, it is written with the next one or at the end of the session, and the operator gets a warning. The backend's log has every step too, but nothing of the animal. An experiment that does not say which data file it writes has no record: then the operator is warned that what was said of the animal is not beside it. A step that came while there was no session, or to one that never ran, is only in the log, because it has no data file.
 
 ## What an experiment can offer
 
@@ -180,7 +205,7 @@ class Experiment(HallwayExperiment):
 
 ## A session of v1
 
-Electron's main process starts a rig runtime for every session of v1 and tells the control window of it (`window.electron.onRuntime`): its address, the operator's token, the folder of the session, the name of the experiment's file and the animal. The store connects by itself, as a monitor of the [link protocol](../protocol/v1/SPEC.md#what-a-monitor-is-told), which is told ten times a second how the session stands, what has happened and where the agent has been. `src/console/runtimeNews.ts` makes of that what a page knows from v0.3, and `src/console/runtimeLink.ts` makes commands of the steps.
+Electron's main process starts a rig runtime for every session of v1, and for every rehearsal, and tells the control window of it (`window.electron.onRuntime`): its address, the operator's token, the folder of the session, the name of the experiment's file and the animal. The store connects by itself, as a monitor of the [link protocol](../protocol/v1/SPEC.md#what-a-monitor-is-told), which is told ten times a second how the session stands, what has happened and where the agent has been. `src/console/runtimeNews.ts` makes of that what a page knows from v0.3, and `src/console/runtimeLink.ts` makes commands of the steps.
 
 Windows that look on cost the session next to nothing, however many there are and whether they read or hang. With a simulated ball of 1,000 samples a second, 99 of 100 samples reached the motion worker at most 1.1 ms later than the quickest one when nobody looked on, 1.3 ms with five windows and 1.6 ms with ten. The runtime took 69 to 72 % of one processor core each time, and its heartbeats, which may lie 100 ms apart, were never 50 ms apart (2026-12-25, four times 20 s each on a PC that had other work to do).
 
@@ -188,25 +213,28 @@ In the status these fields are other ones than in v0.3, or are there besides. As
 
 | Field | Meaning in v1 |
 |---|---|
-| `isV1`, `animal`? | true; which animal it is, as somebody has typed it before the start |
+| `isV1` | true |
 | `offers`? | what the experiment's file says of its task, once the window has read it (`src/console/offers.ts`): the names of the ends of its trials, its blocks, and its values with what they can be. Another program would read the file itself |
 | `experiment`, `maze` | the name of the experiment's file, `context-a-b-a.experiment.json`; null, because its worlds are in that file |
 | `startedAt` | when the rig was asked for the session, and once it runs when it began to |
 | `endedBy`?, `error`?, `endReason`? | `operator`; `window`, because the stimulus has gone or stood still; `task`, which came to its end or has a mistake in it; or `program`, three-maze itself. With an `error` the session was aborted. Else `endReason` says why it ended, if there is more to say than who did it |
 | `trials` | null for an experiment without a task, which counts none |
+| `falls`? | how often the animal has sunk by 0.3 cm where it has no floor, as in v0.3. In `events.jsonl` a `fall` begins sooner: as its middle leaves the floor, on whose rim it can still rest and come back |
 | `waterMs`, `waterUnmeasured`?, `waterUl`?, `reward`? | null without a valve; of so many pulses nobody has measured the length, and they are in `waterMs` as long as they were to be; how much water that was, with a calibration of the valve; what one reward is, `{ms}` or `{ul}`: as much as the task has given last, or before its first one as much as its file says, if all are of one size |
 | `waterRefused`?, `waterCut`?, `waterUnsure`? | the water that did not come as it should: how many rewards of the task were refused, without those of a trial that does not count, which gets none, and without one that the end of the session has cut off; how many pulses were cut short, which are in `waterMs` and in neither count of rewards; and of how many, of the task or of a button, nobody knows how much came, which are in no other figure |
 | `waterLimits`? | what the rig file allows, `{longestMs, gapMs, mostMs, leftMs, ul?}`: the longest pulse, the time between two, how long the valve may be open in the session and how much of that is left, and with a calibration the least and the most in microlitres |
 | `samples`, `ball`? | `lost` besides: so many never came. It is missing for a ball of which nobody can tell; what that is worth says `ball`, the [guarantee level](protocol/device-v1.md) of the device. `unread`: so many of its lines made no sense |
-| `simulated`? | what of the rig is only simulated, by its role in the rig file: with `motion` no ball is read, with `reward` no valve opens. All figures are there as if it were real, so a page has to say it |
+| `simulated`? | what of the rig is only simulated, by its role in the rig file: with `motion` no ball is read, with `reward` no valve opens. All figures are there as if it were real, so a page has to say it. A rehearsal, in which nothing is real, says only `rehearsal` |
 | `dataFile`, `dataBytes`, `unwritten`? | the folder of the session; how much of all its files is on the disk; which of them are no longer written and why, a sentence for each |
 | `isArmed`, `scene`, `window` | how far a start is: the ball and the valve have answered, and the files are open; and then the stimulus window is `absent`, `loading` or `ready`, and `gone` at its end. Its frames a second are those of its screen, and any number is right, because the ball moves the animal and no frame does |
 | `distance`?, `licks`? | the way that the animal has run; contacts with the spout, `{count, level}` |
 | `world`, `spawn`?, `block`?, `taskState`?, `variables` | where the animal is, and on which spawn it was put last; and where the task is |
 | `frozen`, `blank`, `heldBy`, `blackBy` | the first two are the operator's, as in v0.3. The other two name everybody who holds the animal or keeps the screen black, such as the task between two trials |
-| `settings`, `actions` | those of the task's variables that the file means for its operator (`setting`), with the names and limits that it gives them; its buttons. Both are empty until the window has read the file |
+| `settings`, `actions` | those of the task's variables that the file means for its operator (`setting`), with the names and limits that it gives them; its buttons. Both are empty until the window has read the file. A setting with `applies: 'nextTrial'` is changed from the next trial on, and has `waiting` until then, as in v0.3 |
 
-Of the events, `trial_start` says that a trial has begun, with its `world` and `block`: between two trials none runs, and what happens then has the number of the last one. `trial_end` has an `outcome`, a name from the experiment or null, and `values`, what the task keeps of the trial. A trial can have several rewards, and the valve can close after its end, so `rewarded` says only what was known then; the trial in the store is corrected. A `reward` has `ul` with a calibrated valve, `isAsked` if its length was not measured, and `isCut` if the valve was closed early, with the reason as `why`. One that was refused is a `warning` with the code `NO_WATER` and the reason; one of which nobody knows how much came is a `warning` with `WATER_UNKNOWN`. `world_switch` says where the animal went. `trial_void` says that a trial does not count, and `why`, because the picture stood still in it, or the ball; it gets no more water, the trial in the store has `void`, and `tally` counts it apart from those that are in a share. What an operator caused has `byHand`.
+Of the events, `trial_start` says that a trial has begun, with its `world` and `block`: between two trials none runs, and what happens then has the number of the last one. `trial_end` has an `outcome`, a name from the experiment or null, and `values`, what the task keeps of the trial. A trial can have several rewards, and the valve can close after its end, so `rewarded` says only what was known then; the trial in the store is corrected. A `reward` has `ul` with a calibrated valve, `isAsked` if its length was not measured, and `isCut` if the valve was closed early, with the reason as `why`. One that was refused is a `warning` with the code `NO_WATER` and the reason; one of which nobody knows how much came is a `warning` with `WATER_UNKNOWN`. `world_switch` says where the animal went. `trial_void` says that a trial does not count, and `why`, because the picture stood still in it, or the ball; it gets no more water, the trial in the store has `void`, and `tally` counts it apart from those that are in a share. What an operator caused has `byHand`. In a rehearsal `walker` says in `text` why the walker cannot get on; once it has given up that is a `warning`.
+
+In a [rehearsal](running-v1-experiments.md#rehearsing) `rehearsal` and `driver` are there as in v0.3, and the store's `walk(on)` and `drive(parts)` do the same. The runtime says at once who moves the animal now, whoever has taken it. What somebody wants of the ball is in no record: what the ball did is, in the samples.
 
 The steps are those of v0.3, with these differences. None is possible before the session runs.
 
@@ -214,7 +242,7 @@ The steps are those of v0.3, with these differences. None is possible before the
 |---|---|
 | `reward {ms?}` or `{ul?}` | is answered once the valve has closed. The result has the `ms`, `ul`, `isAsked`, `isCut` and `why` of the event of this reward, and `n`, the number of those by hand so far. The rig file has the limits |
 | `teleport {to: 'start', trial?}` | puts the animal where the task has put it last in this world. It is refused if another trial than `trial` has started meanwhile |
-| `set {name, value}` | counts at once, and not from the next trial on. The task can set the same variable again |
+| `set {name, value}` | counts at once, or from the next trial on if the file says so of the setting (`applies`). The event has `fromTrial` then: the trial after the one that runs or ended last. The task can set the same variable again |
 | `run {name}` | presses a button of the experiment. It is `done` once it was pressed: what became of its water the events say. One that ends or begins a trial, or moves the animal, is refused if another trial has started meanwhile |
 | `run {action}` | does any action of an experiment file, such as `{"trial": {"end": "by_hand"}}` or `{"switchWorld": "contextB"}` |
 | `endSession {}` | is `done` when the session is over, and `unknown` if the runtime goes before that. There is no `summary` |
@@ -222,6 +250,6 @@ The steps are those of v0.3, with these differences. None is possible before the
 
 - **Alarms.** The runtime raises one for everything that puts the data or the animal at risk, once for each trouble, with a code and a reason for the [record](data-format-v1.md#5-eventsjsonl). What the operator reads stands in `src/console/alarmWords.ts`, in words that say what to do. A new alarm needs a line there; a test fails without it.
 - **Every step, done or refused, is a row of `events.jsonl`** in the folder of the session, with `src` `operator`.
-- **What is kept of a session** besides its folder is one record in the list of the control window (`src/console/records.ts`), as in v0.3. For v1 it has under `v1` how the trials ended, block by block, how much water that was in microlitres, how many rewards the rig refused, how many pulses were cut short or could not be confirmed, how many samples never came and how often the animal licked: so an earlier session opens with them. Its paths and its events are in its folder alone.
+- **What is kept of a session** besides its folder is one record in the list of the control window (`src/console/records.ts`), as in v0.3. A note, or the right name of its animal, that somebody adds to it later stands in that record alone ([the list of sessions](running-v1-experiments.md#the-list-of-sessions)). For v1 it has under `v1` how the trials ended, block by block, how much water that was in microlitres, how many rewards the rig refused, how many pulses were cut short or could not be confirmed, how many samples never came and how often the animal licked: so the results of an earlier session open with them. Its paths and its events are in its folder alone.
 - **Before a start**, `describe()` says of an experiment of v1 what the chosen rig file says: the ports, the valve, the folder of the data; and if none is chosen, or it cannot be used, why the experiment cannot run.
-- **The line of the valve can be flushed only between sessions**, by "Flush the line" beside the water (`window.electron.flushLine(ms)`), if the rig file has `safety.prime`. A [process of its own](rig-file-v1.md#the-valve) opens the valve once; while it does, no session starts, and while a session or a rehearsal is on, no flush does. Closing the panel closes the valve. If nobody has said that it is closed, the page says that it may be open, as after a session, and starts nothing until somebody has shut off the water. The link has a command for a flush within a session, `prime`, which no page uses.
+- **The line of the valve can be flushed only between sessions**, by "Flush the line" beside the water (`window.electron.flushLine(ms)`), if the rig file has `safety.prime`. A [process of its own](rig-file-v1.md#the-valve) opens the valve once; while it does, no session starts, and while a session or a rehearsal is on, no flush does. Closing the panel closes the valve. So it is with a test of the valve on the page Valve test (`window.electron.testValve(...)`, [Testing the valve](running-v1-experiments.md#testing-the-valve)). If the process is gone without having said that the valve is closed, another one closes it; if that fails, too, the page says that it may be open, as after a session, and starts nothing until somebody has shut off the water. The link has a command for a flush within a session, `prime`, which no page uses.

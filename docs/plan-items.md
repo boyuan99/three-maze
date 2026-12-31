@@ -1,6 +1,6 @@
 # What the ids in the comments mean
 
-Comments, documents and tests name the work and the decisions behind v1 by short ids such as `MOT-12` or `D17`. They come from the project's plan and decision log, which are kept in another repository (three-maze-notes). This page gives the meaning of every such id that occurs here, so that nobody needs the other repository to read this one. It is for looking things up; the page to read first is [architecture.md](architecture.md).
+Comments, documents and tests name the work and the decisions behind v1 by short ids such as `MOT-12` or `D17`. They come from the project's plan and decision log, which are working papers and not published with three-maze. This page gives the meaning of every such id that occurs here, so that nobody needs them to read this repository. It is for looking things up; the page to read first is [architecture.md](architecture.md).
 
 In new comments, write the reason itself instead of an id. `test/frontend/planItems.test.ts` fails when a file uses an id without a row here, or when a message that a person can see carries one.
 

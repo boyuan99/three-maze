@@ -28,7 +28,7 @@ const NAMES = `
   math-operations equals not-equals arrow-elbow-down-right door door-open globe-simple line-segment angle corners-in stairs circle-dashed
   arrow-u-up-left arrow-u-up-right circle-notch terminal-window git-branch signpost arrow-square-in plus-circle pencil-line images sun-horizon moon-stars layout prohibit
   arrow-line-right arrow-line-left arrow-line-up mouse-simple chart-line calculator compass cube-focus star book-open download-simple
-  tree-view list-checks function resize arrows-in planet paw-print traffic-signal bookmark-simple
+  tree-view list-checks function resize arrows-in planet paw-print traffic-signal bookmark-simple archive
   circle-fill flag-fill lock-simple-fill pause-fill play-fill stop-fill warning-fill
 `.trim().split(/\s+/)
 

@@ -6,7 +6,7 @@ the page's main thread, and by a loop in a dedicated worker on an `OffscreenCanv
 page's main thread is blocked by a busy-wait of 50 or 100 ms once a second (a stand-in for Vue, IPC
 or garbage collection). Missed frames are counted by the gate's rules. The suite is the worker suite
 of the design review's prototype (`proto/rendering/bench.mjs:354-391`, `render-worker.mjs` and
-`main.cjs` in three-maze-notes), ported into the repository and re-run on the pinned Electron
+`main.cjs`, not published), ported into the repository and re-run on the pinned Electron
 44.7.0, as ADR-0003 Validation 5 and its Follow-up ask.
 
 It runs by hand, like the e2e bench: Windows, the Electron binary (`npm ci`, then
@@ -159,8 +159,8 @@ programs' names; their machine-load snapshots were condensed again by the presen
 day, and nothing else in them changed.
 
 `results/electron-33.4.11/`: Evidence 1's own result files (`worker-high.json`, 50 ms, and
-`worker-high-100.json`, 100 ms), byte for byte from three-maze-notes `proto/rendering/results/` at
-caba01f: Electron 33.4.11, a visible unfocused window on one of two 4K displays at 175 % scaling
+`worker-high-100.json`, 100 ms), byte for byte as that prototype wrote
+them: Electron 33.4.11, a visible unfocused window on one of two 4K displays at 175 % scaling
 (pixel ratio 1.75), on the fallback clock (about 56.5 Hz), one run per condition, counted by the
 prototype (ADR-0003, Evidence 1).
 

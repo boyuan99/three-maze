@@ -1,5 +1,5 @@
-// The stall suite's render worker (ported from proto/rendering/render-worker.mjs in
-// three-maze-notes): the same scene and loop as the main-thread condition (scene.mjs), on the
+// The stall suite's render worker (ported from proto/rendering/render-worker.mjs of
+// the design review's prototype): the same scene and loop as the main-thread condition (scene.mjs), on the
 // OffscreenCanvas the page transferred, driven by the worker's own requestAnimationFrame. Its times
 // are on the worker's clock (performance.timeOrigin is sent with them).
 import { buildScene, describeGl, runFrames } from '/scene.mjs'
