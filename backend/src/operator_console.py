@@ -69,6 +69,8 @@ SESSION_OVER = "The session ended before this was done"
 OTHER_SETTINGS = "It cannot begin with these settings. {}"
 VALVE_MAY_BE_OPEN = 'VALVE_MAY_BE_OPEN'  # the code of the warning that the valve could not be closed
 PICTURE_LOST = 'PICTURE_LOST'  # and of this one
+NOWHERE_TO_RECORD = ("The experiment does not say which data file it writes, so what was said of the animal is not recorded "
+                     "beside one")
 NO_PICTURE = "The stimulus has lost its picture: it is black, while trials and water go on"
 
 
@@ -217,6 +219,7 @@ class Session:
     def __init__(self, file: str, window):
         self.file = file
         self.window = window         # the connection of the stimulus window, until it leaves
+        self.animal = None           # what was said of it before the start: {'id': 'm12', ...}
         self.experiment = None       # from the time its file has been loaded until the end
         self.said_at_the_end = None  # what the experiment said of itself then
         self.state = 'starting'      # then 'running' and 'ended', or 'failed'
@@ -404,7 +407,7 @@ class Session:
         for name, value in (('endedAt', self.ended_at), ('endedBy', self.ended_by),
                             ('error', self.error), ('summary', self.summary),
                             ('lastTrialAt', self.last_trial_at), ('lastRewardAt', self.last_reward_at),
-                            ('operatorFile', self.operator_file)):
+                            ('operatorFile', self.operator_file), ('animal', self.animal and self.animal['id'])):
             if value is not None:
                 status[name] = value
         return status
@@ -490,6 +493,12 @@ class OperatorConsole:
         return session
 
     @_quietly
+    def is_with(self, animal: Dict[str, Any]):
+        """Which animal it is, by the fields of schema/subject-v1.schema.json, to which somebody has held it. The status
+        has its name, and the record all of it, once. Nothing of it goes into the log."""
+        self.session.animal = animal
+
+    @_quietly
     def loaded(self, experiment):
         """Its file has been loaded."""
         session = self.session
@@ -503,6 +512,9 @@ class OperatorConsole:
             session.settings, session.problems = read_declared(experiment, 'OPERATOR_SETTINGS', read_setting)
         session.actions, problems = read_declared(experiment, 'OPERATOR_ACTIONS', read_action)
         session.problems += problems
+        if session.animal:
+            self._record(session, {'time': _now(), 'action': 'animal', 'arguments': session.animal, **session.moment(),
+                                   'result': {}, 'atStart': True})
 
     def begin_with(self, values):
         """Begin with the settings that the operator has chosen, {name: value}. Raises Refused if the step 'set' would not
@@ -545,6 +557,8 @@ class OperatorConsole:
         self._event(session, 'start')
         self._tell_status()
         self._write(session)
+        if session.animal and not session.data_file:
+            self._report(session, 'warning', {'text': NOWHERE_TO_RECORD})
 
     @_quietly
     def failed(self, session: Optional[Session], error: str):
@@ -758,8 +772,9 @@ class OperatorConsole:
         return {'type': 'observe_error', 'data': {'error': error}}
 
     def describe(self, connection, data, request_id, look) -> Optional[Dict[str, Any]]:
-        """Tell an observer what a start of an experiment would open and give, which the coroutine look(filename) finds
-        out (description.py). The answer goes into its queue; only that to a client that is no observer is returned."""
+        """Tell an observer what a start of an experiment would open and give, which the coroutine look(filename, rig)
+        finds out (description.py). The answer goes into its queue; only that to a client that is no observer is
+        returned."""
         observer = self.observers.get(connection)
         if not observer:
             error = "Only a window that observes the session can ask what an experiment would do"
@@ -774,7 +789,8 @@ class OperatorConsole:
         try:
             if self.session and not self.session.is_over:
                 raise Refused("A session or a rehearsal is running, and it comes first. Ask again when it is over")
-            kind, told = 'description', await look(data.get('filename') if isinstance(data, dict) else None)
+            about = data if isinstance(data, dict) else {}
+            kind, told = 'description', await look(about.get('filename'), about.get('rig'))
         except Exception as e:
             kind, told = 'describe_error', {'error': str(e) or repr(e)}
         observer.send(_message(kind, told, request_id))
@@ -949,8 +965,11 @@ class OperatorConsole:
         """Keep a step in the log and, if there is a session, in its record."""
         logger.info(f"Operator: {_json(line):.1000}")
         if session:
-            session.lines.append(_json(line, ensure_ascii=False) + "\n")
-            self._write(session)
+            self._record(session, line)
+
+    def _record(self, session, line):
+        session.lines.append(_json(line, ensure_ascii=False) + "\n")
+        self._write(session)
 
     def _write(self, session):
         """Append the lines that wait to the record, as soon as there is a data file."""

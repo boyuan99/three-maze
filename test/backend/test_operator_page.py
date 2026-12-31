@@ -63,7 +63,7 @@ def test_the_table_of_the_status(session):
     of_the_window = re.search(r"^\| `window` \| .*?`{(.*?)}`", PAGE, re.M)[1]
     assert set(re.findall(r"\w+", of_the_window)) == {*session.window.status["window"], "fps"}
     keys = {key for message in session.window.messages("session_status") for key in message}
-    keys |= {"error", "dataBytes", "rehearsal", "driver"}  # not in every session
+    keys |= {"error", "dataBytes", "rehearsal", "driver", "animal"}  # not in every session
     assert set(named_in("### session_status")) == keys
 
 
@@ -101,11 +101,21 @@ def test_the_messages(session):
 
 
 def test_the_line_of_the_record(session):
-    (example,) = re.findall(r"^```json\n(.*?)^```$", PAGE, re.M | re.S)
+    example, _ = re.findall(r"^```json\n(.*?)^```$", PAGE, re.M | re.S)
     assert list(json.loads(example)) == list(session.record[0]) and session.record[0]["action"] == "reward"
     assert list(json.loads(example)["position"]) == list(session.record[0]["position"])
     refused = next(line for line in session.record if line["action"] == "fly")
     assert list(refused) == [*list(json.loads(example))[:-1], "error"]
+
+
+def test_the_line_of_the_animal():
+    async def script(window):
+        await window.at(3)
+
+    _, example = (json.loads(text) for text in re.findall(r"^```json\n(.*?)^```$", PAGE, re.M | re.S))
+    found = operate("hallway01_experiment.py", script, seconds=4.0, config={"animal": example["arguments"]})
+    assert [list(line) for line in found.record] == [list(example)] and found.record == [example]
+    assert found.window.status["animal"] == example["arguments"]["id"]
 
 
 def test_the_lines_of_the_settings_with_which_a_session_began():

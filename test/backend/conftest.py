@@ -25,6 +25,8 @@ if str(REPO) not in sys.path:
 # What the tests start writes into pipes, for which Python takes the code page of Windows; that lacks the
 # letters of many a folder. The launcher sets the same for the backend (electron/main.js)
 os.environ["PYTHONIOENCODING"] = "utf-8"
+# No test is to write into the folder of whoever runs it, and what the experiments say of theirs is the same everywhere
+os.environ["THREEMAZE_DATA_DIR"] = r"D:\three-maze-data"
 
 # Name of the thread BackendServer.start() runs the parent-pipe watcher in (backend/src/main.py);
 # tests that run a watcher in their own thread use the same name, so the guards below find it

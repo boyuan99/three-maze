@@ -12,7 +12,7 @@ then checks that
 - it exits with code 0 on 'shutdown'.
 
 Cases (from the step-0 bench, sim_validate/run_all.py): COM3 missing, the data folder
-D:\\VirmenData cannot be created (no D: drive), and no rig at all (no simulation: the real pyserial
+D:\\three-maze-data cannot be created (no D: drive), and no rig at all (no simulation: the real pyserial
 reports the missing COM3; skipped on a machine that has a COM3, which the test would open).
 
 Windows only, like the simulated rig. Each case takes about 1 s; the missing data folder about 4 s,
@@ -49,7 +49,7 @@ def load_jsonl(path):
 @pytest.fixture
 def sim_dir(tmp_path):
     """Folder for the rig's logs ($THREEMAZE_SIM_DIR). The rig refuses one on D: (where it
-    redirects D:\\VirmenData from), so if pytest's temp folder is there, use one in the user
+    redirects D:\\three-maze-data from), so if pytest's temp folder is there, use one in the user
     profile instead and remove it afterwards. Request it before start_backend, so the backend
     has stopped when the folder is removed."""
     if tmp_path.drive.upper() != "D:":
@@ -129,18 +129,18 @@ def test_serial_port_missing(sim_dir, start_backend):
     assert [r["port"] for r in serial if r["event"] == "open_failed"] == ["COM3"], serial
     # Nothing after the serial port was touched: no DAQ task, no data file
     assert not load_jsonl(sim_dir / "daq.jsonl")
-    assert not list((sim_dir / "VirmenData").iterdir())
+    assert not list((sim_dir / "three-maze-data").iterdir())
     assert "Persistent DAQ task created" not in log and "Data file opened" not in log
 
 
 def test_data_folder_cannot_be_created(sim_dir, start_backend):
-    # No D: drive: os.makedirs(r"D:\VirmenData") fails after the serial port and the DAQ task opened
+    # No D: drive: os.makedirs(r"D:\three-maze-data") fails after the serial port and the DAQ task opened
     backend = start_backend(env=rig_env(sim_dir, data="missing"))
     register_and_shut_down(backend, "[WinError 3]", "D:\\")
 
     redirects = [r for r in load_jsonl(sim_dir / "sim.jsonl") if r["event"] == "redirect_missing"]
-    assert any(r["fn"] == "os.makedirs" and r["src"] == "D:\\VirmenData" for r in redirects), redirects
-    assert not (sim_dir / "VirmenData").exists(), "a data folder was created"
+    assert any(r["fn"] == "os.makedirs" and r["src"] == "D:\\three-maze-data" for r in redirects), redirects
+    assert not (sim_dir / "three-maze-data").exists(), "a data folder was created"
     # Fails closed: the serial port opened for the experiment is closed again, and the valve output
     # was never driven above 0 V and its task is closed
     serial = load_jsonl(sim_dir / "serial.jsonl")

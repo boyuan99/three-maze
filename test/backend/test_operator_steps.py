@@ -1023,7 +1023,7 @@ def test_every_step_is_a_line_of_the_record():
     assert note["arguments"]["text"] == NOTE == found.window.events("note")[1]["text"]
     assert any("läuft gut 好" in line for line in found.trace if " data row " in line)  # a person can read it
     assert wrong["error"] == "There is no step 'fly'"
-    file = "D:\\VirmenData\\hallway01_experiment-20260102-030407.operator.jsonl"
+    file = "D:\\three-maze-data\\hallway01_experiment-20260102-030407.operator.jsonl"
     assert {line.split(" ")[3] for line in found.trace if ".operator.jsonl" in line} == {file}
     assert found.window.status["operatorFile"] == file
 

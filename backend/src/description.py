@@ -34,13 +34,13 @@ from collections import Counter
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
-from backend.src import rehearsal
+from backend.src import rehearsal, rig_choice
 from backend.src.experiment_loader import OUTDATED, REQUIRED_METHODS, ExperimentLoader, file_version
 from backend.src.operator_console import Refused, offered, read_action, read_declared, read_setting
+from backend.src.rig_choice import BASE, OPENS
 
-BASE = 'backend.src.hallway_base'
 LOOK_S = 3  # that Windows gets to say which ports it has and what it knows of a folder
 
 # What is told of an experiment, besides the settings that the operator can change
@@ -52,23 +52,22 @@ IN_A_TRIAL = ('trial_ended', 'trial_aborted', 'reward_ms')
 REWARD_RULES = ('reward_ms', '_deliver_water', '_open_valve', '_handle_trial_end')
 # and with one of these where it begins, whatever its START says
 START_RULES = ('_start_position', '_go_to_start')
-# With one of these of its own, which does not call that of hallway_base.py, it opens something else than its class says
-OPENS = {'_open_serial': ('PORT',), '_new_port': ('PORT',), '_open_data_file': ('DATA_DIR',),
-         '_open_daq': ('DAQ_DEVICE', 'DAQ_CHANNEL'), '_new_daq_task': ('DAQ_DEVICE', 'DAQ_CHANNEL')}
 
 # Not the threads of asyncio, which also write the record of the operator's steps: a folder on a network that does not
 # answer can hold a thread for a minute. The ports are looked for in one of their own, so that they are known all the same
 _for_ports, _for_folders = ThreadPoolExecutor(1, 'ports'), ThreadPoolExecutor(4, 'folders')
 
 
-async def describe(loader: ExperimentLoader, filename=None) -> Dict[str, Any]:
-    """The data of 'description' for a file of the loader's folder, or without one what holds for the rig alone. Raises
-    Refused, in the words with which a start would fail."""
+async def describe(loader: ExperimentLoader, filename=None, rig=None) -> Dict[str, Any]:
+    """The data of 'description' for a file of the loader's folder, or without one what holds for the rig alone. rig:
+    what a person has chosen for this PC in the place of what the file says (rig_choice.py). Raises Refused, in the
+    words with which a start would fail."""
     about = {'experiment': None, 'ports': None, 'warnings': []}
     going_on = asyncio.all_tasks()
     try:
         if filename is not None:
-            about = _read(loader, filename)  # in the event loop: no session can begin meanwhile
+            # In the event loop: no session can begin meanwhile
+            about = _read(loader, filename, rig_choice.checked(rig))
     except (Exception, SystemExit) as e:  # a file can end the program as it runs
         raise Refused(loader.words_of(e)) from e
     finally:
@@ -136,7 +135,7 @@ def _takes_files(folder: str) -> bool:
 
 # --- What the file says ----------------------------------------------------------------------------
 
-def _read(loader: ExperimentLoader, filename) -> Dict[str, Any]:
+def _read(loader: ExperimentLoader, filename, rig: Dict[str, str]) -> Dict[str, Any]:
     if filename not in loader.get_available_experiments():
         raise FileNotFoundError(f"Experiment file not found: {filename}")
     loaded = getattr(sys.modules.get(BASE), '__file__', None)
@@ -154,7 +153,8 @@ def _read(loader: ExperimentLoader, filename) -> Dict[str, Any]:
             if not (experiment_class and issubclass(experiment_class, base.HallwayExperiment)):
                 raise rehearsal.Refused(f"{filename} cannot be rehearsed: it does not build on backend/src/"
                                         "hallway_base.py but brings its own code for the ball and the valve")
-            return _told(filename, experiment_class, _set_by(trees, experiment_class))
+            can_choose = rig_choice.counts(experiment_class, trees)
+            return _told(filename, experiment_class, _set_by(trees, experiment_class), rig, can_choose)
         except rehearsal.Refused as e:
             rehearsed, why = {'available': False, 'reason': str(e)}, ""
         except _NotForThis as e:
@@ -162,7 +162,10 @@ def _read(loader: ExperimentLoader, filename) -> Dict[str, Any]:
 
         tree = ast.parse((folder / filename).read_bytes(), folder / filename)
         as_written = _as_written(tree, filename, base)
-        about = _told(filename, as_written, _set_by([tree], as_written, outside_too=True))
+        can_choose = rig_choice.counts(as_written, [tree])
+        if not hasattr(as_written, 'PORT'):
+            as_written.PORT = _only_port_in(tree)
+        about = _told(filename, as_written, _set_by([tree], as_written, outside_too=True), rig, can_choose)
         words = f"{filename} was only read for this and not run{why}. What its text does not say is missing here"
         return {**about, 'rehearsal': rehearsed, 'warnings': [words, *about['warnings']]}
 
@@ -183,21 +186,30 @@ def _load(folder: Path, filename: str) -> type:
             raise _NotForThis(_tried[0])
 
 
-def _told(filename: str, experiment_class: type, set_later: set) -> Dict[str, Any]:
-    """What a class says, but for the names that something else in the file sets."""
+def _told(filename: str, experiment_class: type, set_later: set, rig: Dict[str, str],
+          can_choose: Dict[str, Optional[bool]]) -> Dict[str, Any]:
+    """What a class says, but for the names that something else in the file sets, and what is chosen for this PC in its
+    place."""
     def is_unknown(name):
         held = inspect.getattr_static(experiment_class, name, None)
         is_worked_out = hasattr(held, '__get__') and not callable(held)  # by the experiment, as a property is
         return name in set_later or None in set_later or held is math.nan or is_worked_out
 
+    # Whatever the file does with these, a start puts them in its place
+    chosen = {name: rig[name] for what, names in rig_choice.CHOICE.items() for name in names
+              if can_choose[what] and name in rig}
     names = dict.fromkeys((*TOLD, *_declared(experiment_class, 'OPERATOR_SETTINGS')))
-    unknown = [name for name in names if is_unknown(name)]
+    unknown = [name for name in names if is_unknown(name) and name not in chosen]
     start = type(experiment_class.__name__, (experiment_class,),
-                 {name: {} if name.startswith('OPERATOR_') else math.nan for name in unknown})
+                 {**{name: {} if name.startswith('OPERATOR_') else math.nan for name in unknown}, **chosen})
 
-    def text(name):
-        held = getattr(start, name, None)
+    def text(name, of=start):
+        held = getattr(of, name, None)
         return str(held) if isinstance(held, (str, os.PathLike)) else None
+
+    def in_file(what):
+        parts = [None if is_unknown(name) else text(name, experiment_class) for name in rig_choice.CHOICE[what]]
+        return None if None in parts else '/'.join(parts)
 
     def is_own(rule):
         return rule in set_later or None in set_later or getattr(getattr(start, rule, None), '__module__', None) != BASE
@@ -218,6 +230,18 @@ def _told(filename: str, experiment_class: type, set_later: set) -> Dict[str, An
         unknown.append('START')
     if unknown:
         problems.append(f"{filename} decides {', '.join(unknown)} in its code, so nobody can say that before a start")
+    in_its_place = {}
+    for what, names in rig_choice.CHOICE.items():
+        if names[0] not in rig:
+            continue
+        value, its = '/'.join(rig[name] for name in names), in_file(what)
+        if can_choose[what] is None:
+            problems.append(f"Whether {value}, which is chosen for this PC, counts for {filename} shows at the start")
+        elif not can_choose[what]:
+            problems.append(f"{value}, which is chosen for this PC, does not count for {filename}, which decides by "
+                            f"itself {rig_choice.DECIDES[what]}")
+        elif its is None or not rig_choice.is_same(what, its, value):
+            in_its_place[what] = its
     return {
         'experiment': filename,
         'maze': text('MAZE'),
@@ -228,6 +252,8 @@ def _told(filename: str, experiment_class: type, set_later: set) -> Dict[str, An
         'reward': {'ms': ms, 'variable': any(map(is_own, REWARD_RULES))},
         **offered(start, settings, actions),
         'folder': {'path': text('DATA_DIR'), 'isThere': None, 'canWrite': None, 'freeBytes': None},
+        'canChoose': can_choose,
+        'inFile': in_its_place,
         'rehearsal': {'available': True},
         'warnings': problems
     }
@@ -258,6 +284,7 @@ def _set_by(trees: list, experiment_class: type, outside_too=False) -> set:
     names = set()
     for part in parts:
         nodes, method = list(ast.walk(part)), getattr(part, 'name', None)
+        # With one of its own, which does not call that of hallway_base.py, it opens something else than its class says
         if method in OPENS and not any(getattr(node, 'attr', None) == method for node in nodes):
             names.update(OPENS[method])
         for node in nodes:
@@ -290,7 +317,7 @@ def _as_written(tree: ast.Module, filename: str, base) -> type:
                        else known.get(getattr(one, 'id', None)) for one in node.bases]
             held = _literals(node)
             if None in parents:  # one of another file, which may have a port and all that an experiment needs
-                held = {'PORT': None, 'CONFIG_KEYS': base.HallwayExperiment.CONFIG_KEYS,
+                held = {'PORT': None, 'CONFIG_KEYS': base.HallwayExperiment.CONFIG_KEYS, 'has_unknown_parent': True,
                         **dict.fromkeys(REQUIRED_METHODS, math.nan), **held}
             held.update((method, print) for method in REQUIRED_METHODS if held.get(method) is math.nan)
             known[node.name] = type(node.name, tuple(one for one in parents if isinstance(one, type)),
@@ -299,11 +326,14 @@ def _as_written(tree: ast.Module, filename: str, base) -> type:
     written = ExperimentLoader._find_experiment_class(module, filename)
     if getattr(written, 'HARDWARE_MODE', None) in ('managed', 'autonomous'):
         raise ValueError(OUTDATED.format(filename))
-    if not hasattr(written, 'PORT'):  # it opens the port with code of its own, somewhere in the file
-        ports = {node.value for node in ast.walk(tree)
-                 if isinstance(node, ast.Constant) and re.fullmatch(r'(?i)COM\d+', str(node.value))}
-        written.PORT = ports.pop() if len(ports) == 1 else None
     return written
+
+
+def _only_port_in(tree: ast.Module) -> Optional[str]:
+    """The port of an experiment that has no name for it: it opens it with code of its own, somewhere in the file."""
+    ports = {node.value for node in ast.walk(tree)
+             if isinstance(node, ast.Constant) and re.fullmatch(r'(?i)COM\d+', str(node.value))}
+    return ports.pop() if len(ports) == 1 else None
 
 
 def _literals(written: ast.ClassDef) -> Dict[str, Any]:

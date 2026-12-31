@@ -70,11 +70,12 @@ def folder(tmp_path, monkeypatch):
 
 @pytest.fixture
 def describe(run, folder):
-    """describe(file of experiments/, or the code of new.py, or nothing): what the control window gets."""
-    def ask(experiment=None, loader=None):
+    """describe(file of experiments/, or the code of new.py, or nothing): what the control window gets. rig: what is
+    chosen for this PC (test_rig_choice.py)."""
+    def ask(experiment=None, loader=None, rig=None):
         if experiment and "\n" in experiment:
             loader, experiment = ExperimentLoader(folder(new=experiment)), "new.py"
-        about = run(description.describe(loader or ExperimentLoader(REPO / "experiments"), experiment))
+        about = run(description.describe(loader or ExperimentLoader(REPO / "experiments"), experiment, rig))
         return json.loads(operator_console._message("description", about))["data"]
     return ask
 
@@ -128,11 +129,11 @@ def data_folder(describe, tmp_path):
 
 def test_the_folder_of_the_data(describe, data_folder, tmp_path):
     missing = next(letter for letter in reversed(string.ascii_uppercase) if not Path(f"{letter}:/").exists())
-    here, new, nowhere = map(data_folder, (tmp_path, tmp_path / "mouse 7" / "today", f"{missing}:\\VirmenData"))
+    here, new, nowhere = map(data_folder, (tmp_path, tmp_path / "mouse 7" / "today", f"{missing}:\\three-maze-data"))
     assert here["path"] == str(tmp_path) and here["isThere"] is here["canWrite"] is True and here["freeBytes"] > 0
     assert new["isThere"] is False and new["freeBytes"] > 0  # a start will make it, if it can
     assert new["canWrite"] is None and not (tmp_path / "mouse 7").exists()
-    assert nowhere == {"path": f"{missing}:\\VirmenData", "isThere": False, "canWrite": False, "freeBytes": None}
+    assert nowhere == {"path": f"{missing}:\\three-maze-data", "isThere": False, "canWrite": False, "freeBytes": None}
     assert describe(in_the_class("from pathlib import Path\nDATA_DIR = Path('E:/mouse 7')"))["folder"]["path"] == r"E:\mouse 7"
 
 
@@ -151,8 +152,8 @@ def test_a_folder_that_takes_no_file(data_folder, tmp_path, monkeypatch):
     everyone = "*S-1-1-0"
     subprocess.run(["icacls", tmp_path / "locked", "/deny", f"{everyone}:(WD)"], check=True, capture_output=True)
     assert data_folder(tmp_path / "locked")["canWrite"] is False
-    (tmp_path / "VirmenData").write_text("a file of this name", encoding="utf-8")
-    assert data_folder(tmp_path / "VirmenData")["canWrite"] is False
+    (tmp_path / "three-maze-data").write_text("a file of this name", encoding="utf-8")
+    assert data_folder(tmp_path / "three-maze-data")["canWrite"] is False
     monkeypatch.setattr("shutil.disk_usage", lambda path: SimpleNamespace(free=0))
     assert data_folder(tmp_path) == {"path": str(tmp_path), "isThere": True, "canWrite": False, "freeBytes": 0}
 
@@ -287,7 +288,7 @@ def test_what_builds_on_the_code_of_hallway_base_is_as_the_class_says(describe):
         def get_state(self):
             return {**super().get_state(), 'waterDurationMs': self.WATER_DURATION_MS}
         """))
-    assert about["port"] is None and about["folder"]["path"] == r"D:\VirmenData" and about["reward"]["ms"] == 70
+    assert about["port"] is None and about["folder"]["path"] == r"D:\three-maze-data" and about["reward"]["ms"] == 70
 
 
 # --- Nothing is opened -----------------------------------------------------------------------------
@@ -326,7 +327,7 @@ def test_the_text_of_an_experiment_with_a_device_of_its_own(describe):
         def initialize(self, config): self.DAQ_DEVICE = 'Dev7'
         """))
     assert (about["port"], about["reward"], about["output"]) == ("COM5", {"ms": 40, "variable": False}, None)
-    assert about["folder"]["path"] == r"D:\VirmenData" and about["actions"] == [{"name": "tone", "label": "Play a tone"}]
+    assert about["folder"]["path"] == r"D:\three-maze-data" and about["actions"] == [{"name": "tone", "label": "Play a tone"}]
     assert [setting["value"] for setting in about["settings"]] == [40, None]
     assert about["maze"] is None and about["warnings"][1:] == [
         "new.py decides MAZE, DAQ_DEVICE, TRIAL_END_Y in its code, so nobody can say that before a start"]
@@ -703,8 +704,8 @@ def test_a_folder_that_does_not_answer_holds_nothing_up(server, run, monkeypatch
 
     about, rig = run(ask())
     answers.set()
-    assert about["folder"] == {"path": r"D:\VirmenData", "isThere": None, "canWrite": None, "freeBytes": None}
-    assert about["warnings"] == [r"Windows has not said within 0.3 s whether D:\VirmenData is there"]
+    assert about["folder"] == {"path": r"D:\three-maze-data", "isThere": None, "canWrite": None, "freeBytes": None}
+    assert about["warnings"] == [r"Windows has not said within 0.3 s whether D:\three-maze-data is there"]
     assert about["ports"] and rig == {"experiment": None, "ports": about["ports"], "warnings": []}
     description._for_folders.submit(int).result()
     assert len(looks) == 4  # one for each thread: nobody waits for the others any more

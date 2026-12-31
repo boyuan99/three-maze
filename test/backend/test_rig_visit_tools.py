@@ -48,7 +48,7 @@ def run(args, **kw):
 
 @pytest.fixture
 def data_dir(tmp_path):
-    d = tmp_path / "VirmenData"
+    d = tmp_path / "three-maze-data"
     d.mkdir()
     write_v03(d / "hallway04_experiment-20261001-100000.txt")
     write_v03(d / "hallway04_experiment-20261002-100000.txt", drop=set(range(100, 600, 100)))

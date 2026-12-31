@@ -5,10 +5,11 @@ The scene window asks for one with experiment_register {filename, config, rehear
 is the code of a session, from the loading of the file to the summary, except for two stand-ins:
 
 - Ball is in the place of the Teensy's port and sends the Teensy's own lines. How it rolls is said by two
-  messages: drive {forward, left, turn}, from keys and mouse (src/console/drive.js), and walker {on}.
+  messages: drive {forward, left, turn, look}, from keys and mouse (src/console/drive.js), and walker {on}.
 - DryValve is in the place of the DAQ task and notes when the valve would have opened, and for how long.
 
-The data file lies in <DATA_DIR>/rehearsals/, or below ELSEWHERE on a PC that has no such drive. The experiment's
+The data file lies in <DATA_DIR>/rehearsals/, that of the folder that is chosen for this PC if there is one
+(rig_choice.py), or below ELSEWHERE on a PC that has no such drive. The experiment's
 name begins with 'rehearsal_' in every line that it logs, and in the names of its files.
 
 Nothing in a rehearsal can open the port or the valve. A file whose text shows that it could open a device by
@@ -34,6 +35,8 @@ import time
 from collections import deque
 from pathlib import Path
 from typing import Any, Dict, Optional
+
+from backend.src import rig_choice
 
 logger = logging.getLogger(__name__)
 
@@ -74,8 +77,9 @@ def keep_off():
 
 # --- Which experiments can be rehearsed ------------------------------------------------------------
 
-def load(loader, filename: str) -> type:
-    """The class of an experiment file, with what a rehearsal has of its own in front.
+def load(loader, filename: str, rig: Optional[Dict[str, str]] = None) -> type:
+    """The class of an experiment file, with what a rehearsal has of its own in front. rig: what is chosen for this PC
+    (rig_choice.py). Of that only the folder counts here, and the names of the others in the log.
 
     Raises Refused, and whatever loader.load_experiment() raises.
     """
@@ -90,6 +94,8 @@ def load(loader, filename: str) -> type:
     for cls in experiment_class.__mro__:  # those from experiments/ serve for this run alone
         if cls.__module__.partition('.')[0] == 'experiments' and hasattr(cls, 'DATA_DIR'):
             cls.DATA_DIR = _among_rehearsals(cls.DATA_DIR)
+    rig_choice.hold(experiment_class, {name: _among_rehearsals(value) if name == 'DATA_DIR' else value
+                                       for name, value in (rig or {}).items()})
     logger.info(f"{filename} is rehearsed: neither the serial port nor the valve will be opened")
     return type(experiment_class.__name__, (Rehearsal, experiment_class), {'__module__': experiment_class.__module__})
 
@@ -180,7 +186,20 @@ class Rehearsal:
             value = _among_rehearsals(value)
         elif name == 'data_file_path':
             self._refuse_file_of_sessions(value)  # before the experiment opens it, which would empty it
+        elif name == 'event_callback' and value:
+            value = self._with_the_look(value)
         super().__setattr__(name, value)
+
+    def _with_the_look(self, send):
+        """Whoever turns the animal with the mouse sees at once where they look, ahead of the ball. For that a sample of a
+        rehearsal says to the window (src/rehearsal/mouseLook.ts), besides what one of a session says: heading, rad, that
+        it leads to; look, how much of the turn of the mouse is in it; and held, whether the animal does not turn."""
+        async def event_callback(event_type: str, data: Dict[str, Any]):
+            if event_type == 'serial_data' and self.stand_in_ball:
+                data = {**data, 'heading': self.realtime_theta, 'look': self.stand_in_ball.look_read,
+                        'held': self.frozen_by_operator}
+            await send(event_type, data)
+        return event_callback
 
     def _refuse_file_of_sessions(self, path):
         if not isinstance(path, (str, os.PathLike)):
@@ -196,7 +215,9 @@ class Rehearsal:
         try:
             os.makedirs(self.DATA_DIR, exist_ok=True)
         except FileNotFoundError:  # there is no such drive: this is not the PC of the rig
-            wanted, self.DATA_DIR = self.DATA_DIR, str(ELSEWHERE)
+            # In front of the experiment's class, where a folder that is chosen for this PC holds
+            wanted, type(self).DATA_DIR = self.DATA_DIR, _among_rehearsals(str(ELSEWHERE))
+            vars(self).pop('DATA_DIR', None)
             self.log(f"This PC has no place for {wanted}, so no session could start on it. The data of this "
                      f"rehearsal go to {self.DATA_DIR}", logging.WARNING)
         super()._open_data_file()
@@ -286,7 +307,8 @@ class Ball(StandIn):
 
     After the init line it sends a line for every sample, at the rate that this line asks for. The counts in
     it are what the ball has rolled since the last one, by the experiment's own calibration (ENCODER_TO_CM,
-    YAW_PER_COUNT): a rehearsal cannot show that this is wrong.
+    YAW_PER_COUNT): a rehearsal cannot show that this is wrong. Only the turn of the mouse is not in whole counts, of
+    which each is 3 degrees: the animal looks where the person does.
     """
 
     IN_THE_PLACE_OF = 'serial port'
@@ -300,6 +322,11 @@ class Ball(StandIn):
         self._started_at = 0.0
         self._sent = 0
         self._lines = deque()         # sent, and not read yet
+        self._look = 0.0              # what the mouse has turned to the left in all, rad, as the window has said it last
+        self._look_sent = 0.0         # ... and how much of that is in the samples
+        self._looks = deque()         # the same up to each of the lines
+        self.look_read = 0.0          # ... and up to the one that was read last
+        self._rad_per_count = experiment.YAW_PER_COUNT
 
         # Each to the left, forward and in the turn, as the Teensy sends them
         self._full_speed = (FULL_SPEED / experiment.ENCODER_TO_CM, FULL_SPEED / experiment.ENCODER_TO_CM,
@@ -328,7 +355,10 @@ class Ball(StandIn):
         return sum(map(len, self._lines))
 
     def readline(self) -> bytes:
-        return self._lines.popleft() if self._lines else b''
+        if not self._lines:
+            return b''
+        self.look_read = self._looks.popleft()
+        return self._lines.popleft()
 
     def close(self):
         self.is_open, self._period_ms = False, None
@@ -357,6 +387,10 @@ class Ball(StandIn):
         self._sent += 1
         whole = left, forward, turn = [round(count) for count in self._counts]
         self._counts = [count - sent for count, sent in zip(self._counts, whole)]
+        if look := self._look - self._look_sent:
+            turn += look / self._rad_per_count
+            self._look_sent = self._look
+        self._looks.append(self._look_sent)
         period_us = self._period_ms * 1000
         sensor = f"{left},{forward},{period_us}"
         self._lines.append(f"{self._sent * period_us},{sensor},{sensor},{left},{forward},{turn},0,0,{self._sent}\r\n"
@@ -364,11 +398,15 @@ class Ball(StandIn):
 
     # What rolls it
 
-    def drive(self, forward: float, left: float, turn: float):
-        """Roll with these parts of full speed for DRIVE_HOLDS_S."""
-        moves = bool(forward or left or turn)
+    def drive(self, forward: float, left: float, turn: float, look: Optional[float] = None):
+        """Roll with these parts of full speed for DRIVE_HOLDS_S. look: what the mouse has turned to the left in all, rad.
+        The next sample has all of it that none has had, however much: so nothing is lost with a message that is."""
+        looks = look is not None and look != self._look
+        moves = bool(forward or left or turn or looks)
         if self._walker and not moves:
             return  # a key was let go that had been pressed before the walker began
+        if looks:
+            self._look = look
         self._walker = None  # it gives way to whoever wants to move
         slower = max(math.hypot(forward, left), 1)
         self._go_on([((left / slower, forward / slower, turn), self._now() + DRIVE_HOLDS_S)] if moves else [])
@@ -453,13 +491,17 @@ def status(experiment) -> Dict[str, Any]:
 
 
 def drive(experiment, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The message drive {forward, left, turn}, each from -1 to 1. Only a refusal is answered."""
+    """The message drive {forward, left, turn}, each from -1 to 1, and look, any number of rad, if somebody has the
+    mouse. Only a refusal is answered."""
     try:
         parts = [data.get(name, 0) for name in ('forward', 'left', 'turn')]
         for part in parts:
             if isinstance(part, bool) or not isinstance(part, (int, float)) or not -1 <= part <= 1:
                 raise Refused(f"forward, left and turn are numbers from -1 to 1, not {part!r:.40}")
-        _ball_of(experiment).drive(*parts)
+        look = data.get('look')
+        if look is not None and (isinstance(look, bool) or not isinstance(look, (int, float)) or not math.isfinite(look)):
+            raise Refused(f"look is a number of rad, not {look!r:.40}")
+        _ball_of(experiment).drive(*parts, look)
         return None
     except Refused as e:
         return {"type": "drive_error", "data": {"error": str(e)}}

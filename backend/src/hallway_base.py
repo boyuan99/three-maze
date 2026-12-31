@@ -105,7 +105,9 @@ class HallwayExperiment:
     INIT_LINE = "10000,50,10,1\n"  # starts the Teensy's stream
     DAQ_DEVICE = 'Dev1'
     DAQ_CHANNEL = 'ao0'            # the valve
-    DATA_DIR = r"D:\VirmenData"
+    # Every PC has this one. Where the data are to lie on this PC somebody chooses in the control window, beside Data.
+    # The tests put a folder that is nobody's in its place
+    DATA_DIR = os.environ.get('THREEMAZE_DATA_DIR') or os.path.join(os.path.expanduser('~'), 'three-maze-data')
 
     # What the config of experiment_register can set. The scene window sends none of it, only the settings with which
     # the operator wants to begin (operator_begin_with)

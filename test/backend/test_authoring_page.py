@@ -29,6 +29,7 @@ def test_the_table_of_settings_and_methods():
         assert str(inspect.signature(getattr(HallwayExperiment, name.split("(")[0]))).startswith("(self)")
     settings = {name: default for name, default in named.items() if name not in methods}
     assert settings.pop("SCENE_NAME") is None and HallwayExperiment.SCENE_NAME is None
+    assert settings.pop("DATA_DIR") is None  # said in words, and held to them in test_hallway_base.py
     assert {name: eval(default) for name, default in settings.items()} == {
         name: getattr(HallwayExperiment, name) for name in settings}
     assert f"back to the start after {FallingHallwayExperiment.FALL_RESET_TIME // 1000} s" in PAGE

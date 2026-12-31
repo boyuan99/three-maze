@@ -253,7 +253,7 @@ def test_no_way_in_or_out_reaches_the_rig(filename, way, rehearse, touched):
     assert touched == [] and lines(trace, "serial", "daq") == []
     files = [line for line in lines(trace, "data") if line.startswith("data open")]
     name = filename.removesuffix(".py")
-    assert all(line.startswith(f"data open D:\\VirmenData\\rehearsals\\rehearsal_{name}-") for line in files)
+    assert all(line.startswith(f"data open D:\\three-maze-data\\rehearsals\\rehearsal_{name}-") for line in files)
     assert bool(files) == (way != "nothing can be written")
     assert lines(trace, "log") and all(f" [rehearsal_{name}] " in line for line in lines(trace, "log"))
     if way in ("closed", "window crashes", "backend quits in a reward"):
@@ -317,7 +317,7 @@ def test_an_experiment_that_overrides(what, rehearse, touched):
         6 if what == "the reward" else 0 if what == "its beginning" else 2)
     assert log.count("The valve would have been open for 0 ms (Dev1/ao1)") == (2 if what == "how many outputs it has" else 0)
     assert ("The Teensy would have been sent 'TONE,1'" in log) == (what == "how the port is opened")
-    folder = r"E:\mouse 7\rehearsals" if what == "its beginning" else r"D:\VirmenData\rehearsals"
+    folder = r"E:\mouse 7\rehearsals" if what == "its beginning" else r"D:\three-maze-data\rehearsals"
     assert any(line.startswith(f"data open {folder}\\rehearsal_new_experiment-") for line in lines(trace, "data"))
 
 
@@ -620,7 +620,8 @@ def test_a_rehearsal_is_the_session_with_the_same_movements(filename, options, r
         own = (" serial ", " daq ", " folder ", '"walker_done"', "is opened: ", "valve would have been", " port opened",
                " DAQ task created", " REHEARSAL: ")
         texts = (line for line in trace if not any(part in line for part in own))
-        return [re.sub(r"rehearsal_|\\+rehearsals|stand-in for |\"rehearsal\": true, ", "", text) for text in texts]
+        return [re.sub(r"rehearsal_|\\+rehearsals|stand-in for |\"rehearsal\": true, |, \"heading\": [-\d.]+, \"look\": 0.0, \"held\": false",
+                       "", text) for text in texts]
     assert comparable(trace) == comparable(session)
     assert len(rows(trace)) > 60 and any("completed at" in line for line in logged(trace))
 
@@ -652,21 +653,21 @@ def test_a_pc_without_the_drive_of_the_data(rehearse, touched, monkeypatch):
     assert rehearsal.ELSEWHERE == REPO / "data" and "/data/" in (REPO / ".gitignore").read_text(encoding="utf-8").split()
     assert any(line.startswith(f"data open {folder}\\rehearsal_hallway04_experiment-") for line in lines(trace, "data"))
     (warning,) = [line for line in lines(trace, "log") if " WARNING " in line]
-    assert warning.endswith("] This PC has no place for D:\\VirmenData\\rehearsals, so no session could start on it. "
+    assert warning.endswith("] This PC has no place for D:\\three-maze-data\\rehearsals, so no session could start on it. "
                             f"The data of this rehearsal go to {folder}")
     assert any("Reward #1" in line for line in logged(trace))
 
 
 @pytest.mark.parametrize("path, lies_there", [
     ("Path(self.DATA_DIR) / 'mouse 7' / 'a.txt'", True),
-    ("Path('D:/VirmenData/a.txt')", False),
+    ("Path('D:/three-maze-data/a.txt')", False),
     ("Path(self.DATA_DIR) / '..' / 'a.txt'", False),
     ("Path(f'{self.DATA_DIR} of mouse 7.txt')", False),
 ])
 def test_the_data_file_must_lie_among_the_rehearsals(path, lies_there, rehearse, touched):
     trace = rehearse("from pathlib import Path\n" + ON_THE_BASE + textwrap.dedent(f"""
         class Experiment(HallwayExperiment):
-            DATA_DIR = 'D:/VirmenData'
+            DATA_DIR = 'D:/three-maze-data'
             def _open_data_file(self):
                 self.data_file_path = {path}
                 self.data_file = open(self.data_file_path, 'w')
@@ -674,7 +675,7 @@ def test_the_data_file_must_lie_among_the_rehearsals(path, lies_there, rehearse,
     if lies_there:
         assert replies(trace, "experiment_registered")
     else:
-        assert refusal(trace).startswith("This experiment cannot be rehearsed: its data file is D:\\VirmenData\\")
+        assert refusal(trace).startswith("This experiment cannot be rehearsed: its data file is D:\\three-maze-data\\")
 
 
 @pytest.fixture
@@ -683,7 +684,7 @@ def on_a_disk(rehearse, tmp_path):
     the file of a session, mouse7.txt; the code calls them DATA and FILE. With builds_on_it, the code of another experiment
     file that builds on its class, Other, that one is rehearsed."""
     def make(code, builds_on_it=None):
-        data = tmp_path / "VirmenData"
+        data = tmp_path / "three-maze-data"
         data.mkdir()
         (data / "mouse7.txt").write_text("the rows of a session\n", encoding="utf-8")
         head = f"import os\nfrom pathlib import Path\nDATA = {str(data)!r}\nFILE = os.path.join(DATA, 'mouse7.txt')\n"
@@ -705,7 +706,7 @@ def test_no_file_of_a_session_is_emptied(opens, is_too_late, on_a_disk, tmp_path
     experiment = on_a_disk(f"def _open_data_file(self): {opens}")
     with pytest.raises(rehearsal.Refused) as refused:
         experiment._open_data_file()
-    file = tmp_path / "VirmenData" / "mouse7.txt"
+    file = tmp_path / "three-maze-data" / "mouse7.txt"
     assert str(refused.value).startswith(
         f"This experiment cannot be rehearsed: its data file is {file}, and not in self.DATA_DIR, which keeps the data")
     assert str(refused.value).endswith("It has been opened already: see whether its rows are still there") == is_too_late
@@ -725,8 +726,8 @@ def test_no_file_of_a_session_is_emptied(opens, is_too_late, on_a_disk, tmp_path
 @pytest.mark.parametrize("builds_on_it", [False, True])
 def test_the_folder_of_the_data_is_among_the_rehearsals_whoever_asks(code, folder, builds_on_it, on_a_disk, tmp_path):
     experiment = on_a_disk(code, "class Experiment(Other): pass" if builds_on_it else None)
-    assert str(experiment.folder()) == str(tmp_path / "VirmenData" / folder)
-    assert hallway_base.HallwayExperiment.DATA_DIR == r"D:\VirmenData"
+    assert str(experiment.folder()) == str(tmp_path / "three-maze-data" / folder)
+    assert hallway_base.HallwayExperiment.DATA_DIR == r"D:\three-maze-data"
 
 
 def test_an_experiment_need_not_have_a_data_file(rehearse, touched):
@@ -735,7 +736,7 @@ def test_an_experiment_need_not_have_a_data_file(rehearse, touched):
 
 
 @pytest.mark.parametrize("line, is_told", [
-    (r"NOTES = r'D:\VirmenData\mouse7_trials.csv'", r"D:\VirmenData\mouse7_trials.csv"),
+    (r"NOTES = r'D:\three-maze-data\mouse7_trials.csv'", r"D:\three-maze-data\mouse7_trials.csv"),
     (r"NOTES = f'//nas/lab/{DT}.csv'", "//nas/lab/"),
     (r"DATA_DIR = 'E:/mouse 7'", None), (r"DATA_DIR: str = 'E:/mouse 7'", None), (r"NOTES = 'trials/D:.csv'", None),
 ])
@@ -811,6 +812,29 @@ def test_the_speeds_that_the_page_names():
     assert (rehearsal.Walker.SPEED, math.degrees(rehearsal.FULL_TURN)) == (float(running), pytest.approx(120))
 
 
+@pytest.mark.parametrize("looks", [[2.2], [0.3, 0.3, 1.7, 2.2], [-9.0, 2.2]])
+def test_the_animal_looks_where_the_mouse_has_turned_to_and_goes_there(looks, rehearse):
+    """All that the mouse has turned comes with the next sample, once, and not in whole counts."""
+    trace = rehearse(HALLWAY, *((i / 100, "drive", {"look": look}) for i, look in enumerate(looks)),
+                     *((1 + i / 20, "drive", {"forward": 1, "look": 2.2}) for i in range(5)), seconds=5.0)
+    rows = path(trace)
+    assert next(t for t, *_, heading in rows if heading == pytest.approx(2.2, abs=1e-5)) < 0.15
+    assert all(heading == pytest.approx(2.2, abs=1e-5) for t, *_, heading in rows if t > 0.2)
+    x, z = rows[-1][1:3]
+    assert math.hypot(x, z) > 20 and (-x / math.hypot(x, z), -z / math.hypot(x, z)) == pytest.approx((math.sin(2.2), math.cos(2.2)), abs=1e-3)
+
+
+def test_a_sample_of_a_rehearsal_says_what_of_the_mouse_is_in_it(rehearse, monkeypatch):
+    """Or the window, which is ahead of it, could not know what is still to come. Nor could it know that the animal is held."""
+    monkeypatch.setattr(rehearsal.Rehearsal, "frozen_by_operator", property(
+        lambda self: 1.5 < now() - 2.5 < 2, lambda self, on: None), raising=False)
+    trace = rehearse(HALLWAY, (1, "drive", {"look": 0.5}), (1.7, "drive", {"look": 0.8}), (2.2, "drive", {"look": 1}), seconds=6.0)
+    said = [(sample["heading"], sample["look"], sample["held"]) for sample in replies(trace, "serial_data")]
+    changes = [now for before, now in zip([None, *said], said) if now != before]
+    assert changes == [(0, 0, False), (0.5, 0.5, False), (0.5, 0.5, True), (0.5, 0.8, True), (0.5, 0.8, False),
+                       (pytest.approx(0.7), 1, False)]
+
+
 def test_the_animal_stops_when_no_more_messages_come(rehearse):
     trace = rehearse(HALLWAY, (0, "drive", {"forward": 1}), seconds=5.0)  # and never again
     way = [-z for _, _, z, _ in path(trace)]
@@ -826,12 +850,12 @@ def test_the_animal_stands_until_somebody_moves_it_and_after_a_message_of_zeros(
 
 @pytest.mark.parametrize("kind, data", [
     ("drive", {"forward": 1.01}), ("drive", {"left": "1"}), ("drive", {"turn": True}), ("drive", {"forward": None}),
-    ("drive", {"forward": float("nan")}), ("walker", {"on": 1}), ("walker", {"on": "yes"}), ("walker", {}),
+    ("drive", {"forward": float("nan")}), ("drive", {"look": "1"}), ("drive", {"look": float("inf")}), ("drive", {"look": True}), ("walker", {"on": 1}), ("walker", {"on": "yes"}), ("walker", {}),
 ])
 def test_a_message_that_says_something_else_moves_nothing(kind, data, rehearse):
     trace = rehearse(HALLWAY, (0, kind, data), seconds=4.0)
     ((error,),) = [reply.values() for reply in replies(trace, f"{kind}_error")]
-    assert re.match("forward, left and turn are numbers from -1 to 1, not|on is true or false, not", error)
+    assert re.match("forward, left and turn are numbers from -1 to 1, not|look is a number of rad, not|on is true or false, not", error)
     assert {z for _, _, z, _ in path(trace)} == {0.0}
 
 
@@ -850,7 +874,7 @@ def ball(monkeypatch):
                 await asyncio.sleep(seconds)
                 fields = []
                 while port.in_waiting:
-                    fields.append([int(field) for field in port.readline().split(b",")])
+                    fields.append([float(field) if b"." in field else int(field) for field in port.readline().split(b",")])
                 return [(left, forward, turn) for *_, left, forward, turn, _, _, _ in fields]
             return await steps(port, wait)
 
@@ -877,6 +901,12 @@ def test_who_drives(ball):
         port.walk(False)
         assert port.driver is None
         port.walk(True)
+        port.drive(0, 0, 0, look=0.2)  # whoever takes the mouse is at the ball
+        assert port.driver == "keys"
+        await wait(0.6)
+        port.walk(True)
+        port.drive(0, 0, 0, look=0.2)  # a key is let go again
+        assert port.driver == "walker"
         port.close()
         assert port.driver is None and not port.is_open
     ball(steps)
@@ -990,13 +1020,14 @@ def test_the_walker_leaves_the_chance_of_the_experiment_alone(rehearse):
 def test_a_session_has_no_ball_that_a_message_could_roll(rehearse):
     """Neither a class of the rehearsal nor another movement, row or pulse: only the refusals."""
     alone = rehearse(HALLWAY, asks={}, seconds=8.0)
-    messages = [(1, "drive", {"forward": 1}), (1.5, "walker", {"on": True}), (2, "drive", {})]
+    messages = [(1, "drive", {"forward": 1, "look": 1}), (1.5, "walker", {"on": True}), (2, "drive", {})]
     disturbed = rehearse(HALLWAY, *messages, asks={}, seconds=8.0)
 
     refused = [line for line in disturbed if '_error"' in line]
     assert [json.loads(line.split(" ", 2)[2])["type"] for line in refused] == ["drive_error", "walker_error", "drive_error"]
     assert all("No rehearsal is running, and in a session only the animal rolls the ball" in line for line in refused)
     assert [line for line in disturbed if line not in refused] == alone and len(lines(alone, "daq")) > 6
+    assert not any({"heading", "look", "held"} & sample.keys() for sample in replies(alone, "serial_data"))
 
 
 def after_each_other(trace):

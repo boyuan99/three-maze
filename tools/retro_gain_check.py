@@ -8,7 +8,7 @@
   5. frozen-while-running rows: ball moved but VR did not (false 'falls' in hallway02, movement lock)
 
 Usage (PowerShell or cmd, from the repository folder; the quotes keep the shell from touching the pattern):
-    .venv\\Scripts\\python tools\\retro_gain_check.py "D:\\VirmenData\\*.txt" --csv out\\audit.csv
+    .venv\\Scripts\\python tools\\retro_gain_check.py "D:\\three-maze-data\\*.txt" --csv out\\audit.csv
     .venv\\Scripts\\python tools\\retro_gain_check.py file1.txt [file2.txt ...] [--k-lin 0.0349] [--period-us 50000]
 
 Each argument is a file or a glob pattern (* ? [..] and ** for subfolders), expanded here because cmd and
@@ -20,7 +20,7 @@ Read-only: data files are only opened for reading, and the CSV may not be writte
 an audited file.
 
 The analysis (load, wrap, analyse) is the design review's prototype
-(proto/motion_core/retro_gain_check.py in the separate three-maze-notes repository), but for where trials
+(proto/motion_core/retro_gain_check.py, not published), but for where trials
 begin (trial_starts); this copy also adds the pattern expansion and per-file error handling (plan item REL-02).
 """
 import argparse
@@ -203,7 +203,7 @@ def fmt(v):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Audit v0.3 data files (see the module docstring).")
-    ap.add_argument("files", nargs="+", help="data files or glob patterns, e.g. \"D:\\VirmenData\\*.txt\"")
+    ap.add_argument("files", nargs="+", help="data files or glob patterns, e.g. \"D:\\three-maze-data\\*.txt\"")
     ap.add_argument("--k-lin", type=float, default=0.0349)
     ap.add_argument("--period-us", type=int, default=50_000)
     ap.add_argument("--csv")

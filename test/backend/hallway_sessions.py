@@ -46,6 +46,7 @@ REPO = Path(__file__).resolve().parents[2]
 RECORDED = Path(__file__).with_name("hallway_sessions.json")
 TOKEN = "the operator's token"
 EXPERIMENTS = ("hallway01", "hallway02", "hallway04")
+os.environ["THREEMAZE_DATA_DIR"] = r"D:\three-maze-data"  # the same in every trace, whoever makes it
 
 # ---------------------------------------------------------------------------------------------
 # Scenarios

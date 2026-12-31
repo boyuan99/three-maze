@@ -5,10 +5,13 @@ import errno
 import io
 import itertools
 import json
+import os
 import re
+import subprocess
 import sys
 import textwrap
 from datetime import datetime
+from pathlib import Path
 
 import pytest
 
@@ -48,6 +51,15 @@ def rows(trace):
     """The data rows, split into their columns."""
     texts = (re.search(r" data row '(.*\\t.*)\\n'$", line) for line in trace)
     return [text[1].split("\\t") for text in texts if text]
+
+
+def test_the_data_of_a_new_pc_go_to_its_user():
+    """Every other test has a folder of its own for them (conftest.py), and does not see what a PC has."""
+    env = {name: value for name, value in os.environ.items() if name != "THREEMAZE_DATA_DIR"}
+    said = subprocess.run([sys.executable, "-c", "from backend.src.hallway_base import HallwayExperiment as its\n"
+                           "print(its.DATA_DIR)"], cwd=hallway_sessions.REPO, env=env, capture_output=True, text=True,
+                          encoding="utf-8", check=True)
+    assert said.stdout.strip() == str(Path.home() / "three-maze-data")
 
 
 def test_example_of_the_docstring(session):

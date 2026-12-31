@@ -409,7 +409,7 @@ def test_a_session_that_ended_by_itself_says_so(end, ended_by):
 
 
 def test_what_a_status_says(monkeypatch):
-    data_file = "D:\\VirmenData\\hallway02_experiment-20260102-030407.txt"
+    data_file = "D:\\three-maze-data\\hallway02_experiment-20260102-030407.txt"
     monkeypatch.setattr("os.path.getsize", lambda path: {data_file: 5120}[path])
 
     async def script(window):

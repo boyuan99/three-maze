@@ -26,7 +26,7 @@ import os
 import socket
 import threading
 
-from backend.src import description, rehearsal
+from backend.src import description, rehearsal, rig_choice
 from backend.src.monitor_port import MonitorPort
 from backend.src.operator_console import NO_PICTURE, OTHER_SETTINGS, OperatorConsole, Refused, give_to_class
 
@@ -268,7 +268,10 @@ class BackendServer:
         Load an experiment from the experiments/ folder and start it. It opens its hardware itself and
         sends its data to the windows through event_callback. With rehearsal: true it gets stand-ins for the
         hardware instead (rehearsal.py). config: {settings: {name: value}} has other values than its file for those
-        of its OPERATOR_SETTINGS with which the operator wants to begin.
+        of its OPERATOR_SETTINGS with which the operator wants to begin, {rig: {name: value}} what is chosen for this PC
+        in the place of its port, its folder and the output of its valve (rig_choice.py), and {animal: {id, ...}} which
+        animal it is, by the fields of schema/subject-v1.schema.json. That is for the operator's console, and the
+        experiment gets nothing of it. Without it the session is that of nobody in particular.
         """
         session = experiment = None  # of this registration
         try:
@@ -309,6 +312,11 @@ class BackendServer:
 
             session = self.console.begin(filename, window, has_picture=window not in self._lost_pictures)
             self._late_samples = ()  # Every experiment numbers its samples from 1
+            rig = rig_choice.checked(config.get("rig") if isinstance(config, dict) else None)
+
+            if isinstance(config, dict) and config.get("animal") is not None:
+                config = dict(config)
+                self.console.is_with(self._check_animal(config.pop("animal"), is_rehearsal))
 
             # Loading the DAQ library takes about 0.2 s. An experiment opens the DAQ after it has started its
             # device, whose samples would be lost in such a pause
@@ -319,13 +327,16 @@ class BackendServer:
                     pass  # the experiment says that there is no DAQ
 
             logger.info(f"Loading experiment from file: {filename}")
+            if rig:
+                logger.info(f"Chosen for this PC in the place of what it says: {rig}")
             rehearsal.running = is_rehearsal
 
             try:
                 if is_rehearsal:
-                    ExperimentClass = rehearsal.load(self.experiment_loader, filename)
+                    ExperimentClass = rehearsal.load(self.experiment_loader, filename, rig)
                 else:
                     ExperimentClass = self.experiment_loader.load_experiment(filename)
+                    passed_by = rig_choice.hold(ExperimentClass, rig)
             except Exception as e:
                 available = self.experiment_loader.get_available_experiments()
                 if filename in available:
@@ -400,6 +411,9 @@ class BackendServer:
                 experiment.operator_begin_with(settings)  # it may have set them itself as it began
             self.console.running()
             self._warn_of_changes()
+            for words in rig_choice.not_held(experiment, rig, passed_by) if not is_rehearsal else ():
+                logger.warning(words)
+                self.console.warning(words)
             if window in self._lost_pictures:  # there was no file yet to keep it in
                 self._keep_picture("lost", self._lost_pictures[window])
 
@@ -425,6 +439,14 @@ class BackendServer:
                 except:
                     pass
             return self._registration_failed(session, self._name_port_holder(self.experiment_loader.words_of(e)))
+
+    @staticmethod
+    def _check_animal(animal: Any, is_rehearsal: bool) -> Dict[str, Any]:
+        """What was said of the animal, if it can be used. Raises in words that have nothing of it: they are logged"""
+        if is_rehearsal:
+            raise Refused("A rehearsal has no animal, so none can be named for it")
+        from threemaze.config.subject import check_subject  # by the library behind it that takes 0.2 s
+        return check_subject(animal)
 
     @staticmethod
     async def _break_off(window: Any, loading: asyncio.Task):
